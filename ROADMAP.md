@@ -30,6 +30,8 @@ Start the rights review in parallel with engineering. Bundle splitting is the ne
 
 ## Phase 2 · Ship a reliable offline experience and a smaller first load
 
+Offline release packaging, resumable downloads and deferred study modules are implemented on the offline-loading branch. The production entry is 50.5% smaller under gzip. Navigation history, audio and the remaining accessibility work are separate tasks. [Measurements and verification](OFFLINE-PERFORMANCE.md)
+
 1. Precache the complete production shell by build revision. Give model catalogues and binaries matching revisioned URLs or digests. Download/stage the chosen dataset and verify all required responses before marking it available. Retry missing files after interruption.
 2. Give navigation requests an HTML fallback and asset requests appropriate file/error responses. Clean only old atlas-owned caches once safe for active clients. Offer download, partial progress, retry and storage feedback on desktop and mobile.
 3. Extract panel boundaries and lazy-load clinical data, remedy index and repertory. Keep directly needed anatomy metadata in a small common module. Recheck offline availability for every promised study panel.

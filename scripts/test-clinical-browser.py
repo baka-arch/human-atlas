@@ -48,6 +48,8 @@ def test_navigation(page, url):
     isolate.click()
     expect(sheet).to_have_class(re.compile('is-isolated'))
     # The isolated bladder is framed in the unobscured viewport at this desktop size.
+    # React commits the sheet before the scene consumes its new state on RAF.
+    page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     page.mouse.click(678, 420)
     expect(isolate).to_be_visible()
     expect(sheet).to_contain_text('FMA15900')
