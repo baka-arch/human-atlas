@@ -17,6 +17,7 @@ The dev server uses port 3016. For validation run:
 npm run check
 node scripts/validate-atlas.mjs
 node scripts/validate-interactions.mjs
+node scripts/validate-clinical-navigation.mjs
 npm run build
 ```
 
