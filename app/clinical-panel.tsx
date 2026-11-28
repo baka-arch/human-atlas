@@ -2,7 +2,7 @@ import {useMemo,useState} from 'react';
 import {BookOpen,Pill,Stethoscope,Star,Brain,Check,X,Eye} from 'lucide-react';
 import {Accordion,AccordionContent,AccordionItem,AccordionTrigger} from '@/components/ui/accordion';
 import {Badge} from '@/components/ui/badge';
-import {REMEDY_RELATIONSHIPS,clinicalForOrgan,type Pathology,type Remedy} from './bhms-pathology-data';
+import {REMEDY_RELATIONSHIPS,type OrganClinical,type Pathology,type Remedy} from './bhms-pathology-data';
 import {allenRemedy} from './allen-remedies';
 import {isFavorite,toggleFavorite} from './favorites';
 
@@ -48,8 +48,7 @@ function QuizMode({pathologies}:{pathologies:Pathology[]}){
  </div>;
 }
 
-export default function ClinicalPanel({organName}:{organName:string|undefined}){
- const clinical=clinicalForOrgan(organName);
+export default function ClinicalPanel({organName,clinical,pathology}:{organName?:string;clinical?:OrganClinical;pathology?:string}){
  const [quiz,setQuiz]=useState(false);
  if(!clinical)return <div className="clinical-empty"><Stethoscope size={22}/><p>No BHMS clinical data mapped to <strong>{organName??'this structure'}</strong> yet.</p><p>Try the heart, lungs, stomach, liver, kidneys, intestines, brain, bladder, pancreas or skin.</p></div>;
  return <div className="clinical-panel">
@@ -57,7 +56,7 @@ export default function ClinicalPanel({organName}:{organName:string|undefined}){
    <div className="clinical-intro-row"><Badge variant="secondary" className="clinical-grade">2nd Year BHMS</Badge><div className="clinical-intro-actions"><button type="button" className={`quiz-toggle ${quiz?'active':''}`} aria-pressed={quiz} onClick={()=>setQuiz(q=>!q)}><Brain size={13}/>{quiz?'Exit Quiz Mode':'Quiz Mode'}</button><StarButton organ={clinical.organ}/></div></div>
    <p>Pathology &amp; indicated remedies for the <strong>{clinical.organ.toLowerCase()}</strong>, keyed to Boericke's Materia Medica and Allen's Keynotes. Educational study aid — not a prescribing guide.</p>
   </div>
-  {quiz?<QuizMode pathologies={clinical.pathologies}/>:<Accordion multiple>
+  {quiz?<QuizMode pathologies={clinical.pathologies}/>:<Accordion multiple defaultValue={pathology ? [pathology] : []}>
    {clinical.pathologies.map((p,i)=><AccordionItem key={p.name} value={p.name}>
     <AccordionTrigger><span className="clinical-disease"><span className="clinical-index">{String(i+1).padStart(2,'0')}</span>{p.name}</span><span onClick={e=>e.stopPropagation()} role="presentation"><StarButton organ={clinical.organ} pathology={p.name}/></span></AccordionTrigger>
     <AccordionContent>

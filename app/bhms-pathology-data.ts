@@ -2052,14 +2052,3 @@ export const BHMS_PATHOLOGY: OrganClinical[] = [
     ],
   },
 ];
-
-// Organ entries are matched to atlas parts/concepts by alias (see clinicalForOrgan).
-// Keep new entries above this marker and aliases in sync with the atlas part names.
-export function clinicalForOrgan(name: string | undefined): OrganClinical | null {
-  if (!name) return null;
-  const needle = name.toLowerCase().trim();
-  for (const entry of BHMS_PATHOLOGY) {
-    if (entry.aliases.some(a => needle === a || needle.includes(a))) return entry;
-  }
-  return null;
-}
