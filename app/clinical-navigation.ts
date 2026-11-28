@@ -62,6 +62,7 @@ export function clinicalNavigation(atlas: Atlas | null, entries: OrganClinical[]
     }
   }
   return {
+    forConcept(id?: string) { return id ? organByConcept.get(id) : undefined; },
     disease(entry: OrganClinical, pathology?: string): Inspection {
       const group = targets.get(entry.organ) ?? [];
       return {
