@@ -1,0 +1,41 @@
+# Working on Human Atlas
+
+Use the existing checkout for cloud tasks. Create a separate worktree only when requested. Inspect git status and applicable nested instructions before editing. Keep unrelated user changes. Work on a task branch and submit reviewable changes. Do not merge or push directly to main.
+
+## Run and verify
+
+Use Node.js 22.13 or later, the checked-in npm lockfile and the Vite configuration. From the repository root:
+
+```sh
+npm ci
+npm run dev -- --strictPort
+```
+
+The dev server uses port 3016. For validation run:
+
+```sh
+npm run check
+node scripts/validate-atlas.mjs
+node scripts/validate-interactions.mjs
+npm run build
+```
+
+Serve dist from an origin root for production smoke tests. A service worker runs only in production on a secure context (loopback works locally). Exercise a fresh profile and a controlled offline reload for cache changes. Verify actual behavior and report any omitted checks. Keep physical-device claims separate from software WebGL, emulation and pure helper tests.
+
+## Architecture and behavior
+
+- Start at web/main.tsx, app/page.tsx, app/anatomy.ts and app/scene.tsx. React owns UI and semantic selection. Three.js owns GPU resources, transforms, drawing and picking. Keep the canvas stable during routine UI updates. Preserve Vite's static deployment and the key-free workflow.
+- Preserve existing visual identity, themes, responsive controls, keyboard search, mobile touch gestures, clinical modules, local favorites and source attribution. Make incremental changes. For UI work, compare the affected states in desktop, narrow portrait and short landscape.
+- Keep mesh ID, concept ID, dataset and display name distinct. A mesh pick selects one piece. A named concept can select many. Use reviewed identities for curricular links and exam answers. Treat absent anatomy and partial dataset coverage explicitly.
+- Keep visible, selected, isolated and exploded states consistent across GPU textures, CPU picking, hit targets, labels, counts and camera fit. Preserve intentional skin transparency and tap-versus-drag behavior. Verify deselection/reset and empty-layer behavior as well as positive paths.
+- Every allocated renderer resource, observer, listener, fetch and animation loop needs an owner and cleanup path. Test abort, failure and remount when changing lifecycles. Measure with a named device/browser/dataset before claiming performance or memory improvements.
+- For accessibility, preserve semantic controls, visible focus, keyboard equivalents, named actions, status announcements and reduced-motion preferences. Verify focus across panels and avoid nested interactive controls.
+
+## Data, releases and learning content
+
+- Keep public/models/atlas.json and its buffers together. Preserve original identifiers, concept membership, axes, units, offsets, normal format, system metadata and notices. Never regenerate models as incidental setup. For intentional data work, stage outputs, compare with source metadata, validate raw and gzip variants and review the manifest and attribution together.
+- Keep code licensing and dataset/content licensing explicit. See LICENSE and public/ATTRIBUTION.md. Record version, license, changes, citations, scope and reviewer for added material. Distinguish historical BHMS content from reviewed anatomy and medical evidence. Avoid diagnosis or prescribing features.
+- Keep offline caches scoped to this app and version shell/model changes coherently. Treat quota failures and partial downloads as recoverable. Keep optional audio and agent integrations independent of the core learning path.
+- WebMCP is optional. Validate inputs and stable returned IDs, expose state changes clearly, clean up registration on teardown and preserve manual UI equivalents. Avoid mandatory credentials or external transfers of study data.
+- Check actual imports, peer requirements, build tools, type declarations and optional native consumers before removing dependencies. Validate changes with a frozen install and the relevant production workflows.
+- Record measured evidence and open questions separately. AUDIT.md documents a specific checkout. ROADMAP.md lists proposed phases and acceptance criteria. Recheck findings against the current code before acting on them.

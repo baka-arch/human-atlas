@@ -1,0 +1,81 @@
+# Human Atlas development roadmap
+
+Use the measured checkout in [AUDIT.md](AUDIT.md) as the baseline. Deliver changes in reviewable PRs that preserve the current visual design, BHMS tools, source identifiers and static, key-free deployment. Effort and change risk below are qualitative engineering estimates. “Risk” describes the change itself.
+
+## First five improvements
+
+| Rank | Improvement | Impact | Complexity | Risk and mitigation |
+| --- | --- | --- | --- | --- |
+| 1 | Replace clinical substring navigation with reviewed concept IDs | Corrects demonstrated false anatomical selections and establishes trustworthy exam targets | Medium, needs anatomy review | Medium. Use explicit no-model states for unmapped organs and test disease and favorite routes. |
+| 2 | Triage the lockfile and patch or remove affected tooling | Reduces dependency exposure across developer machines and builds | Medium, peer dependencies cross toolchains | Medium. Separate active Vite upgrades from removals and validate frozen installs after each. |
+| 3 | Automate production-browser, type and data gates | Protects existing interactions and catches regressions missed by pure validators | Low–medium | Low. Use deterministic fixtures for narrow failures and the shipped model for smoke coverage. |
+| 4 | Make offline installation and cache upgrades reliable | Prevents a verified blank offline reopen and protects versioned anatomy data | Medium | Medium–high. Test old and new clients together and preserve unrelated caches. |
+| 5 | Establish redistribution rights and editorial provenance for study content | Enables a defensible open-source medical education release | Medium engineering effort, external review time unknown | Low for inventory, high for publishing uncleared text. Review each corpus and edition before release. |
+
+Start the rights review in parallel with engineering. Bundle splitting is the next performance change: the eager study corpus has a measured contribution and a clear module boundary. Hardware-sensitive renderer changes follow profiling.
+
+## Phase 1 · Restore correctness and establish release gates
+
+1. Define reviewed organ mappings keyed by dataset and stable concept ID. Give clinical-only records explicit identities and keep their pathology key on navigation. Extend tests with an ear condition, bladder, eye, a compound concept, a favorite and a clinical-only record.
+2. Inventory every direct security advisory and its dependency path. Classify deployed client, development/build machine or optional workflow. Patch the active Vite toolchain, investigate peer constraints on RSC/vinext, and validate any removals against TypeScript, Capacitor configuration and maintained component consumers.
+3. Add CI for npm ci, type check, both data/interaction validators and production build. Serve the resulting dist in the browser job. Capture failures from WebGL, requests and the page console. Guard the visible identity with desktop, portrait and short-landscape screenshots in both themes.
+4. Compile a rights ledger for geometry, data tables, clinical text, fonts/icons and audio links. Record source edition, license/permission, modifications, attribution location, reviewer and unresolved items. Arrange anatomy educator review of the initial map and teaching content.
+
+**Exit criteria**
+
+- The ear disease route cannot select FMA23706. Every mapped disease/favorite opens its reviewed target and pathology, or presents a clear clinical-only view. Text-only entries cannot isolate an empty scene.
+- A clean checkout builds with the lockfile. High and critical advisories have verified remediation or a documented reachability assessment, owner, review date and release decision. Ordinary learners can use the static site without credentials.
+- A PR fails if a known wrong mapping, broken shader/entry module, missing model or dangling mesh reference is introduced. CI verifies the Femur compound selection, isolation and reset. Both appearance and original affordances survive.
+- Public redistribution of each included corpus has recorded evidence. Unresolved content is a release decision for maintainers. Existing geometry credits, license and change notices ship in dist.
+
+## Phase 2 · Ship a reliable offline experience and a smaller first load
+
+1. Precache the complete production shell by build revision. Give model catalogues and binaries matching revisioned URLs or digests. Download/stage the chosen dataset and verify all required responses before marking it available. Retry missing files after interruption.
+2. Give navigation requests an HTML fallback and asset requests appropriate file/error responses. Clean only old atlas-owned caches once safe for active clients. Offer download, partial progress, retry and storage feedback on desktop and mobile.
+3. Extract panel boundaries and lazy-load clinical data, remedy index and repertory. Keep directly needed anatomy metadata in a small common module. Recheck offline availability for every promised study panel.
+4. Separate scene/UI transitions and add checks at JSON and favorites storage boundaries. Repair Back navigation, the clinical star/accordion button nesting and audio source switching. Preserve labels, layout, keyboard search, day/night appearance and existing favorites.
+
+**Exit criteria**
+
+- Start in a clean production browser profile, complete the download, close the page, disable network, reopen, search, isolate and open a deferred study panel. Each works. A quota failure yields partial/error with a working retry. A v1 tab survives a v2 activation or gets an explicit safe reload, and a sentinel cache owned by another app survives.
+- A cold online anatomy visit fetches no Allen corpus before a relevant study feature opens. Publish comparable raw/gzip entry sizes, request traces and first usable selection timings with environment and cache state. Initial JS gzip decreases versus the 552.83 kB baseline and opening the panel still loads the complete corpus.
+- Legacy favorites load. Invalid persisted data recovers without crashing. Keyboard users can independently favorite and expand a pathology, close a panel and regain focus. Back can leave the app. Switching audio streams A → B uses B.
+
+## Phase 3 · Improve first interaction and GPU efficiency
+
+1. Instrument cold first visible part, first selectable part, full readiness, CPU merge, frame intervals, draw calls and retained resources. Record browser, model version, hardware, viewport, pixel ratio, network/cache conditions and repetitions. Profile desktop plus a midrange phone in idle, orbit, full explosion and single-concept isolation.
+2. Track resident, pending and failed chunks. Prioritize visible/requested concepts, retry individual failures, cancel obsolete requests and keep transforms, progress and offline state consistent. Define how a partially resident multi-mesh concept behaves.
+3. Skip entirely invisible draw batches, share picker materials, clean up event ownership and improve idle scheduling. Use one effective-visibility rule for draw, pick, UI counts and later labels. Evaluate acceleration structures only where hit testing dominates.
+4. Add a reversible adaptive pixel-ratio policy based on sustained frame-time samples, with hysteresis and manual override. Keep reduced-motion behavior independent of resolution. Test restored contexts and remeasure before changing compression formats or adding LOD.
+
+**Exit criteria**
+
+- With one chunk deliberately delayed, a resident part is selectable before final completion. Selecting an incomplete concept reports pending members. A failed chunk can be retried without recreating successful chunks or changing selected IDs.
+- Fully hidden batches contribute zero submitted anatomy triangles. Pick fixtures agree with effective visibility in assembled, isolated, skin-only and exploded states. Same-view comparisons document frame-time distributions, draw counts and quality settings. No throughput claim without recorded measurements.
+- Repeated mount/load/unmount and interrupted loads release owned resources with no sustained upward trend after settling. Record device-specific evidence for GPU/memory conclusions. Quality transitions preserve identity, selection and color cues. Physical pinch, cancel, rotate and small-screen sheet fit pass.
+
+## Phase 4 · Deliver an anatomy learning unit
+
+1. Add a reviewed pilot set of concept-ID cards with anatomy, relations, function, provenance and accessible text. Keep existing clinical tabs and distinguish system summaries from structure-specific facts.
+2. Attach a selectable label to a reviewed anchor, sharing transforms with the picked part. Limit visible labels and resolve collisions, panel overlap and occlusion. Provide a keyboard-accessible list and persist label preference locally.
+3. Add a seeded local spotter session with reviewed prompts, accepted concept/mesh IDs, laterality, score, reveal and review. Keep the existing self-scored remedy quiz available. Provide an equivalent non-pointer answer path.
+4. Implement reversible hide/undo as a first dissection step. Prototype one optional movable plane with accessible controls. Apply clipping consistently to anatomy materials, picking and annotations. Decide on capped surfaces only after checking geometry and teaching requirements.
+
+**Exit criteria**
+
+- Every pilot card and question has a reviewer, stable dataset/structure ID and source. A missing card shows the existing system fallback. All pilot lessons run offline.
+- A selected label stays attached through orbit, zoom and explosion, disappears when hidden/clipped, and is readable in portrait and landscape. No label is required to operate search.
+- A fixed seed yields repeatable questions and scoring for compound structures. The prompt conceals the answer across tooltips, inspector and tool responses until reveal. Missed answers show the cited explanation. Keyboard and touch users can finish the same lesson.
+- Hide, undo and reset restore prior visibility. Raycasting cannot select discarded surfaces. Plane-off snapshots match baseline and plane-on controls preserve smooth inspection on the profiled devices. Mark open sections explicitly in the UI when teaching interpretation.
+
+## Phase 5 · Expand datasets and guided exploration
+
+1. Introduce a dataset descriptor with stable namespace, source, version, extent, units, credits, supported systems and manifest URL. Keep the current BodyParts3D IDs and default view. Make validators and compression scripts take explicit dataset descriptors.
+2. Verify the historical female reference source, license, version, adaptations and partial coverage. Stage its geometry independently. Review units/axes, mesh-to-concept mappings, bounds and instructions for pregnancy reference elements. Load and cache a second dataset only on request.
+3. Implement local guided search and disambiguation using reviewed cards and exact IDs. Pin a supported WebMCP host/version and adapter. Test discovery, optional registration failure, schema errors, inspection and cleanup. Consider opt-in local inference only if retrieval and browser resource measurements justify it.
+
+**Exit criteria**
+
+- Both datasets pass independent identity, bounds, digest, licensing and concept membership checks. Switching preserves valid preferences and clears or maps selection explicitly. An ID from one dataset cannot silently select geometry in another. Both sources and coverage limitations appear in the UI and offline attribution.
+- Guided exploration returns existing IDs with cited descriptions, handles ambiguity and absent structures, and avoids unsupported clinical advice. Navigation, cards and exams work offline without an AI host. No paid service, account or mandatory key is required.
+- In a supported host an agent can find a structure, inspect it visibly and see the same concept as manual search. Unmounting removes registered tools. In an unsupported browser manual exploration still passes its full smoke suite.
