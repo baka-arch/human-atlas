@@ -40,3 +40,7 @@ Serve dist from an origin root for production smoke tests. A service worker runs
 - WebMCP is optional. Validate inputs and stable returned IDs, expose state changes clearly, clean up registration on teardown and preserve manual UI equivalents. Avoid mandatory credentials or external transfers of study data.
 - Check actual imports, peer requirements, build tools, type declarations and optional native consumers before removing dependencies. Validate changes with a frozen install and the relevant production workflows.
 - Record measured evidence and open questions separately. AUDIT.md documents a specific checkout. ROADMAP.md lists proposed phases and acceptance criteria. Recheck findings against the current code before acting on them.
+
+## Production regression commands
+
+After building, run `python scripts/test-offline-browser.py` from the checkout. For selection, clinical study and responsive behavior, serve dist locally and run `python scripts/test-clinical-browser.py <origin>`. Both use Python Playwright with Chromium. Run `npm audit` and `npm audit --omit=dev` for lockfile changes. Record the tested commit and distinguish the static build, local browser results and deployment evidence.

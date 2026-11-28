@@ -2,17 +2,17 @@
 
 Use the measured checkout in [AUDIT.md](AUDIT.md) as the baseline. Deliver changes in reviewable PRs that preserve the current visual design, BHMS tools, source identifiers and static, key-free deployment. Effort and change risk below are qualitative engineering estimates. “Risk” describes the change itself.
 
-## First five improvements
+## Next five improvements
 
-| Rank | Improvement | Impact | Complexity | Risk and mitigation |
-| --- | --- | --- | --- | --- |
-| 1 | Replace clinical substring navigation with reviewed concept IDs | Corrects demonstrated false anatomical selections and establishes trustworthy exam targets | Medium, needs anatomy review | Medium. Use explicit no-model states for unmapped organs and test disease and favorite routes. |
-| 2 | Triage the lockfile and patch or remove affected tooling | Reduces dependency exposure across developer machines and builds | Medium, peer dependencies cross toolchains | Medium. Separate active Vite upgrades from removals and validate frozen installs after each. |
-| 3 | Automate production-browser, type and data gates | Protects existing interactions and catches regressions missed by pure validators | Low–medium | Low. Use deterministic fixtures for narrow failures and the shipped model for smoke coverage. |
-| 4 | Make offline installation and cache upgrades reliable | Prevents a verified blank offline reopen and protects versioned anatomy data | Medium | Medium–high. Test old and new clients together and preserve unrelated caches. |
-| 5 | Establish redistribution rights and editorial provenance for study content | Enables a defensible open-source medical education release | Medium engineering effort, external review time unknown | Low for inventory, high for publishing uncleared text. Review each corpus and edition before release. |
+| Priority | Improvement and impact | Complexity / change risk | Acceptance |
+| --- | --- | --- | --- |
+| 1 | Establish redistribution rights and editorial provenance. This is the largest remaining obstacle to an open-source medical curriculum. | Medium engineering, external review / high release risk | Each included corpus has edition-specific permission or a rights-cleared replacement. A named reviewer signs off the initial anatomy unit. |
+| 2 | Repair clinical keyboard navigation and focus. The favorite star is nested inside the accordion trigger. | Low–medium / low | Tab, Space and Enter operate both independently. Escape restores focus. Check both themes, text zoom and a real screen reader. |
+| 3 | Extend dataset validation before adding educational records or another body. | Medium / low | Validate normal spans, aligned offsets, defined systems, bounds, reverse membership and gzip equivalence. Invalid fixtures fail. Preserve current IDs and attribution. |
+| 4 | Profile rendering and memory on a representative phone. This establishes where GPU optimization will benefit learners. | Medium / low for instrumentation | Publish device, viewport, DPR, cache state, frame intervals, calls/triangles and retained resources for idle, orbit, isolation and explosion. Repeat mount and teardown. |
+| 5 | Make resident geometry selectable before the last chunk finishes. This improves access on slow or interrupted connections. | Medium–high / medium | With one chunk stalled, a resident part can be inspected; partial compound concepts identify missing members. Retry and reset preserve selection and geometry identity. |
 
-Start the rights review in parallel with engineering. Bundle splitting is the next performance change: the eager study corpus has a measured contribution and a clear module boundary. Hardware-sensitive renderer changes follow profiling.
+The numbered phases below retain implementation history and the broader feature plan. Cardiovascular or other pilot lessons should start once reviewer and rights records exist.
 
 ## Phase 1 · Restore correctness and establish release gates
 
