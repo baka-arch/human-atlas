@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import re
+import sys
+from collections import deque
 from pathlib import Path
 from threading import Thread
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -46,15 +48,29 @@ class Host(SimpleHTTPRequestHandler):
             super().do_GET()
 
 
-host = ThreadingHTTPServer(('127.0.0.1', 0), Host)
-Thread(target=host.serve_forever, daemon=True).start()
-origin = f'http://127.0.0.1:{host.server_port}'
-with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'), args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-    context = browser.new_context(viewport={'width':1440,'height':900})
+# Software WebGL and CacheStorage run on shared CI CPUs. Bound document
+# delivery separately from the observable, fully loaded atlas.
+NAVIGATION_MS = 60000
+READY_MS = 90000
+
+
+def open_atlas(page, origin, *, reload=False, controlled=True):
+    options = dict(wait_until='domcontentloaded', timeout=NAVIGATION_MS)
+    response = page.reload(**options) if reload else page.goto(origin, **options)
+    assert response and response.ok, f'Atlas navigation returned {response}'
+    if controlled:
+        assert response.from_service_worker, 'Expected a worker-served navigation'
+    page.wait_for_function(
+        "navigator.serviceWorker.controller?.state === 'activated' && "
+        "document.querySelector('canvas') && !document.querySelector('.loading')",
+        timeout=READY_MS)
+    if controlled:
+        expect(page.get_by_role('button', name='Ready for offline use')).to_be_visible(timeout=READY_MS)
+
+
+def run(context, origin):
     page = context.new_page()
-    page.goto(origin)
-    page.wait_for_function("document.querySelector('canvas') && !document.querySelector('.loading')", timeout=90000)
+    open_atlas(page, origin, controlled=False)
     expect(page.get_by_role('button',name='Download for offline')).to_be_visible()
     assert not any('allen-remedies' in path or 'bhms-pathology-data' in path for path in Host.requests)
     Host.interrupt = True
@@ -72,14 +88,12 @@ with sync_playwright() as p:
     quota.click()
     ready = page.get_by_role('button',name='Ready for offline use')
     expect(ready).to_be_visible(timeout=60000)
-    page.reload()
-    expect(ready).to_be_visible()
+    open_atlas(page, origin, reload=True)
     page.close()
     Host.offline = True
     context.set_offline(True)
     page = context.new_page()
-    page.goto(origin)
-    page.wait_for_function("document.querySelector('canvas') && !document.querySelector('.loading')",timeout=90000)
+    open_atlas(page, origin)
     page.get_by_role('button',name='Remedy index and compare').click()
     expect(page.get_by_role('region',name='Remedy index')).to_contain_text('Compare',ignore_case=True)
     Host.offline = False
@@ -87,38 +101,113 @@ with sync_playwright() as p:
     page.wait_for_function('navigator.onLine')
     page.evaluate("caches.open('unrelated-test')")
     Host.updated = True
-    page.evaluate("""async () => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      await registration.update();
-      if (registration.waiting) return;
-      const worker = registration.installing;
-      if (!worker) throw Error('No update installing');
-      await new Promise((resolve, reject) => worker.addEventListener('statechange', () => {
-        if (worker.state === 'installed') resolve();
-        if (worker.state === 'redundant') reject(Error('Update failed to install'));
-      }));
-    }""")
+    page.evaluate("""timeout => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('Update installation timed out')), timeout);
+      async function install() {
+        const registration = await navigator.serviceWorker.ready;
+        await registration.update();
+        const candidate = registration.waiting || registration.installing;
+        if (!candidate) throw Error('No update candidate');
+        await new Promise((installed, failed) => {
+          function check() {
+            if (candidate.state === 'installed') installed();
+            if (candidate.state === 'redundant') failed(Error('Update failed to install'));
+          }
+          candidate.addEventListener('statechange', check);
+          check();
+        });
+      }
+      install().then(resolve, reject).finally(() => clearTimeout(timer));
+    })""", READY_MS)
     assert not page.title().startswith('Release two')
     # Observe activation from the waiting worker. Opening a new controlled page
     # immediately after closing the old one can legitimately keep the old worker alive.
     updated_worker = next(w for w in context.service_workers if w.evaluate(
         "typeof release !== 'undefined' && release.release.endsWith('-test-update')"))
-    page.close()
-    updated_worker.evaluate("""async () => {
-      const worker = self.registration.installing || self.registration.waiting || self.registration.active;
-      if (worker.state === 'activated') return;
-      await new Promise(resolve => worker.addEventListener('statechange', () => {
-        if (worker.state === 'activated') resolve();
-      }));
+    updated_worker.evaluate("""() => {
+      self.activationTarget = self.registration.waiting;
+      if (self.activationTarget?.state !== 'installed') throw Error('Expected installed update');
     }""")
+    page.close()
+    updated_worker.evaluate("""timeout => new Promise((resolve, reject) => {
+      const worker = self.activationTarget;
+      const timer = setTimeout(() => reject(Error('Activation timeout: ' + worker.state)), timeout);
+      function check() {
+        if (worker.state === 'activated' || worker.state === 'redundant') {
+          clearTimeout(timer);
+          worker.removeEventListener('statechange', check);
+          if (worker.state === 'activated') resolve(); else reject(Error('Update became redundant'));
+        }
+      }
+      worker.addEventListener('statechange', check);
+      check();
+    })""", READY_MS)
     Host.offline = True
     context.set_offline(True)
     page = context.new_page()
-    page.goto(origin)
+    open_atlas(page, origin)
     expect(page).to_have_title(re.compile('^Release two'))
     assert page.evaluate("caches.keys().then(keys=>keys.filter(k=>k.startsWith('human-atlas-release-')).length===1)")
     expect(page.get_by_role('button',name='Ready for offline use')).to_be_visible()
     assert page.evaluate("caches.has('unrelated-test')")
-    browser.close()
-host.shutdown()
+
+
+def exercise(browser, origin):
+    context = browser.new_context(viewport={'width':1440,'height':900})
+    pending = set()
+    recent = deque(maxlen=30)
+    context.on('request', lambda r: pending.add(r))
+    context.on('requestfinished', lambda r: pending.discard(r))
+
+    def failed(request):
+        pending.discard(request)
+        recent.append(f'{request.failure}: {request.url}')
+
+    def response_received(response):
+        if response.request.is_navigation_request() or not response.ok:
+            recent.append(f'{response.status} worker={response.from_service_worker} {response.url}')
+
+    context.on('requestfailed', failed)
+    context.on('response', response_received)
+    context.on('page', lambda page: page.on('pageerror', lambda error: recent.append(str(error))))
+    try:
+        run(context, origin)
+    except Exception:
+        print('Navigation/errors:', list(recent), 'pending:', [r.url for r in pending],
+              'last server requests:', Host.requests[-15:], 'offline:', Host.offline,
+              'update served:', Host.updated, file=sys.stderr)
+        for page in context.pages:
+            try:
+                print('Page state:', page.locator('html').evaluate("""async () => Promise.race([
+                  (async () => {
+                    const r = await navigator.serviceWorker.getRegistration();
+                    const cachesSeen = {};
+                    for (const key of await caches.keys()) {
+                      const cache = await caches.open(key);
+                      cachesSeen[key] = {files:(await cache.keys()).length,
+                        shell:!!await cache.match('/'), saved:!!await cache.match('/__atlas_saved_pack')};
+                    }
+                    return {url:location.href, document:document.readyState, loading:document.querySelector('.loading')?.textContent,
+                      controller:navigator.serviceWorker.controller?.state, installing:r?.installing?.state,
+                      waiting:r?.waiting?.state, active:r?.active?.state, cachesSeen};
+                  })(), new Promise(resolve => setTimeout(() => resolve('storage inspection timed out'), 3000))
+                ])""", timeout=5000), file=sys.stderr)
+            except Exception as error:
+                print('Diagnostic page unavailable:', error, file=sys.stderr)
+        raise
+    finally:
+        context.close()
+
+
+host = ThreadingHTTPServer(('127.0.0.1', 0), Host)
+Thread(target=host.serve_forever, daemon=True).start()
+try:
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
+                                    args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        exercise(browser, f'http://127.0.0.1:{host.server_port}')
+        browser.close()
+finally:
+    host.shutdown()
+    host.server_close()
 print('Cold load, interrupted download, quota retry, offline reopen, deferred study content, reconnect and version transition passed.')
