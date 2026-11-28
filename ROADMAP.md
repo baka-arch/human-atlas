@@ -17,8 +17,8 @@ Start the rights review in parallel with engineering. Bundle splitting is the ne
 ## Phase 1 · Restore correctness and establish release gates
 
 1. **Implemented on the clinical identity branch.** Audited all 28 clinical categories against the shipped BodyParts3D 4.0 catalogue. Eighteen categories use explicit organ-context targets cross-checked against Uberon. Ten open as clinical-only pending suitable geometry or educator review. Disease and favorite navigation now retain pathology, and isolation requires a mesh selection. The catalogue and production-browser regressions cover the acceptance paths below. Curriculum sign-off remains open. [Mapping decisions and tests](CLINICAL-MAPPINGS.md)
-2. Inventory every direct security advisory and its dependency path. Classify deployed client, development/build machine or optional workflow. Patch the active Vite toolchain, investigate peer constraints on RSC/vinext, and validate any removals against TypeScript, Capacitor configuration and maintained component consumers.
-3. Add CI for npm ci, type check, both data/interaction validators and production build. Serve the resulting dist in the browser job. Capture failures from WebGL, requests and the page console. Guard the visible identity with desktop, portrait and short-landscape screenshots in both themes.
+2. **Implemented.** Removed unused server and deployment stacks, patched Vite and Capacitor, and refreshed affected transitive dependencies. Both lockfile audits returned zero findings. [Dependency inventory and remediation](SECURITY-AUDIT.md)
+3. **PR workflow added.** Frozen install, types, three validators, production build, Chromium navigation checks and dependency audit reporting run on pull requests. Screenshot baselines and physical-device coverage remain future work. [Workflow](.github/workflows/validate.yml)
 4. Compile a rights ledger for geometry, data tables, clinical text, fonts/icons and audio links. Record source edition, license/permission, modifications, attribution location, reviewer and unresolved items. Arrange anatomy educator review of the initial map and teaching content.
 
 **Exit criteria**
