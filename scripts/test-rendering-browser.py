@@ -44,13 +44,45 @@ with sync_playwright() as pw:
     expect(sheet.locator(".structure-title")).to_have_text("brachiocephalic artery",ignore_case=True)
     expect(sheet.get_by_role("status")).to_have_count(0)
     assert len(requests)==15 and sum(requests.values())==16, requests
-    page.get_by_label("Assemble and reset").click()
     slider=page.get_by_role("slider",name="Explode anatomy")
-    slider.press("End")
-    expect(page.locator(".explode-label output")).to_have_text("100%")
-    page.wait_for_selector("canvas",state="visible")
-    page.get_by_label("Assemble and reset").click()
-    expect(page.locator(".explode-label output")).to_have_text("0%")
+    output=page.locator(".explode-label output")
+    page.evaluate("""() => {
+      window.sliderEvents=[];
+      for(const type of ['focusin','keydown','input','pointerdown']){
+        document.addEventListener(type,e=>{
+          sliderEvents.push([type,e.key,e.target.tagName,e.target.getAttribute('aria-label'),e.target.value]);
+          if(sliderEvents.length>30)sliderEvents.shift();
+        },true);
+      }
+    }""")
+    try:
+        page.get_by_label("Assemble and reset").click()
+        slider.focus()
+        expect(sheet).to_have_count(0)
+        expect(slider).to_be_focused()
+        for key,value in [('ArrowRight',1),('ArrowLeft',0),('End',100)]:
+            page.keyboard.press(key)
+            expect(output).to_have_text(f"{value}%")
+            expect(slider).to_have_value(str(value))
+        page.wait_for_function("atlasRendering().maxVisibleOffset > 0.3",timeout=30000)
+        page.keyboard.press("Home")
+        expect(output).to_have_text("0%")
+        page.wait_for_function("atlasRendering().maxVisibleOffset < 0.001",timeout=30000)
+        track=page.locator('[data-slot="slider-track"]')
+        box=track.bounding_box()
+        track.click(position={"x":box["width"]*.5,"y":box["height"]*.5})
+        assert 40 <= int(slider.input_value()) <= 60
+        expect(output).to_have_text(slider.input_value()+"%")
+        page.wait_for_function("atlasRendering().maxVisibleOffset > 0.2",timeout=30000)
+        expect(page.locator("canvas")).to_be_visible()
+        page.get_by_label("Assemble and reset").click()
+        expect(output).to_have_text("0%")
+        page.wait_for_function("atlasRendering().maxVisibleOffset < 0.001",timeout=30000)
+    except Exception:
+        print(page.evaluate("""()=>({focus:document.activeElement.outerHTML.slice(0,500),
+          output:document.querySelector('.explode-label output').textContent,
+          events:sliderEvents,scene:atlasRendering()})"""),flush=True)
+        raise
     before=page.evaluate("atlasRendering().triangles")
     page.get_by_text("Hide all",exact=True).click()
     page.wait_for_function("atlasRendering().triangles<2000")

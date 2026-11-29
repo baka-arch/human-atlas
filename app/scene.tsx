@@ -72,7 +72,10 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   let firstVisible:number|null=null, firstSelectable:number|null=null, complete:number|null=null, previousFrame=0;
   const snapshot=()=>{
    const sorted=[...intervals].sort((a,b)=>a-b);
-   return {firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
+   // Translation sampled from the vertex shader's part-state texture (atlas metres).
+   let maxVisibleOffset=0;
+   pickers.forEach((_,i)=>{const k=4*i;if(data[k+3])maxVisibleOffset=Math.max(maxVisibleOffset,Math.hypot(data[k],data[k+1],data[k+2]));});
+   return {maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
     fps:intervals.length?1000*intervals.length/intervals.reduce((a,b)=>a+b,0):null,
     calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,resources:{...renderer.info.memory},
     chunks:[...states],heapBytes:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
@@ -153,10 +156,10 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);
   const clock=new T.Clock();let lastExtent=-1;
   const animate=()=>{
-   if(disposed)return;frame=requestAnimationFrame(animate);if(paused)return;const dt=Math.min(clock.getDelta(),.05),s=latest.current;
+   if(disposed)return;frame=requestAnimationFrame(animate);if(paused)return;const dt=clock.getDelta(),s=latest.current;
    const changed=lastState?.visible!==s.visible||lastState?.selected!==s.selected||lastState?.isolate!==s.isolate||lastState?.hidePlatform!==s.hidePlatform;
    const moving=Math.abs(amount-s.explode)>.0001;
-   if(moving){amount=T.MathUtils.damp(amount,s.explode,8,dt);dirty=true;}
+   if(moving){amount=T.MathUtils.damp(amount,s.explode,8,dt);if(Math.abs(amount-s.explode)<=.0001)amount=s.explode;dirty=true;}
    if(changed||moving||lastExtent<0){
     const visible=new Set(s.visible),selection=new Set(s.selected);
     const visibleParts=atlas.parts.filter(p=>s.isolate?selection.has(p.id):visible.has(p.system)||selection.has(p.id));
