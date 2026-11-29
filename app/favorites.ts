@@ -6,7 +6,20 @@ const KEY='bhms-exam-favorites';
 let cached:Favorite[]|null=null;
 const listeners=new Set<()=>void>();
 
-function read():Favorite[]{try{return JSON.parse(localStorage.getItem(KEY)??'[]') as Favorite[];}catch{return[];}}
+function read():Favorite[]{
+ try {
+  const saved:unknown=JSON.parse(localStorage.getItem(KEY)??'[]');
+  if(!Array.isArray(saved))return [];
+  const unique=new Map<string,Favorite>();
+  for(const item of saved){
+   if(!item || typeof item.organ!=='string' || !item.organ.trim())continue;
+   if(item.pathology!==undefined && (typeof item.pathology!=='string' || !item.pathology.trim()))continue;
+   if(item.key!==`${item.organ}::${item.pathology??''}`)continue;
+   unique.set(item.key,{key:item.key,organ:item.organ,pathology:item.pathology});
+  }
+  return [...unique.values()];
+ }catch{return [];}
+}
 function get():Favorite[]{if(!cached)cached=read();return cached;}
 function write(next:Favorite[]){cached=next;try{localStorage.setItem(KEY,JSON.stringify(next));}catch{}listeners.forEach(l=>l());}
 export function toggleFavorite(f:Favorite){const cur=get();write(cur.some(x=>x.key===f.key)?cur.filter(x=>x.key!==f.key):[...cur,f]);}

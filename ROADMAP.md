@@ -6,9 +6,9 @@ Use the measured checkout in [AUDIT.md](AUDIT.md) as the baseline. Deliver chang
 
 | Priority | Improvement and impact | Complexity / change risk | Acceptance |
 | --- | --- | --- | --- |
-| 1 | Establish redistribution rights and editorial provenance. This is the largest remaining obstacle to an open-source medical curriculum. | Medium engineering, external review / high release risk | Each included corpus has edition-specific permission or a rights-cleared replacement. A named reviewer signs off the initial anatomy unit. |
-| 2 | Repair clinical keyboard navigation and focus. The favorite star is nested inside the accordion trigger. | Low–medium / low | Tab, Space and Enter operate both independently. Escape restores focus. Check both themes, text zoom and a real screen reader. |
-| 3 | Extend dataset validation before adding educational records or another body. | Medium / low | Validate normal spans, aligned offsets, defined systems, bounds, reverse membership and gzip equivalence. Invalid fixtures fail. Preserve current IDs and attribution. |
+| 1 | Resolve the edition-specific rights and review gaps recorded in [the content inventory](CONTENT-PROVENANCE.md). This is the largest remaining obstacle to an open-source medical curriculum. | Medium engineering, external review / high release risk | Each included corpus has edition-specific permission or a rights-cleared replacement. A named reviewer signs off the initial anatomy unit. |
+| 2 | Independent clinical controls and keyboard regressions implemented. Complete assistive-technology review. | Low–medium / low | Tab, Space and Enter operate both independently. Escape restores focus. Check both themes, text zoom and a real screen reader. |
+| 3 | Implemented source and release validation with malformed fixture coverage. Apply the same checks to future datasets. | Medium / low | Validate normal spans, aligned offsets, defined systems, bounds, reverse membership and gzip equivalence. Invalid fixtures fail. Preserve current IDs and attribution. |
 | 4 | Profile rendering and memory on a representative phone. This establishes where GPU optimization will benefit learners. | Medium / low for instrumentation | Publish device, viewport, DPR, cache state, frame intervals, calls/triangles and retained resources for idle, orbit, isolation and explosion. Repeat mount and teardown. |
 | 5 | Make resident geometry selectable before the last chunk finishes. This improves access on slow or interrupted connections. | Medium–high / medium | With one chunk stalled, a resident part can be inspected; partial compound concepts identify missing members. Retry and reset preserve selection and geometry identity. |
 
@@ -19,7 +19,7 @@ The numbered phases below retain implementation history and the broader feature 
 1. **Implemented on the clinical identity branch.** Audited all 28 clinical categories against the shipped BodyParts3D 4.0 catalogue. Eighteen categories use explicit organ-context targets cross-checked against Uberon. Ten open as clinical-only pending suitable geometry or educator review. Disease and favorite navigation now retain pathology, and isolation requires a mesh selection. The catalogue and production-browser regressions cover the acceptance paths below. Curriculum sign-off remains open. [Mapping decisions and tests](CLINICAL-MAPPINGS.md)
 2. **Implemented.** Removed unused server and deployment stacks, patched Vite and Capacitor, and refreshed affected transitive dependencies. Both lockfile audits returned zero findings. [Dependency inventory and remediation](SECURITY-AUDIT.md)
 3. **PR workflow added.** Frozen install, types, three validators, production build, Chromium navigation checks and dependency audit reporting run on pull requests. Screenshot baselines and physical-device coverage remain future work. [Workflow](.github/workflows/validate.yml)
-4. Compile a rights ledger for geometry, data tables, clinical text, fonts/icons and audio links. Record source edition, license/permission, modifications, attribution location, reviewer and unresolved items. Arrange anatomy educator review of the initial map and teaching content.
+4. **Ledger and production check implemented. Rights clearance pending.** Maintain the rights ledger for geometry, data tables, clinical text, fonts/icons and audio links. Record source edition, license/permission, modifications, attribution location, reviewer and unresolved items. Arrange anatomy educator review of the initial map and teaching content.
 
 **Exit criteria**
 
@@ -30,7 +30,7 @@ The numbered phases below retain implementation history and the broader feature 
 
 ## Phase 2 · Ship a reliable offline experience and a smaller first load
 
-Offline release packaging, resumable downloads and deferred study modules are implemented on the offline-loading branch. The production entry is 50.5% smaller under gzip. Navigation history, audio and the remaining accessibility work are separate tasks. [Measurements and verification](OFFLINE-PERFORMANCE.md)
+Offline release packaging, resumable downloads and deferred study modules are implemented on the offline-loading branch. The production entry is 50.5% smaller under gzip. The accessibility milestone repairs native Back navigation, audio switching and clinical keyboard controls. [Verification](ACCESSIBILITY-VALIDATION.md) [Measurements and verification](OFFLINE-PERFORMANCE.md)
 
 1. Precache the complete production shell by build revision. Give model catalogues and binaries matching revisioned URLs or digests. Download/stage the chosen dataset and verify all required responses before marking it available. Retry missing files after interruption.
 2. Give navigation requests an HTML fallback and asset requests appropriate file/error responses. Clean only old atlas-owned caches once safe for active clients. Offer download, partial progress, retry and storage feedback on desktop and mobile.

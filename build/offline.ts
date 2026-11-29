@@ -36,7 +36,7 @@ export function offlineBuild(): Plugin {
       writeFileSync(output(metadata), JSON.stringify(catalogue));
       const assets = Object.keys(bundle).filter(name => name.startsWith('assets/')).map(name => '/' + name);
       const html = readFileSync(output('/index.html'), 'utf8');
-      const shell = ['/','/favicon.svg','/favicon-180.png','/favicon-512.png','/manifest.webmanifest','/ATTRIBUTION.md',metadata,
+      const shell = ['/','/favicon.svg','/favicon-180.png','/favicon-512.png','/manifest.webmanifest','/ATTRIBUTION.md','/ICON-LICENSE.txt',metadata,
         ...assets.filter(url => html.includes('"' + url + '"'))];
       const hashes = Object.fromEntries([...shell, ...assets, ...raw, ...compressed].map(url =>
         [url, hash(readFileSync(output(url === '/' ? '/index.html' : url)))]));
