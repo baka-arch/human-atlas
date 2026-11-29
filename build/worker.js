@@ -82,7 +82,11 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
-  const path = event.request.mode === 'navigate' ? '/' : url.pathname;
+  // A document navigation can target a release asset (for example the credits).
+  // Reserve the shell fallback for viewer routes and the explicit index.
+  let path = url.pathname;
+  if (event.request.mode === 'navigate' && !Object.hasOwn(release.hashes, path) &&
+      (path === '/index.html' || !path.split('/').pop().includes('.'))) path = '/';
   if (Object.hasOwn(release.hashes, path)) event.respondWith(asset(path, false));
 });
 

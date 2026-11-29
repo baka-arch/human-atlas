@@ -48,3 +48,5 @@ After building, run `python scripts/test-offline-browser.py` from the checkout. 
 Run `node scripts/test-atlas-integrity.mjs` for malformed fixtures and `node scripts/validate-release-models.mjs` after building. Run `python scripts/test-accessibility-browser.py <origin>` alongside the clinical suite. Update CONTENT-PROVENANCE.md when adding or changing a corpus. Review with `node scripts/validate-provenance.mjs` and require `node scripts/validate-provenance.mjs --release` before public distribution.
 
 For renderer changes, run `python scripts/test-rendering-browser.py <production-origin>`. Hold one chunk back during interaction tests. Keep catalogue selection independent of residency and publish a decoded chunk atomically. See RENDERING-PERFORMANCE.md for diagnostics and hardware measurement conditions.
+
+For section-plane, dissection and label changes, run `python scripts/test-dissection-browser.py <production-origin>`. Keep clipped fragments, ray hits, selected labels and displaced coordinates in the same coordinate space. Retain the converter-axis evidence in LABELS-DISSECTION.md.
