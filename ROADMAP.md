@@ -81,3 +81,7 @@ Offline release packaging, resumable downloads and deferred study modules are im
 - Both datasets pass independent identity, bounds, digest, licensing and concept membership checks. Switching preserves valid preferences and clears or maps selection explicitly. An ID from one dataset cannot silently select geometry in another. Both sources and coverage limitations appear in the UI and offline attribution.
 - Guided exploration returns existing IDs with cited descriptions, handles ambiguity and absent structures, and avoids unsupported clinical advice. Navigation, cards and exams work offline without an AI host. No paid service, account or mandatory key is required.
 - In a supported host an agent can find a structure, inspect it visibly and see the same concept as manual search. Unmounting removes registered tools. In an unsupported browser manual exploration still passes its full smoke suite.
+
+## Phase 3 implementation
+
+Resident picking, compound selection progress, per-chunk retry, hidden-batch culling, renderer diagnostics and context remount coverage are implemented. Representative laptop and phone profiling remains open. Record device measurements before changing DPR, shader quality or the geometry format. See [rendering results](RENDERING-PERFORMANCE.md).

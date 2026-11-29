@@ -412,3 +412,10 @@ html.night .desktop-tools button.active{background:#8fd3cd1a;color:#8fd3cd}
 }
 
 .clinical-disclosure{display:flex;align-items:center;gap:.25rem}.clinical-disclosure>h3{flex:1;min-width:0}
+
+/* Let learners pick resident anatomy through the transient progress indicator. */
+.loading[role="status"]{pointer-events:none}
+.loading[role="status"] button{pointer-events:auto}
+
+.explode-control [data-slot=slider-track][data-orientation=horizontal]{height:.25rem;width:100%}
+.explode-control [data-slot=slider-range][data-orientation=horizontal]{height:100%}
