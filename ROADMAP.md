@@ -85,3 +85,7 @@ Offline release packaging, resumable downloads and deferred study modules are im
 ## Phase 3 implementation
 
 Resident picking, compound selection progress, per-chunk retry, hidden-batch culling, renderer diagnostics and context remount coverage are implemented. Representative laptop and phone profiling remains open. Record device measurements before changing DPR, shader quality or the geometry format. See [rendering results](RENDERING-PERFORMANCE.md).
+
+## Phase 4 implementation
+
+The layers panel now offers selected-structure labels, reversible dissection and one adjustable anatomical section plane. Sections expose the original surfaces without synthesized caps. See [implementation and verification](LABELS-DISSECTION.md). Educational cards, exams and additional datasets remain separate milestones.

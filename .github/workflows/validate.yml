@@ -6,7 +6,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -39,6 +39,7 @@ jobs:
           python scripts/test-clinical-browser.py http://127.0.0.1:4173
           python scripts/test-accessibility-browser.py http://127.0.0.1:4173
           python scripts/test-rendering-browser.py http://127.0.0.1:4173
+          python scripts/test-dissection-browser.py http://127.0.0.1:4173
 
       - name: Check offline downloads and release updates
         run: python scripts/test-offline-browser.py

@@ -5,17 +5,20 @@ import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.j
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse} from './model-download';
+import {viewportLabel} from './viewport-label';
+import {orientations,type SectionPlane} from './dissection';
 import {PointerTap} from './pointer-tap';
 import {SYSTEMS,type Atlas,type SceneState} from './anatomy';
 export type ChunkState="pending"|"resident"|"failed";
-interface Props {atlas:Atlas;state:SceneState;onSelect:(id:string)=>void;onChunks:(states:ChunkState[],retry:(index:number)=>void)=>void;onError:(s:string)=>void}
+interface ViewerState extends SceneState {removed:Set<string>;plane:SectionPlane;annotation?:string;conceptKey?:string;overlay:string|null}
+interface Props {atlas:Atlas;state:ViewerState;onSelect:(id:string)=>void;onChunks:(states:ChunkState[],retry:(index:number)=>void)=>void;onError:(s:string)=>void}
 export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(state),select=useRef(onSelect);
  const [generation,restart]=useState(0);
  latest.current=state;select.current=onSelect;
  useEffect(()=>{
   const el=host.current!;let disposed=false,frame=0,dirty=true,paused=false,lastView='',lastReset=-1,lastIsolate='',lastVisibleKey='',layoutKey='',amount=0;
-  let lastState:SceneState|null=null;
+  let lastState:ViewerState|null=null;
   const abort=new AbortController();
   let renderer:T.WebGLRenderer;
   try{renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});}catch{onError('This browser could not start the 3D viewer. Please try a browser with WebGL enabled.');return;}
@@ -52,6 +55,10 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    for(const t of targets){const dx=Math.max(t.left-x,0,x-t.right),dy=Math.max(t.top-y,0,y-t.bottom),distance=Math.hypot(dx,dy);if(distance>radius)continue;const candidate=distance+Math.hypot(t.x-x,t.y-y)*.025;if(candidate<score){score=candidate;best=t.index;}}
    return best;
   };
+  const label=viewportLabel(el,id=>select.current(id));
+  const section=new T.Plane(),planes=[section];
+  const extent=new T.Box3();bounds.forEach(box=>extent.union(box));
+  renderer.localClippingEnabled=true;
   const materialFor=(system:string)=>{
    const m=new T.MeshStandardMaterial({color:SYSTEMS.find(s=>s.id===system)?.color??'#aebbb8',metalness:.08,roughness:.53,side:T.DoubleSide,transparent:system==='integumentary',opacity:system==='integumentary'?.1:1,depthWrite:system!=='integumentary'});
    m.onBeforeCompile=shader=>{
@@ -69,13 +76,14 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const pickerMaterial=new T.MeshBasicMaterial({side:T.DoubleSide});
   const diagnostics=new URLSearchParams(location.search).has('atlasDiagnostics');
   const start=performance.now(), intervals:number[]=[];
+  let renderSubmitMs=0;
   let firstVisible:number|null=null, firstSelectable:number|null=null, complete:number|null=null, previousFrame=0;
   const snapshot=()=>{
    const sorted=[...intervals].sort((a,b)=>a-b);
    // Translation sampled from the vertex shader's part-state texture (atlas metres).
    let maxVisibleOffset=0;
    pickers.forEach((_,i)=>{const k=4*i;if(data[k+3])maxVisibleOffset=Math.max(maxVisibleOffset,Math.hypot(data[k],data[k+1],data[k+2]));});
-   return {maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
+   return {renderSubmitMs,renderFrame:renderer.info.render.frame,removed:latest.current.removed.size,section:latest.current.plane,maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
     fps:intervals.length?1000*intervals.length/intervals.reduce((a,b)=>a+b,0):null,
     calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,resources:{...renderer.info.memory},
     chunks:[...states],heapBytes:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
@@ -144,25 +152,60 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   };
   const resize=()=>{layoutKey='';lastState=null;renderer.setPixelRatio(Math.min(devicePixelRatio,el.clientWidth<768||el.clientHeight<600?1.5:2));camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);fit(latest.current.view,amount);};const observer=new ResizeObserver(resize);observer.observe(el);
   const raycaster=new T.Raycaster(),pointer=new T.Vector2(),tap=new PointerTap(),worldBox=new T.Box3(),hitPoint=new T.Vector3();
+  function surfaceHit(ray:T.Raycaster){
+   let nearest=Infinity,result:{index:number;point:T.Vector3}|undefined;
+   const solid=atlas.parts.some((p,i)=>pickers[i]&&p.system!=='integumentary'&&data[i*4+3]>.5);
+   pickers.forEach((mesh,i)=>{
+    if(!mesh||data[i*4+3]<.5||(solid&&atlas.parts[i].system==='integumentary'))return;
+    worldBox.copy(bounds[i]).translate(mesh.position);
+    if(!ray.ray.intersectBox(worldBox,hitPoint))return;
+    const hit=ray.intersectObject(mesh,false).find(h=>!latest.current.plane.enabled||section.distanceToPoint(h.point)>=0);
+    if(hit&&hit.distance<nearest){nearest=hit.distance;result={index:i,point:hit.point};}
+   });
+   return result;
+  }
+  const labelRay=new T.Raycaster(),sample=new T.Vector3(),sampleUV=new T.Vector2();
+  function annotate(s:ViewerState){
+   label.hide();
+   if(!s.annotation||!s.selected.length)return;
+   const selected=new Set(s.selected);
+   const candidates=atlas.parts.map((p,i)=>i).filter(i=>selected.has(atlas.parts[i].id)&&pickers[i]&&data[4*i+3]);
+   // Bound raycasts even for concepts containing hundreds of meshes.
+   for(let n=0;n<Math.min(8,candidates.length*2);n++){
+    const i=candidates[Math.floor(n/2)*Math.max(1,Math.floor(candidates.length/4))],mesh=pickers[i]!;
+    const vertices=mesh.geometry.getAttribute('position');
+    sample.fromBufferAttribute(vertices,n%2?Math.floor(vertices.count/2):0).add(mesh.position).project(camera);
+    if(Math.abs(sample.x)>1||Math.abs(sample.y)>1||Math.abs(sample.z)>1)continue;
+    sampleUV.set(sample.x,sample.y);labelRay.setFromCamera(sampleUV,camera);
+    const hit=surfaceHit(labelRay);
+    if(hit&&selected.has(atlas.parts[hit.index].id)&&label.place(s.annotation,atlas.parts[hit.index].id,s.conceptKey??'',(sample.x+1)*el.clientWidth/2,(1-sample.y)*el.clientHeight/2))return;
+   }
+  }
   const down=(e:PointerEvent)=>{hover.hidden=true;tap.down(e.pointerId,e.clientX,e.clientY,e.pointerType==='touch'?12:5);};
   const move=(e:PointerEvent)=>{tap.move(e.pointerId,e.clientX,e.clientY);if(e.buttons||amount<.5||e.pointerType==='touch'){hover.hidden=true;return;}const rect=el.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,index=findTarget(x,y,12);hover.hidden=index<0;renderer.domElement.style.cursor=index<0?'grab':'pointer';if(index>=0){hover.textContent=atlas.parts[index].name;hover.style.left=`${Math.max(8,Math.min(x+14,el.clientWidth-260))}px`;hover.style.top=`${Math.max(8,Math.min(y+18,el.clientHeight-55))}px`;}};
   const cancel=(e:PointerEvent)=>tap.cancel(e.pointerId);
   const up=(e:PointerEvent)=>{
    const validTap=tap.up(e.pointerId,e.clientX,e.clientY);if(!validTap||paused)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(pointer,camera);
-   let nearest=Infinity,found=-1;const hasSolid=atlas.parts.some((p,i)=>pickers[i]&&p.system!=='integumentary'&&data[i*4+3]>.5);
-   pickers.forEach((mesh,i)=>{if(!mesh||data[i*4+3]<.5||(hasSolid&&atlas.parts[i].system==='integumentary'))return;worldBox.copy(bounds[i]).translate(mesh.position);if(!raycaster.ray.intersectBox(worldBox,hitPoint))return;const hits=raycaster.intersectObject(mesh,false);if(hits[0]&&hits[0].distance<nearest){nearest=hits[0].distance;found=i;}});
-   if(found<0&&amount>.45)found=findTarget(e.clientX-rect.left,e.clientY-rect.top,e.pointerType==='touch'?24:16);if(found>=0){hover.hidden=true;select.current(atlas.parts[found].id);}
+   let found=surfaceHit(raycaster)?.index??-1;
+   if(found<0&&!latest.current.plane.enabled&&amount>.45)found=findTarget(e.clientX-rect.left,e.clientY-rect.top,e.pointerType==='touch'?24:16);if(found>=0){hover.hidden=true;select.current(atlas.parts[found].id);}
   };
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);
   const clock=new T.Clock();let lastExtent=-1;
   const animate=()=>{
    if(disposed)return;frame=requestAnimationFrame(animate);if(paused)return;const dt=clock.getDelta(),s=latest.current;
-   const changed=lastState?.visible!==s.visible||lastState?.selected!==s.selected||lastState?.isolate!==s.isolate||lastState?.hidePlatform!==s.hidePlatform;
+   if(lastState?.plane!==s.plane){
+    const axis=orientations[s.plane.orientation].axis,sign=s.plane.reverse?-1:1;
+    section.normal.set(0,0,0).setComponent(axis,sign);
+    section.constant=-sign*T.MathUtils.lerp(extent.min.getComponent(axis),extent.max.getComponent(axis),s.plane.position/100);
+    for(const mat of mats.values())mat.clippingPlanes=s.plane.enabled?planes:null;
+    markerMaterial.clippingPlanes=s.plane.enabled?planes:null;hover.hidden=true;dirty=true;
+   }
+   const changed=lastState?.plane!==s.plane||lastState?.removed!==s.removed||lastState?.annotation!==s.annotation||lastState?.overlay!==s.overlay||lastState?.inspectorOpen!==s.inspectorOpen||lastState?.visible!==s.visible||lastState?.selected!==s.selected||lastState?.isolate!==s.isolate||lastState?.hidePlatform!==s.hidePlatform;
    const moving=Math.abs(amount-s.explode)>.0001;
    if(moving){amount=T.MathUtils.damp(amount,s.explode,8,dt);if(Math.abs(amount-s.explode)<=.0001)amount=s.explode;dirty=true;}
    if(changed||moving||lastExtent<0){
     const visible=new Set(s.visible),selection=new Set(s.selected);
-    const visibleParts=atlas.parts.filter(p=>s.isolate?selection.has(p.id):visible.has(p.system)||selection.has(p.id));
+    const visibleParts=atlas.parts.filter(p=>!s.removed.has(p.id)&&(s.isolate?selection.has(p.id):visible.has(p.system)||selection.has(p.id)));
     const nextLayoutKey=visibleParts.map(p=>p.id).join(',')+':'+camera.aspect.toFixed(3);
     if(nextLayoutKey!==layoutKey){const layout=createExplosionLayout(visibleParts,camera.aspect);packingWidth=layout.width;packingHeight=layout.height;atlas.parts.forEach((p,i)=>{const cell=layout.cells.get(p.id);offsets[i]=cell?new T.Vector3(cell.x,cell.y+.85,0):centers[i].clone();});layoutKey=nextLayoutKey;if(amount>.05&&!s.isolate)fit(s.view,Math.max(0,(amount-.3)/.7));}
 
@@ -170,7 +213,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
      const c=centers[i],destination=offsets[i];let dx=0,dy=0,dz=0;
      if(amount<=.45){const t=amount/.45;const group=SYSTEMS.findIndex(sys=>sys.id===p.system);const angle=group/SYSTEMS.length*Math.PI*2;dx=Math.sin(angle)*t*.48;dy=(c.y-.85)*t*.28;dz=Math.cos(angle)*t*.48;}
      else {const t=(amount-.45)/.55,group=SYSTEMS.findIndex(sys=>sys.id===p.system),angle=group/SYSTEMS.length*Math.PI*2;dx=T.MathUtils.lerp(Math.sin(angle)*.48,destination.x-c.x,t);dy=T.MathUtils.lerp((c.y-.85)*.28,destination.y-c.y,t);dz=T.MathUtils.lerp(Math.cos(angle)*.48,-c.z,t);}
-     const selected=selection.has(p.id);data.set([dx,dy,dz,(s.isolate?selected:visible.has(p.system)||selected)?1:0],i*4);selectedData[i*4]=selected?255:0;
+     const selected=selection.has(p.id);data.set([dx,dy,dz,!s.removed.has(p.id)&&(s.isolate?selected:visible.has(p.system)||selected)?1:0],i*4);selectedData[i*4]=selected?255:0;
      markerPositions.set(pickers[i]&&data[i*4+3]>.5?[c.x+dx,c.y+dy,c.z+dz]:[10000,10000,10000],i*3);const mesh=pickers[i];if(mesh){mesh.position.set(dx,dy,dz);mesh.updateMatrix();mesh.updateMatrixWorld(true);}
     });for(const batch of batches)batch.mesh.visible=batch.members.some(i=>data[i*4+3]>.5);
     partTexture.needsUpdate=true;selectionTexture.needsUpdate=true;markerGeometry.attributes.position.needsUpdate=true;lastState=s;lastExtent=amount;dirty=true;
@@ -180,24 +223,24 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    if(moving&&!s.isolate)fit(amount>.5?'front':s.view,Math.max(0,(amount-.3)/.7));
    const isolateKey=s.isolate?s.selected.join(',')+':'+s.reset+':'+s.inspectorOpen+':'+s.view+':'+camera.aspect:'';
    if(isolateKey!==lastIsolate||(s.isolate&&moving)){
-    if(s.isolate){const box=new T.Box3();atlas.parts.forEach((p,i)=>{if(s.selected.includes(p.id))box.union(bounds[i].clone().translate(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])));});
+    if(s.isolate){const box=new T.Box3();atlas.parts.forEach((p,i)=>{if(!s.removed.has(p.id)&&s.selected.includes(p.id))box.union(bounds[i].clone().translate(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])));});
      if(!box.isEmpty()){const center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3());const w=el.clientWidth,h=el.clientHeight,mobile=w<768,landscape=w>h&&h<=600;let left=20,right=w-20,top=mobile?175:110,bottom=h-170;if(s.inspectorOpen){if(landscape){right=w-335;top=100;bottom=h-125;}else if(mobile){const sheet=document.querySelector('.detail-sheet')?.getBoundingClientRect(),header=document.querySelector('.identity')?.getBoundingClientRect();top=(header?.bottom??94)+16;bottom=(sheet?.top??h*.58-139)-16;}else{right=w-370;left=w>1100?285:25;}}const availableWidth=Math.max(150,right-left),availableHeight=Math.max(40,bottom-top);camera.setViewOffset(w,h,w/2-(left+right)/2,h/2-(top+bottom)/2,w,h);const distance=Math.max(.07,Math.max(size.y*h/availableHeight,size.x*w/availableWidth/camera.aspect,size.z)/(2*Math.tan(T.MathUtils.degToRad(camera.fov/2)))*1.35);controls.maxDistance=Math.max(40,distance*2);controls.target.copy(center);const direction=s.view==='front'?new T.Vector3(0,.02,1):s.view==='back'?new T.Vector3(0,.02,-1):s.view==='side'?new T.Vector3(1,.02,0):new T.Vector3(.2,.1,1).normalize();camera.position.copy(center).addScaledVector(direction,distance);controls.update();dirty=true;}
     }else if(lastIsolate){camera.clearViewOffset();fit(s.view,amount);}
     lastIsolate=isolateKey;
    }
    controls.enableRotate=amount<.8;controls.mouseButtons.LEFT=amount<.8?T.MOUSE.ROTATE:T.MOUSE.PAN;controls.touches.ONE=amount<.8?T.TOUCH.ROTATE:T.TOUCH.PAN;const isLocalizedSingleSys=s.visible.length===1&&!['skeletal','muscular','arterial','venous','connective','integumentary'].includes(s.visible[0]);const platformVis=amount<.5&&!s.isolate&&!s.hidePlatform&&!isLocalizedSingleSys;if(ground.visible!==platformVis){ground.visible=platform.visible=ring.visible=innerRing.visible=platformVis;dirty=true;}markers.visible=amount>.75;controls.autoRotate=s.rotate&&!s.isolate&&amount<.4;controls.autoRotateSpeed=.65;controls.update();if(controls.autoRotate)dirty=true;
    if(diagnostics){const now=performance.now();if(previousFrame){intervals.push(now-previousFrame);if(intervals.length>240)intervals.shift();}previousFrame=now;}
-   if(dirty){renderer.render(scene,camera);if(diagnostics&&firstVisible===null&&batches.some(b=>b.mesh.visible)){firstVisible=performance.now()-start;firstSelectable=firstVisible;}targets=[];if(amount>.45){const hasSolid=atlas.parts.some((p,i)=>pickers[i]&&p.system!=='integumentary'&&data[i*4+3]>.5);atlas.parts.forEach((p,i)=>{if(!pickers[i]||data[i*4+3]<.5||(hasSolid&&p.system==='integumentary'))return;let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;for(let corner=0;corner<8;corner++){projected.set(p.bounds[(corner&1)?1:0][0]+data[i*4],p.bounds[(corner&2)?1:0][1]+data[i*4+1],p.bounds[(corner&4)?1:0][2]+data[i*4+2]).project(camera);const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}projected.copy(centers[i]).add(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])).project(camera);if(projected.z< -1||projected.z>1)return;targets.push({index:i,x:(projected.x+1)*el.clientWidth/2,y:(1-projected.y)*el.clientHeight/2,left,right,top,bottom});});}dirty=false;}
+   if(dirty){const submitStart=diagnostics?performance.now():0;renderer.render(scene,camera);annotate(s);if(diagnostics)renderSubmitMs=performance.now()-submitStart;if(diagnostics&&firstVisible===null&&batches.some(b=>b.mesh.visible)){firstVisible=performance.now()-start;firstSelectable=firstVisible;}targets=[];if(amount>.45&&!s.plane.enabled){const hasSolid=atlas.parts.some((p,i)=>pickers[i]&&p.system!=='integumentary'&&data[i*4+3]>.5);atlas.parts.forEach((p,i)=>{if(!pickers[i]||data[i*4+3]<.5||(hasSolid&&p.system==='integumentary'))return;let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;for(let corner=0;corner<8;corner++){projected.set(p.bounds[(corner&1)?1:0][0]+data[i*4],p.bounds[(corner&2)?1:0][1]+data[i*4+1],p.bounds[(corner&4)?1:0][2]+data[i*4+2]).project(camera);const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}projected.copy(centers[i]).add(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])).project(camera);if(projected.z< -1||projected.z>1)return;targets.push({index:i,x:(projected.x+1)*el.clientWidth/2,y:(1-projected.y)*el.clientHeight/2,left,right,top,bottom});});}dirty=false;}
 
   };animate();
-  const contextLost=(e:Event)=>{e.preventDefault();paused=true;onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
+  const contextLost=(e:Event)=>{e.preventDefault();paused=true;label.hide();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
   const restored=()=>{if(!disposed){onError('');restart(n=>n+1);}};
   renderer.domElement.addEventListener('webglcontextrestored',restored);
   return()=>{disposed=true;
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);
    if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
-   pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();themeObserver.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
+   pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();themeObserver.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();label.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
  },[atlas,generation]);
  return <div className="scene" ref={host}/>;
 }

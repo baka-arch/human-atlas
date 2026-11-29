@@ -94,6 +94,12 @@ def run(context, origin):
     context.set_offline(True)
     page = context.new_page()
     open_atlas(page, origin)
+    page.get_by_role('button',name='Labels and dissection').click()
+    page.get_by_label('Selected structure label').check()
+    page.get_by_label('Enable section plane').check()
+    page.get_by_label('Orientation').select_option('transverse')
+    expect(page.get_by_role('region',name='Labels and dissection')).to_contain_text('superior')
+    page.get_by_role('button',name='Close dissection').click()
     page.get_by_role('button',name='Remedy index and compare').click()
     expect(page.get_by_role('region',name='Remedy index')).to_contain_text('Compare',ignore_case=True)
     Host.offline = False
