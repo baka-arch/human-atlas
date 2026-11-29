@@ -44,3 +44,5 @@ Serve dist from an origin root for production smoke tests. A service worker runs
 ## Production regression commands
 
 After building, run `python scripts/test-offline-browser.py` from the checkout. For selection, clinical study and responsive behavior, serve dist locally and run `python scripts/test-clinical-browser.py <origin>`. Both use Python Playwright with Chromium. Run `npm audit` and `npm audit --omit=dev` for lockfile changes. Record the tested commit and distinguish the static build, local browser results and deployment evidence.
+
+Run `node scripts/test-atlas-integrity.mjs` for malformed fixtures and `node scripts/validate-release-models.mjs` after building. Run `python scripts/test-accessibility-browser.py <origin>` alongside the clinical suite. Update CONTENT-PROVENANCE.md when adding or changing a corpus. Review with `node scripts/validate-provenance.mjs` and require `node scripts/validate-provenance.mjs --release` before public distribution.

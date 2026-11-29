@@ -19,7 +19,7 @@ function Relationships({remedy}:{remedy:Remedy}){
 function StarButton({organ,pathology}:{organ:string;pathology?:string}){
  const key=`${organ}::${pathology??''}`;
  const active=isFavorite(key);
- return <button type="button" className={`fav-star ${active?'active':''}`} aria-label={active?'Remove from exam favorites':'Add to exam favorites'} aria-pressed={active} onClick={()=>toggleFavorite({key,organ,pathology})}><Star size={14} fill={active?'currentColor':'none'}/></button>;
+ return <button type="button" className={`fav-star ${active?'active':''}`} aria-label={`Favorite ${pathology??organ}`} aria-pressed={active} onClick={()=>toggleFavorite({key,organ,pathology})}><Star size={14} fill={active?'currentColor':'none'}/></button>;
 }
 
 function QuizMode({pathologies}:{pathologies:Pathology[]}){
@@ -58,7 +58,7 @@ export default function ClinicalPanel({organName,clinical,pathology}:{organName?
   </div>
   {quiz?<QuizMode pathologies={clinical.pathologies}/>:<Accordion multiple defaultValue={pathology ? [pathology] : []}>
    {clinical.pathologies.map((p,i)=><AccordionItem key={p.name} value={p.name}>
-    <AccordionTrigger><span className="clinical-disease"><span className="clinical-index">{String(i+1).padStart(2,'0')}</span>{p.name}</span><span onClick={e=>e.stopPropagation()} role="presentation"><StarButton organ={clinical.organ} pathology={p.name}/></span></AccordionTrigger>
+    <div className="clinical-disclosure"><AccordionTrigger><span className="clinical-disease"><span className="clinical-index">{String(i+1).padStart(2,'0')}</span>{p.name}</span></AccordionTrigger><StarButton organ={clinical.organ} pathology={p.name}/></div>
     <AccordionContent>
      <p className="clinical-summary">{p.summary}</p>
      <div className="remedy-list">

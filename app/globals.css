@@ -410,3 +410,5 @@ html.night .desktop-tools button.active{background:#8fd3cd1a;color:#8fd3cd}
   html.night .offline-row.ready{color:#7fc79a}
   html.night .offline-hint{color:#d9a441}
 }
+
+.clinical-disclosure{display:flex;align-items:center;gap:.25rem}.clinical-disclosure>h3{flex:1;min-width:0}
