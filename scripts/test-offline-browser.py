@@ -102,6 +102,12 @@ def run(context, origin):
     page.get_by_role('button',name='Close dissection').click()
     page.get_by_role('button',name='Remedy index and compare').click()
     expect(page.get_by_role('region',name='Remedy index')).to_contain_text('Compare',ignore_case=True)
+    credits=context.new_page()
+    document=credits.goto(origin+'/ATTRIBUTION.md',wait_until='commit')
+    assert document and document.ok and document.from_service_worker
+    expect(credits.locator('body')).to_contain_text('Anatomy data attribution')
+    expect(credits.locator('canvas')).to_have_count(0)
+    credits.close()
     Host.offline = False
     context.set_offline(False)
     page.wait_for_function('navigator.onLine')
