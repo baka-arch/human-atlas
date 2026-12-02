@@ -44,18 +44,26 @@ class Navigation:
 
     def enter(self, origin, install=False):
         self.referrer = origin + "/ATTRIBUTION.md"
-        self.page.goto(self.referrer)
-        self.reference = self.page.locator("body").inner_text()
-        assert "BodyParts3D" in self.reference and "Anatomy data attribution" in self.reference
+        response = self.page.goto(self.referrer)
+        self.source = (Path(__file__).resolve().parents[1] / "public" / "ATTRIBUTION.md").read_bytes()
+        assert response and response.ok and response.body() == self.source
+        self.check_document()
         history = self.cdp.send("Page.getNavigationHistory")
         self.entry = history["entries"][history["currentIndex"]]["id"]
         if install:
             self.page.evaluate("navigator.serviceWorker.register('/sw.js')")
             self.page.wait_for_function("navigator.serviceWorker.controller?.state==='activated'")
 
+    def check_document(self):
+        # SimpleHTTPRequestHandler can omit the charset. A restored history entry
+        # may use the original decoder, while the worker explicitly serves UTF-8.
+        charset = self.page.evaluate("document.characterSet")
+        expected = self.source.decode(charset)
+        expect(self.page.locator("body")).to_have_text(expected,use_inner_text=True,timeout=30000)
+
     def back(self, partial_load=False):
         page, cdp = self.page, self.cdp
-        referrer, reference, entry = self.referrer, self.reference, self.entry
+        referrer, entry = self.referrer, self.entry
         ready = ("s.complete===null && s.chunks.filter(c=>c==='resident').length===s.chunks.length-1"
                  if partial_load else "s.complete!==null && s.chunks.every(c=>c==='resident') && !document.querySelector('.loading')")
         try:
@@ -87,7 +95,7 @@ class Navigation:
             }""")
             page.go_back(wait_until="commit")
             expect(page).to_have_url(referrer)
-            expect(page.locator("body")).to_have_text(reference,use_inner_text=True,timeout=30000)
+            self.check_document()
             history=cdp.send("Page.getNavigationHistory")
             assert history["entries"][history["currentIndex"]]["id"]==entry, history
             departure=page.evaluate("JSON.parse(sessionStorage.getItem('departure'))")
