@@ -91,7 +91,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   };
   if(diagnostics)Object.assign(window,{atlasRendering:snapshot});
   const loadChunk=async(ci:number)=>{
-   const chunk=atlas.chunks[ci],compressed=!!chunk.gzip&&typeof DecompressionStream!=='undefined';const response=await fetch(compressed?chunk.gzip!:chunk.url,{signal:abort.signal});const buffer=await decodeModelResponse(response,chunk.bytes,compressed);if(disposed)return;
+   const chunk=atlas.chunks[ci],compressed=!!chunk.gzip&&typeof DecompressionStream!=='undefined';const response=await fetch(compressed?chunk.gzip!:chunk.url,{signal:abort.signal});const buffer=await decodeModelResponse(response,chunk.bytes,compressed,abort.signal);if(disposed)return;
    const groups=new Map<string,T.BufferGeometry[]>();
    const members=new Map<string,number[]>();
    const stagedPickers=new Map<number,T.Mesh>();
@@ -250,7 +250,12 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);
    if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
-   pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();themeObserver.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();label.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
+   pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();themeObserver.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();label.dispose();hover.remove();
+   renderer.dispose();
+   // dispose() releases Three.js objects but leaves the WebGL context live until GC.
+   // This canvas will never be reused, including after a context-restoration remount.
+   renderer.forceContextLoss();
+   renderer.domElement.remove();};
  },[atlas,generation]);
  return <div className="scene" ref={host}/>;
 }

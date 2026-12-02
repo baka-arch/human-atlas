@@ -3,9 +3,150 @@ from collections import deque
 import json
 import os
 import sys
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Event, Thread
 from playwright.sync_api import expect, sync_playwright
 
 origin = sys.argv[1].rstrip("/")
+
+class Navigation:
+    def __init__(self, page, browser):
+        self.page = page
+        self.cdp = page.context.new_cdp_session(page)
+        self.pending = {}
+        self.events = deque(maxlen=60)
+        self.loader = None
+        def committed(event):
+            if "parentId" not in event["frame"]:
+                self.loader = event["frame"]["loaderId"]
+                self.events.append(("commit", self.loader, event["frame"]["url"]))
+        self.cdp.on("Page.frameNavigated", committed)
+        self.cdp.send("Page.enable")
+        self.cdp.on("Network.requestWillBeSent", lambda e: self.pending.update(
+            {e["requestId"]: (e["loaderId"], e["request"]["url"])}))
+        for name in ("loadingFinished", "loadingFailed"):
+            self.cdp.on("Network."+name, lambda e: self.pending.pop(e["requestId"], None))
+        self.cdp.send("Network.enable")
+        for event in ("close", "crash"):
+            page.on(event, lambda *_, name=event: self.events.append((name,)))
+        browser.on("disconnected", lambda *_: self.events.append(("browser disconnected",)))
+        self.cdp.on("Inspector.detached", lambda e: self.events.append(("detached",e)))
+        page.on("console",lambda msg:self.events.append((msg.text,)) if msg.text.startswith("atlas departure") else None)
+        page.on("response",lambda r:self.events.append(("document", r.url, r.status,
+            r.headers.get("content-type"), r.from_service_worker)) if r.request.is_navigation_request() else None)
+        page.add_init_script("""addEventListener('pagehide', e=>{
+            window.departureStarted=performance.now();
+            console.info('atlas departure start persisted='+e.persisted);
+        },{capture:true})""")
+
+    def enter(self, origin, install=False):
+        self.referrer = origin + "/ATTRIBUTION.md"
+        self.page.goto(self.referrer)
+        self.reference = self.page.locator("body").inner_text()
+        assert "BodyParts3D" in self.reference and "Anatomy data attribution" in self.reference
+        history = self.cdp.send("Page.getNavigationHistory")
+        self.entry = history["entries"][history["currentIndex"]]["id"]
+        if install:
+            self.page.evaluate("navigator.serviceWorker.register('/sw.js')")
+            self.page.wait_for_function("navigator.serviceWorker.controller?.state==='activated'")
+
+    def back(self, partial_load=False):
+        page, cdp = self.page, self.cdp
+        referrer, reference, entry = self.referrer, self.reference, self.entry
+        ready = ("s.complete===null && s.chunks.filter(c=>c==='resident').length===s.chunks.length-1"
+                 if partial_load else "s.complete!==null && s.chunks.every(c=>c==='resident') && !document.querySelector('.loading')")
+        try:
+            page.wait_for_function("()=>{const s=window.atlasRendering?.();return "
+                "navigator.serviceWorker.controller?.state==='activated' && s && ("+ready+")}", timeout=90000)
+            print("Before Back:", page.evaluate("atlasRendering().chunks"),
+                  "viewer loader", self.loader, "unsettled requests", dict(self.pending), flush=True)
+            history=cdp.send("Page.getNavigationHistory")
+            assert history["entries"][history["currentIndex"]-1]["id"]==entry, history
+            # Observe actual cleanup during departure. The production pagehide handler runs first.
+            page.evaluate("""() => {
+              const canvas=document.querySelector('canvas');
+              const released={buffers:0,frames:0,events:[]};
+              const gl=canvas.getContext('webgl2');
+              const del=gl.deleteBuffer.bind(gl),cancel=window.cancelAnimationFrame;
+              const remove=canvas.removeEventListener.bind(canvas);
+              gl.deleteBuffer=b=>{released.buffers++;del(b)};
+              window.cancelAnimationFrame=id=>{released.frames++;cancel.call(window,id)};
+              canvas.removeEventListener=(type,...rest)=>{released.events.push(type);remove(type,...rest)};
+              window.addEventListener('pagehide',e=>{
+                const departure={
+                  ...released,persisted:e.persisted,canvas:canvas.isConnected,
+                  lost:gl.isContextLost(),ms:performance.now()-window.departureStarted,
+                  label:!!document.querySelector('.atlas-label,.atlas-leader')
+                };
+                console.info('atlas departure end '+JSON.stringify(departure));
+                sessionStorage.setItem('departure',JSON.stringify(departure));
+              },{once:true});
+            }""")
+            page.go_back(wait_until="commit")
+            expect(page).to_have_url(referrer)
+            expect(page.locator("body")).to_have_text(reference,use_inner_text=True,timeout=30000)
+            history=cdp.send("Page.getNavigationHistory")
+            assert history["entries"][history["currentIndex"]]["id"]==entry, history
+            departure=page.evaluate("JSON.parse(sessionStorage.getItem('departure'))")
+            if departure["persisted"]:
+                assert departure["canvas"] and not departure["lost"], departure
+            else:
+                assert not departure["canvas"] and not departure["label"],departure
+                assert departure["lost"] and departure["buffers"] and departure["frames"],departure
+                assert {"pointerup","webglcontextrestored"} <= set(departure["events"]),departure
+            print("Native Back verified original history entry and attribution contents.",departure,flush=True)
+        except Exception:
+            print("Back failure", page.url, "events", list(self.events), "last committed loader",
+                  self.loader, "unsettled requests by loader", self.pending, flush=True)
+            for name, read in [
+                ("history",lambda:cdp.send("Page.getNavigationHistory")),
+                ("document",lambda:page.locator("html").evaluate("""async()=>({
+                    url:location.href,ready:document.readyState,geometry:window.atlasRendering?.()?.chunks,
+                    controller:navigator.serviceWorker.controller?.state,
+                    caches:await Promise.race([caches.keys(),new Promise(r=>setTimeout(()=>r('timeout'),1000))])
+                })""",timeout=3000))]:
+                try:
+                    print(name, read(), flush=True)
+                except Exception as error:
+                    print(name, error, flush=True)
+            raise
+
+
+def partial_departure(browser):
+    # Hold the origin response behind the real release worker, on a fresh origin.
+    requested, release = Event(), Event()
+    class HeldChunk(SimpleHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.endswith("/body-14.bin.gz"):
+                requested.set()
+                if not release.wait(120):
+                    self.send_error(503)
+                    return
+            super().do_GET()
+
+        def log_message(self, *args):
+            pass
+
+    directory = Path(__file__).resolve().parents[1] / "dist"
+    with ThreadingHTTPServer(("127.0.0.1",0),partial(HeldChunk,directory=str(directory))) as server:
+        Thread(target=server.serve_forever,daemon=True).start()
+        context = browser.new_context()
+        try:
+            page = context.new_page()
+            test = Navigation(page,browser)
+            origin = f"http://127.0.0.1:{server.server_port}"
+            test.enter(origin,install=True)
+            page.goto(origin+"/?atlasDiagnostics",wait_until="domcontentloaded")
+            page.wait_for_function("window.atlasRendering?.().firstVisible!=null",timeout=90000)
+            assert requested.wait(30), "Final geometry request did not reach the origin"
+            test.back(partial_load=True)
+        finally:
+            release.set()
+            context.close()
+            server.shutdown()
+
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),
@@ -21,27 +162,10 @@ with sync_playwright() as playwright:
         };
       }
     """)
-    navigation = deque(maxlen=30)
-    pending = set()
-    page.on("request", lambda r:pending.add(r))
-    page.on("requestfinished", lambda r:pending.discard(r))
-    def failed(request):
-        pending.discard(request)
-        navigation.append(("failed",request.url,request.failure))
-    page.on("requestfailed", failed)
-    page.on("framenavigated",lambda f:navigation.append(("frame",f.url)))
-    page.on("domcontentloaded",lambda:navigation.append(("domcontentloaded",page.url)))
-    page.on("response",lambda r:navigation.append(("document",r.url,r.status,
-        r.headers.get("content-type"),r.from_service_worker)) if r.request.is_navigation_request() else None)
-    cdp=page.context.new_cdp_session(page)
-    referrer=origin + "/ATTRIBUTION.md"
-    page.goto(referrer)
-    reference=page.locator("body").inner_text()
-    assert "BodyParts3D" in reference and "Anatomy data attribution" in reference
-    history=cdp.send("Page.getNavigationHistory")
-    entry=history["entries"][history["currentIndex"]]["id"]
+    navigation = Navigation(page,browser)
+    navigation.enter(origin)
     page.evaluate("localStorage.setItem('bhms-exam-favorites', '{}')")
-    page.goto(origin, wait_until="domcontentloaded")
+    page.goto(origin+"/?atlasDiagnostics", wait_until="domcontentloaded")
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
 
@@ -58,15 +182,19 @@ with sync_playwright() as playwright:
     button("Close exam favorites").press("Enter")
     expect(button("Exam favorites")).to_be_focused()
 
+    page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=90000)
     for theme in ("day","night"):
         if theme == "night":
             button("Switch to night-study theme").click()
         for width,height in [(1440,900),(390,844),(844,390)]:
             page.set_viewport_size({"width":width,"height":height})
             menu = button("Study tools menu")
-            mobile_menu = menu.is_visible()
+            mobile_menu = width == 390
             if mobile_menu:
+                expect(menu).to_be_visible()
                 menu.press("Enter")
+            else:
+                expect(button("Browse diseases")).to_be_visible()
             opener = button("Browse diseases")
             opener.press("Space")
             first = page.locator(".disease-group button").first
@@ -90,6 +218,16 @@ with sync_playwright() as playwright:
             trigger.press("Enter")
             expect(trigger).to_have_attribute("aria-expanded","true")
             page.keyboard.press("Escape")
+            expect(page.locator(".detail-sheet[data-open]")).to_have_count(0)
+            try:
+                expect(page.locator(".detail-sheet")).to_have_count(0,timeout=30000)
+            except AssertionError:
+                print(page.evaluate("""()=>({focus:document.activeElement.outerHTML.slice(0,200),
+                    sheet:document.querySelector('.detail-sheet')?.outerHTML.slice(0,1600),
+                    visibility:document.visibilityState,
+                    animations:document.querySelector('.detail-sheet')?.getAnimations().map(a=>a.playState)
+                })"""),flush=True)
+                raise
             expect(menu if mobile_menu else opener).to_be_focused()
             print(f"{theme} {width}x{height} keyboard controls and focus passed", flush=True)
 
@@ -102,49 +240,8 @@ with sync_playwright() as playwright:
     assert events[0][1] == events[1][1] and "somafm.com" in events[-1][1], events
     button("Hide ambience widget").click()
     expect(button("Ambient study sound")).to_be_focused()
-    try:
-        page.wait_for_function("navigator.serviceWorker.controller?.state==='activated' && "
-                               "document.querySelector('canvas') && !document.querySelector('.loading')",timeout=90000)
-        history=cdp.send("Page.getNavigationHistory")
-        assert history["entries"][history["currentIndex"]-1]["id"]==entry, history
-        # Observe actual cleanup during departure. The production pagehide handler runs first.
-        page.evaluate("""() => {
-          const canvas=document.querySelector('canvas');
-          const released={buffers:0,frames:0,events:[]};
-          const gl=canvas.getContext('webgl2');
-          const del=gl.deleteBuffer.bind(gl),cancel=window.cancelAnimationFrame;
-          const remove=canvas.removeEventListener.bind(canvas);
-          gl.deleteBuffer=b=>{released.buffers++;del(b)};
-          window.cancelAnimationFrame=id=>{released.frames++;cancel.call(window,id)};
-          canvas.removeEventListener=(type,...rest)=>{released.events.push(type);remove(type,...rest)};
-          window.addEventListener('pagehide',e=>sessionStorage.setItem('departure',JSON.stringify({
-            ...released,persisted:e.persisted,canvas:canvas.isConnected,
-            label:!!document.querySelector('.atlas-label,.atlas-leader')
-          })),{once:true});
-        }""")
-        page.go_back(wait_until="commit")
-        expect(page).to_have_url(referrer)
-        expect(page.locator("body")).to_have_text(reference,use_inner_text=True,timeout=30000)
-        history=cdp.send("Page.getNavigationHistory")
-        assert history["entries"][history["currentIndex"]]["id"]==entry, history
-        departure=page.evaluate("JSON.parse(sessionStorage.getItem('departure'))")
-        if not departure["persisted"]:
-            assert not departure["canvas"] and not departure["label"],departure
-            assert departure["buffers"] and departure["frames"],departure
-            assert {"pointerup","webglcontextrestored"} <= set(departure["events"]),departure
-        print("Native Back verified original history entry and attribution contents.",departure,flush=True)
-    except Exception:
-        print("Back failure:",page.url,"events:",list(navigation),"pending:",
-              [(r.method,r.url) for r in pending],flush=True)
-        try:
-            print("History:",cdp.send("Page.getNavigationHistory"),flush=True)
-            print("Document:",page.locator("html").evaluate("""async()=>({
-              state:document.readyState,type:document.contentType,viewer:!!document.querySelector('canvas'),
-              controller:navigator.serviceWorker.controller?.state,worker:navigator.serviceWorker.controller?.scriptURL,
-              caches:await Promise.race([caches.keys(),new Promise(r=>setTimeout(()=>r('timeout'),1500))])
-            })""",timeout=4000),flush=True)
-        except Exception as diagnostic_error:
-            print("Document diagnostics unavailable:",diagnostic_error,flush=True)
-        raise
+    navigation.back()
+    page.context.close()
+    partial_departure(browser)
     print("Storage recovery, stream replacement and browser Back passed")
     browser.close()
