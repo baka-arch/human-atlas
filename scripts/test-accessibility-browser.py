@@ -46,7 +46,8 @@ class Navigation:
         self.referrer = origin + "/ATTRIBUTION.md"
         response = self.page.goto(self.referrer)
         self.source = (Path(__file__).resolve().parents[1] / "public" / "ATTRIBUTION.md").read_bytes()
-        assert response and response.ok and response.body() == self.source
+        assert response and response.ok
+        assert self.page.request.get(self.referrer).body() == self.source
         self.check_document()
         history = self.cdp.send("Page.getNavigationHistory")
         self.entry = history["entries"][history["currentIndex"]]["id"]
