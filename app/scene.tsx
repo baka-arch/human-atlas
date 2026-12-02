@@ -252,9 +252,9 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
    pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();themeObserver.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();label.dispose();hover.remove();
    renderer.dispose();
-   // dispose() releases Three.js objects but leaves the WebGL context live until GC.
-   // This canvas will never be reused, including after a context-restoration remount.
-   renderer.forceContextLoss();
+   // A discarded document releases its context. On a live-document remount,
+   // retire the old context after teardown: loseContext can drain queued GPU work.
+   window.setTimeout(()=>renderer.forceContextLoss(),0);
    renderer.domElement.remove();};
  },[atlas,generation]);
  return <div className="scene" ref={host}/>;

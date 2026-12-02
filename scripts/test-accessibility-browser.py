@@ -94,7 +94,7 @@ class Navigation:
                 assert departure["canvas"] and not departure["lost"], departure
             else:
                 assert not departure["canvas"] and not departure["label"],departure
-                assert departure["lost"] and departure["buffers"] and departure["frames"],departure
+                assert departure["buffers"] and departure["frames"],departure
                 assert {"pointerup","webglcontextrestored"} <= set(departure["events"]),departure
             print("Native Back verified original history entry and attribution contents.",departure,flush=True)
         except Exception:
