@@ -35,6 +35,7 @@ export const bodyParts3dTargets: Readonly<Record<string, readonly string[]>> = {
 };
 
 export interface Inspection {
+  meshId?:string;
   name: string;
   conceptIds: string[];
   elements: string[];
@@ -77,7 +78,7 @@ export function clinicalNavigation(atlas: Atlas | null, entries: OrganClinical[]
       return {name: c.name, conceptIds: [c.id], elements: c.elements, clinical: organByConcept.get(c.id)};
     },
     mesh(p: Part): Inspection {
-      return {name: p.name, conceptIds: [p.conceptId], elements: [p.id], clinical: organByConcept.get(p.conceptId)};
+      return {meshId:p.id,name: p.name, conceptIds: [p.conceptId], elements: [p.id], clinical: organByConcept.get(p.conceptId)};
     },
   };
 }

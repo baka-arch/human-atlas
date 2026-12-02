@@ -50,3 +50,5 @@ Run `node scripts/test-atlas-integrity.mjs` for malformed fixtures and `node scr
 For renderer changes, run `python scripts/test-rendering-browser.py <production-origin>`. Hold one chunk back during interaction tests. Keep catalogue selection independent of residency and publish a decoded chunk atomically. See RENDERING-PERFORMANCE.md for diagnostics and hardware measurement conditions.
 
 For section-plane, dissection and label changes, run `python scripts/test-dissection-browser.py <production-origin>`. Keep clipped fragments, ray hits, selected labels and displaced coordinates in the same coordinate space. Retain the converter-axis evidence in LABELS-DISSECTION.md.
+
+For anatomical cards or spotter changes, run `node scripts/validate-learning.mjs` and the production Chromium `scripts/test-study-browser.py <origin>` suite. Keep eligibility and scoring keyed to verified catalogue identities. Keep the live viewer and release-scoped offline pack shared across learning modes.

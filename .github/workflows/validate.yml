@@ -19,6 +19,7 @@ jobs:
       - run: npm run check
       - run: node scripts/validate-provenance.mjs
       - run: node scripts/test-atlas-integrity.mjs
+      - run: node scripts/validate-learning.mjs
       - run: node scripts/validate-atlas.mjs
       - run: node scripts/validate-interactions.mjs
       - run: node scripts/validate-clinical-navigation.mjs
@@ -40,6 +41,7 @@ jobs:
           python scripts/test-accessibility-browser.py http://127.0.0.1:4173
           python scripts/test-rendering-browser.py http://127.0.0.1:4173
           python scripts/test-dissection-browser.py http://127.0.0.1:4173
+          python scripts/test-study-browser.py http://127.0.0.1:4173
 
       - name: Check offline downloads and release updates
         run: python scripts/test-offline-browser.py

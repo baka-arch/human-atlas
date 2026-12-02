@@ -44,5 +44,10 @@
     "@types/three": "^0.159.0"
   },
   "type": "module",
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.0.2"
+    }
+  }
 }

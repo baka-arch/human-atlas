@@ -54,7 +54,7 @@ export default function ClinicalPanel({organName,clinical,pathology}:{organName?
  return <div className="clinical-panel">
   <div className="clinical-intro">
    <div className="clinical-intro-row"><Badge variant="secondary" className="clinical-grade">2nd Year BHMS</Badge><div className="clinical-intro-actions"><button type="button" className={`quiz-toggle ${quiz?'active':''}`} aria-pressed={quiz} onClick={()=>setQuiz(q=>!q)}><Brain size={13}/>{quiz?'Exit Quiz Mode':'Quiz Mode'}</button><StarButton organ={clinical.organ}/></div></div>
-   <p>Pathology &amp; indicated remedies for the <strong>{clinical.organ.toLowerCase()}</strong>, keyed to Boericke's Materia Medica and Allen's Keynotes. Educational study aid — not a prescribing guide.</p>
+   <p>Pathology &amp; indicated remedies for the <strong>{clinical.organ.toLowerCase()}</strong>, keyed to Boericke's Materia Medica and Allen's Keynotes. Historical homeopathic study material. These remedy associations do not establish clinical efficacy.</p>
   </div>
   {quiz?<QuizMode pathologies={clinical.pathologies}/>:<Accordion multiple defaultValue={pathology ? [pathology] : []}>
    {clinical.pathologies.map((p,i)=><AccordionItem key={p.name} value={p.name}>
