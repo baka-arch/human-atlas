@@ -159,7 +159,9 @@ def partial_departure(browser):
 
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),
+    # Exercise browser history with the full Chromium browser, also in headless CI.
+    # Playwright's default headless shell uses a separate embedding.
+    browser = playwright.chromium.launch(channel="chromium", executable_path=os.getenv("CHROMIUM_PATH"),
         args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     page = browser.new_page(reduced_motion="reduce", color_scheme="light")
     # Preserve real Audio elements and React lifecycles without contacting radio stations.
