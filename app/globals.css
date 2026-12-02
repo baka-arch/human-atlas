@@ -426,3 +426,13 @@ html.night .desktop-tools button.active{background:#8fd3cd1a;color:#8fd3cd}
 .dissection-history{display:flex;flex-wrap:wrap;gap:.3rem}
 .atlas-label{position:absolute;z-index:1;max-width:min(220px,45vw);font-size:12px;padding:5px 9px;border-radius:6px;background:var(--background);color:var(--foreground);pointer-events:auto}
 .atlas-leader{position:absolute;height:1px;background:var(--foreground);transform-origin:0 0;pointer-events:none}
+
+.learning-panel{position:absolute;right:16px;top:16px;width:min(340px,45vw);max-height:calc(100dvh - 32px);overflow:auto;z-index:30;padding:14px;border-radius:10px;background:var(--background);color:var(--foreground);font-size:14px}
+.learning-panel :is(h3,h4,fieldset,article,p,nav,details){margin-block:.6rem}
+.learning-panel h3,.learning-panel h4{font-weight:600}
+.learning-panel label{display:block;margin:.5rem 0}
+.learning-panel :is(select,input:not([type=radio])){max-width:100%;color:inherit;background:var(--background);border:1px solid var(--border);border-radius:4px;padding:5px}
+.learning-panel button{padding:6px 9px;border:1px solid var(--border);border-radius:5px;margin:2px}
+.learning-panel button[aria-pressed=true],.learning-panel button[aria-current=step]{outline:2px solid #458a85}
+.learning-panel article a{text-decoration:underline}
+@media(max-width:767px) and (orientation:portrait){.learning-panel{inset:auto 8px 8px;width:auto;max-height:48dvh}}

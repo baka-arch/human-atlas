@@ -89,3 +89,7 @@ Resident picking, compound selection progress, per-chunk retry, hidden-batch cul
 ## Phase 4 implementation
 
 The layers panel now offers selected-structure labels, reversible dissection and one adjustable anatomical section plane. Sections expose the original surfaces without synthesized caps. See [implementation and verification](LABELS-DISSECTION.md). Educational cards, exams and additional datasets remain separate milestones.
+
+## Phase 5 implementation
+
+A metadata-based card pilot, isolated 3D spotters, timed exams, practice and local revision tracking are implemented. Further curriculum development requires rights evidence, item-level sources and educator review. See [study and spotter verification](STUDY-SPOTTER.md).

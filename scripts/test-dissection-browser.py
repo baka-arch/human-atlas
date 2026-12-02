@@ -155,8 +155,14 @@ with sync_playwright() as pw:
             for j in range(12):
                 # Alternate viewport widths identically in both conditions (ResizeObserver refits).
                 seq=page.evaluate("atlasRendering().renderFrame")
-                page.set_viewport_size({"width":1441-j%2,"height":900})
-                page.wait_for_function("seq=>atlasRendering().renderFrame>seq",arg=seq)
+                width = 1441-j%2
+                page.set_viewport_size({"width":width,"height":900})
+                # An unrelated draw can advance the frame before ResizeObserver runs.
+                # Wait for the renderer to resize its canvas and draw at that size.
+                page.wait_for_function("""([seq,width])=>{
+                    const canvas=document.querySelector('.scene canvas');
+                    return canvas.width===width && atlasRendering().renderFrame>seq;
+                }""",arg=[seq,width])
                 d=page.evaluate("atlasRendering()")
                 if j>=2: times.append(d["renderSubmitMs"])
             print("labels+section",enabled,"median CPU submit+label ms",median(times),"calls",d["calls"],"triangles",d["triangles"],flush=True)

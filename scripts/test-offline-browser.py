@@ -94,6 +94,15 @@ def run(context, origin):
     context.set_offline(True)
     page = context.new_page()
     open_atlas(page, origin)
+    page.get_by_role('button',name='Study & Spotter').click()
+    expect(page.get_by_role('article')).to_contain_text('BodyParts3D 4.0')
+    page.get_by_role('button',name='Spotter',exact=True).click()
+    page.get_by_label('Mode',exact=True).select_option('Examination')
+    page.get_by_role('button',name='Start session').click()
+    page.get_by_role('radio').first.check()
+    page.get_by_role('button',name='Submit examination').click()
+    expect(page.get_by_role('heading',name='Results')).to_be_visible()
+    page.get_by_role('button',name='Close learning').click()
     page.get_by_role('button',name='Labels and dissection').click()
     page.get_by_label('Selected structure label').check()
     page.get_by_label('Enable section plane').check()
@@ -105,6 +114,7 @@ def run(context, origin):
     credits=context.new_page()
     document=credits.goto(origin+'/ATTRIBUTION.md',wait_until='commit')
     assert document and document.ok and document.from_service_worker
+    assert document.headers["content-type"].split(";")[0] == "text/plain"
     expect(credits.locator('body')).to_contain_text('Anatomy data attribution')
     expect(credits.locator('canvas')).to_have_count(0)
     credits.close()

@@ -19,6 +19,7 @@ jobs:
       - run: npm run check
       - run: node scripts/validate-provenance.mjs
       - run: node scripts/test-atlas-integrity.mjs
+      - run: node scripts/validate-learning.mjs
       - run: node scripts/validate-atlas.mjs
       - run: node scripts/validate-interactions.mjs
       - run: node scripts/validate-clinical-navigation.mjs
@@ -36,10 +37,20 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
-          python scripts/test-clinical-browser.py http://127.0.0.1:4173
-          python scripts/test-accessibility-browser.py http://127.0.0.1:4173
-          python scripts/test-rendering-browser.py http://127.0.0.1:4173
-          python scripts/test-dissection-browser.py http://127.0.0.1:4173
+          for suite in clinical accessibility rendering dissection study; do
+            echo "::group::$suite browser regression"
+            log="$RUNNER_TEMP/$suite-browser.log"
+            if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
+              # Surface renderer diagnostics even when signed log downloads are unavailable.
+              diagnostic=$(tail -c 10000 "$log")
+              diagnostic=${diagnostic//'%'/'%25'}
+              diagnostic=${diagnostic//$'\r'/'%0D'}
+              diagnostic=${diagnostic//$'\n'/'%0A'}
+              echo "::error title=$suite browser regression::$diagnostic"
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
 
       - name: Check offline downloads and release updates
         run: python scripts/test-offline-browser.py
