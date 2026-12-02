@@ -33,6 +33,7 @@ class Navigation:
             page.on(event, lambda *_, name=event: self.events.append((name,)))
         browser.on("disconnected", lambda *_: self.events.append(("browser disconnected",)))
         self.cdp.on("Inspector.detached", lambda e: self.events.append(("detached",e)))
+        page.on("download",lambda download:self.events.append(("download",download.url,download.suggested_filename)))
         page.on("console",lambda msg:self.events.append((msg.text,)) if msg.text.startswith("atlas departure") else None)
         page.on("response",lambda r:self.events.append(("document", r.url, r.status,
             r.headers.get("content-type"), r.from_service_worker)) if r.request.is_navigation_request() else None)

@@ -87,7 +87,16 @@ self.addEventListener('fetch', event => {
   let path = url.pathname;
   if (event.request.mode === 'navigate' && !Object.hasOwn(release.hashes, path) &&
       (path === '/index.html' || !path.split('/').pop().includes('.'))) path = '/';
-  if (Object.hasOwn(release.hashes, path)) event.respondWith(asset(path, false));
+  if (!Object.hasOwn(release.hashes, path)) return;
+  const response = asset(path, false);
+  if (event.request.mode === 'navigate' && path === '/ATTRIBUTION.md') {
+    // Display the verified source inline even in engines without a Markdown viewer.
+    event.respondWith(response.then(file => new Response(file.body, {
+      headers: {'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff'}
+    })));
+  } else {
+    event.respondWith(response);
+  }
 });
 
 self.addEventListener('message', event => {

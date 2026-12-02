@@ -114,6 +114,7 @@ def run(context, origin):
     credits=context.new_page()
     document=credits.goto(origin+'/ATTRIBUTION.md',wait_until='commit')
     assert document and document.ok and document.from_service_worker
+    assert document.headers["content-type"].split(";")[0] == "text/plain"
     expect(credits.locator('body')).to_contain_text('Anatomy data attribution')
     expect(credits.locator('canvas')).to_have_count(0)
     credits.close()
