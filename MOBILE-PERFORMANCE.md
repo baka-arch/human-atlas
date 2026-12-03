@@ -41,28 +41,29 @@ Each benchmark configuration gets two fresh contexts, a 390 × 844 CSS-pixel vie
 
 ## Measured comparison
 
-Debian x86-64, Chromium 156.0.8078.79, Playwright with SwiftShader. Each number below is the mean of the two independent run summaries. The candidate samples were collected during Phase 6 development before the correction to explosion timing; they characterize that measured build. The regression suites separately verify the corrected animation.
+Debian x86-64, Chromium 156.0.8078.79, Playwright with SwiftShader. Each number below is the mean of the two independent run summaries. Both revisions used the same benchmark driver and input sequence. The CSV preserves each observation separately.
 
 | Configuration | Orbit buffer | Load ms | Observed orbit median gap ms | Observed orbit p95 gap ms | Last submit ms | Calls | Triangles | Geometry / textures | JS heap MiB |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Low | 292 × 633 | 3188 | 2933 | 5850 | 1.2 | 73 | 2,229,426 | 71 / 3 | 134.8 |
-| Balanced | 585 × 1266 | 3655 | 3883 | 9825 | 0.8 | 73 | 2,229,426 | 71 / 3 | 135.0 |
-| Ultra | 780 × 1688 | 3676 | 5341 | 9475 | 0.9 | 73 | 2,229,426 | 71 / 3 | 134.8 |
-| Auto | 585 × 1266 | 3802 | 4058 | 8033 | 10.5 | 73 | 2,229,426 | 71 / 3 | 135.0 |
+| baseline | 585 × 1266 | 6308 | 5058 | 13433 | 1.7 | 73 | 2,229,426 | 71 / 3 | 135.0 |
+| Low | 292 × 633 | 7116 | 3891 | 7825 | 1.2 | 73 | 2,229,426 | 71 / 3 | 135.0 |
+| Balanced | 585 × 1266 | 6448 | 4958 | 9933 | 1.1 | 73 | 2,229,426 | 71 / 3 | 134.7 |
+| Ultra | 780 × 1688 | 5037 | 6066 | 12175 | 2.1 | 73 | 2,229,426 | 71 / 3 | 134.9 |
+| Auto | 585 × 1266 | 4531 | 4866 | 14541 | 1.5 | 73 | 2,229,426 | 71 / 3 | 135.1 |
 
 Mean observed draw count per scripted action. These counts include UI settling and camera damping. A zero means the observer recorded no additional draw during that action.
 
-| Action | Low | Balanced | Ultra | Auto |
-|---|---:|---:|---:|---:|
-| full orbit | 13.0 | 12.5 | 10.5 | 12.0 |
-| idle | 2.0 | 2.0 | 2.0 | 2.5 |
-| explosion | 4.0 | 3.0 | 3.5 | 3.5 |
-| isolated orbit | 20.5 | 15.0 | 14.0 | 26.0 |
-| labels | 2.0 | 2.0 | 1.5 | 2.0 |
-| section | 1.0 | 1.0 | 1.0 | 1.0 |
-| dissection | 1.0 | 1.0 | 1.0 | 1.0 |
-| visibility | 3.0 | 3.0 | 2.0 | 3.0 |
-| study | 2.0 | 2.0 | 2.0 | 1.5 |
-| exam | 0.0 | 0.0 | 0.0 | 0.0 |
+| Action | baseline | Low | Balanced | Ultra | Auto |
+|---|---:|---:|---:|---:|---:|
+| full orbit | 10.5 | 13.5 | 11.5 | 8.0 | 12.5 |
+| idle | 2.0 | 2.0 | 2.0 | 2.5 | 2.0 |
+| explosion | 4.5 | 4.0 | 4.0 | 3.5 | 4.0 |
+| isolated orbit | 16.0 | 9.5 | 10.0 | 12.0 | 10.0 |
+| labels | 1.5 | 1.5 | 2.0 | 2.0 | 2.0 |
+| section | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
+| dissection | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
+| visibility | 2.5 | 3.0 | 3.0 | 4.0 | 3.0 |
+| study | 2.0 | 2.0 | 2.0 | 1.5 | 2.0 |
+| exam | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 
 Full-body orbit retained 73 calls and 2,229,426 submitted triangles across the four candidate modes. Low used fewer pixels and shorter median draw intervals here. SwiftShader timing is dominated by software rasterization. Auto began Balanced and reached Low in the isolated-orbit sampling sequence. Two runs do not establish a hardware ranking or battery-life change.

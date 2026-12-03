@@ -7,7 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 
 origin=sys.argv[1]
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),args=["--use-angle=swiftshader","--enable-unsafe-swiftshader"])
+    browser=pw.chromium.launch(channel="chromium",ignore_default_args=["--disable-back-forward-cache"],executable_path=os.getenv("CHROMIUM_PATH"),args=["--use-angle=swiftshader","--enable-unsafe-swiftshader"])
     page=browser.new_page(viewport={"width":1440,"height":900},reduced_motion="reduce",service_workers="block")
     page.add_init_script("document.modelContext={registerTool(t){window[t.name]=t}}")
     button=lambda name:page.get_by_role("button",name=name,exact=True)
@@ -120,13 +120,14 @@ with sync_playwright() as pw:
         button("Start session").click()
         expect(page.get_by_role("timer")).to_be_visible()
         deadline=session()["deadline"]/1000
-        cdp=page.context.new_cdp_session(page)
-        page.evaluate("document.addEventListener('freeze',()=>window.observedFreeze=true,{once:true})")
-        cdp.send("Page.setWebLifecycleState",{"state":"frozen"})
+        page.evaluate("""window.examReturn={};
+            addEventListener('pagehide',e=>window.examReturn.cached=e.persisted,{once:true});
+            addEventListener('pageshow',e=>window.examReturn.restored=e.persisted,{once:true});""")
+        page.goto(origin+"/ATTRIBUTION.md",wait_until="domcontentloaded")
+        expect(page.locator("body")).to_contain_text("Anatomy data attribution")
         time.sleep(max(0,deadline-time.time())+.25)
-        cdp.send("Page.setWebLifecycleState",{"state":"active"})
-        page.bring_to_front()
-        assert page.evaluate("window.observedFreeze===true")
+        page.go_back(wait_until="commit")
+        page.wait_for_function("window.examReturn?.cached && window.examReturn.restored")
         expect(page.get_by_role("heading",name="Results")).to_be_visible(timeout=75000)
         button("New session").click()
         button("Progress").click()
