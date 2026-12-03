@@ -222,7 +222,10 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    frame=0;
    if(disposed||paused||document.hidden||cachedPage)return;
    callbacks++;
-   const dt=clock.getDelta(),s=latest.current;
+   const elapsed=clock.getDelta(),s=latest.current;
+   // Idle wall time predates this interaction. During animation use the real
+   // interval so movement still completes on slow software renderers.
+   const dt=activeLastFrame?elapsed:Math.min(elapsed,1/60);
    if(preference!==s.quality){preference=s.quality;adaptive.interrupt();applyResolution();}
 
    if(s.learning&&!studyCamera.current){

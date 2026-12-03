@@ -38,3 +38,31 @@ Each benchmark configuration gets two fresh contexts, a 390 × 844 CSS-pixel vie
 3. Rotate full anatomy and an isolated urinary bladder, explode and assemble, hide and restore one system, remove/undo and clip/reverse. Check the label anchor and selection identity in each mode. Record median and p95 draw gaps separately for each action.
 4. In portrait and landscape, open each menu, search and type a spotter answer with the software keyboard visible. Test Android gesture and button navigation, pinch, two-finger pan, gesture cancellation, cutouts and screen lock. On the laptop repeat with mouse, trackpad and keyboard. Check both themes and focus restoration.
 5. Start a timed examination, background past the deadline, then return. Download an offline pack, restart without networking and verify attribution, geometry and study progress. Test Back/Forward and loss/restoration of a WebGL context. Compare rendered frames while stationary and hidden. Record any OS eviction separately.
+
+## Measured comparison
+
+Debian x86-64, Chromium 156.0.8078.79, Playwright with SwiftShader. Each number below is the mean of the two independent run summaries. The candidate samples were collected during Phase 6 development before the correction to explosion timing; they characterize that measured build. The regression suites separately verify the corrected animation.
+
+| Configuration | Orbit buffer | Load ms | Observed orbit median gap ms | Observed orbit p95 gap ms | Last submit ms | Calls | Triangles | Geometry / textures | JS heap MiB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Low | 292 × 633 | 3188 | 2933 | 5850 | 1.2 | 73 | 2,229,426 | 71 / 3 | 134.8 |
+| Balanced | 585 × 1266 | 3655 | 3883 | 9825 | 0.8 | 73 | 2,229,426 | 71 / 3 | 135.0 |
+| Ultra | 780 × 1688 | 3676 | 5341 | 9475 | 0.9 | 73 | 2,229,426 | 71 / 3 | 134.8 |
+| Auto | 585 × 1266 | 3802 | 4058 | 8033 | 10.5 | 73 | 2,229,426 | 71 / 3 | 135.0 |
+
+Mean observed draw count per scripted action. These counts include UI settling and camera damping. A zero means the observer recorded no additional draw during that action.
+
+| Action | Low | Balanced | Ultra | Auto |
+|---|---:|---:|---:|---:|
+| full orbit | 13.0 | 12.5 | 10.5 | 12.0 |
+| idle | 2.0 | 2.0 | 2.0 | 2.5 |
+| explosion | 4.0 | 3.0 | 3.5 | 3.5 |
+| isolated orbit | 20.5 | 15.0 | 14.0 | 26.0 |
+| labels | 2.0 | 2.0 | 1.5 | 2.0 |
+| section | 1.0 | 1.0 | 1.0 | 1.0 |
+| dissection | 1.0 | 1.0 | 1.0 | 1.0 |
+| visibility | 3.0 | 3.0 | 2.0 | 3.0 |
+| study | 2.0 | 2.0 | 2.0 | 1.5 |
+| exam | 0.0 | 0.0 | 0.0 | 0.0 |
+
+Full-body orbit retained 73 calls and 2,229,426 submitted triangles across the four candidate modes. Low used fewer pixels and shorter median draw intervals here. SwiftShader timing is dominated by software rasterization. Auto began Balanced and reached Low in the isolated-orbit sampling sequence. Two runs do not establish a hardware ranking or battery-life change.
