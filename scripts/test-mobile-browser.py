@@ -11,11 +11,21 @@ with sync_playwright() as pw:
     for dpr in (1,2,3):
         context=browser.new_context(viewport={"width":390,"height":844},device_scale_factor=dpr,
                                     has_touch=True,is_mobile=True,reduced_motion="reduce")
+        context.add_init_script("document.modelContext={registerTool(t){window[t.name]=t}}")
         page=context.new_page()
         page.goto(origin+"/ATTRIBUTION.md")
         page.goto(origin+"/?atlasDiagnostics",wait_until="domcontentloaded")
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
+        print("Loaded DPR",dpr,flush=True)
         button=lambda name:page.get_by_role("button",name=name,exact=True)
+        def isolate_bladder():
+            page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
+            button("Isolate structure").click()
+            page.locator(".detail-sheet").get_by_role("button",name="Close",exact=True).click()
+            page.wait_for_function("atlasRendering().triangles<20000")
+        # Benchmark full-body interaction separately; use a real resident organ
+        # for the repeated input and viewport matrix on software renderers.
+        isolate_bladder()
         for w,h in [(320,568),(360,800),(390,844),(412,915),(768,1024)]:
             for width,height in [(w,h),(h,w)]:
                 page.set_viewport_size({"width":width,"height":height})
@@ -24,7 +34,11 @@ with sync_playwright() as pw:
                 dock=page.locator(".bottom-dock").bounding_box()
                 assert dock and dock["x"]>=-1 and dock["x"]+dock["width"]<=width+1,(width,height,dock)
         page.set_viewport_size({"width":390,"height":844})
+        cdp=context.new_cdp_session(page)
+        cdp.send("Emulation.setSafeAreaInsetsOverride",{"insets":{"left":20,"right":16,"top":28,"bottom":20}})
         button("Study tools menu").click()
+        menu=page.locator(".tools-menu").bounding_box()
+        assert menu and menu["x"]>=20 and menu["x"]+menu["width"]<=375,menu
         button("About this atlas").click()
         selector=page.get_by_label("Graphics quality")
         expect(selector).to_have_value("Auto")
@@ -33,14 +47,15 @@ with sync_playwright() as pw:
             page.wait_for_function("m=>atlasRendering().effectiveQuality===m",arg=mode)
             width=page.evaluate("atlasRendering().drawingBuffer[0]")
             assert width==int(390*min(dpr,{"Low":.75,"Balanced":1.5,"Ultra":3}[mode])),(mode,width)
+        print("Preset and viewport matrix passed",dpr,flush=True)
         page.reload(wait_until="domcontentloaded")
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
         assert page.evaluate("atlasRendering().quality==='Low'")
+        isolate_bladder()
         page.wait_for_timeout(300)
         before=page.evaluate("atlasRendering().callbacks")
         page.wait_for_timeout(300)
         assert page.evaluate("atlasRendering().callbacks") == before
-        cdp=context.new_cdp_session(page)
         def touch(kind,points):
             cdp.send("Input.dispatchTouchEvent",{"type":kind,"touchPoints":[
                 {"x":x,"y":y,"id":i} for i,(x,y) in enumerate(points)]})
@@ -62,6 +77,7 @@ with sync_playwright() as pw:
         touch("touchStart",[(150,425)])
         touch("touchCancel",[])
         expect(page.locator(".detail-sheet")).to_have_count(0)
+        print("Three gestures and cancellation passed",dpr,flush=True)
         if dpr==2:
             canvas=page.locator("canvas").element_handle()
             canvas.evaluate("""c=>{const ext=c.getContext('webgl2').getExtension('WEBGL_lose_context');
@@ -77,11 +93,14 @@ with sync_playwright() as pw:
         assert page.evaluate("atlasRendering().callbacks")==before
         page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
         page.wait_for_function("n=>atlasRendering().callbacks>n",arg=before)
-        page.evaluate("window.savedCanvas=document.querySelector('canvas')")
+        page.evaluate("""()=>{window.savedCanvas=document.querySelector('canvas');
+            addEventListener('pagehide',e=>sessionStorage.setItem('mobile-persisted',String(e.persisted)),{once:true})}""")
         page.go_back(wait_until="commit")
         expect(page.locator("body")).to_contain_text("Anatomy data attribution")
         page.go_forward(wait_until="commit")
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
+        persisted=page.evaluate("sessionStorage.getItem('mobile-persisted')==='true'")
+        assert page.evaluate("window.savedCanvas===document.querySelector('canvas')")==persisted
         print("DPR",dpr,"layout, touch and quality passed; BFCache canvas retained:",
               page.evaluate("window.savedCanvas===document.querySelector('canvas')"),flush=True)
         context.close()

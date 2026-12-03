@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 from playwright.sync_api import expect, sync_playwright
 
 origin=sys.argv[1]
@@ -118,6 +119,14 @@ with sync_playwright() as pw:
         page.get_by_label("Minutes",exact=False).fill("1")
         button("Start session").click()
         expect(page.get_by_role("timer")).to_be_visible()
+        deadline=session()["deadline"]/1000
+        cdp=page.context.new_cdp_session(page)
+        page.evaluate("document.addEventListener('freeze',()=>window.observedFreeze=true,{once:true})")
+        cdp.send("Page.setWebLifecycleState",{"state":"frozen"})
+        time.sleep(max(0,deadline-time.time())+.25)
+        cdp.send("Page.setWebLifecycleState",{"state":"active"})
+        page.bring_to_front()
+        assert page.evaluate("window.observedFreeze===true")
         expect(page.get_by_role("heading",name="Results")).to_be_visible(timeout=75000)
         button("New session").click()
         button("Progress").click()
