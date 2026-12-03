@@ -62,8 +62,10 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
  useEffect(()=>{
   if(!session?.deadline||session.finished)return;
   const tick=()=>{const t=Date.now();setNow(t);if(t>=session.deadline!)finish(session);};
-  tick();const timer=setInterval(tick,500);
-  return ()=>clearInterval(timer);
+  let timer:ReturnType<typeof setInterval>|undefined;
+  const resume=()=>{clearInterval(timer);if(document.hidden)return;tick();timer=setInterval(tick,500);};
+  resume();document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',resume);
+  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',resume);};
  },[session]);
  function start(){
   const list=questions(cards,eligible,count,system,progress,mode,typed);

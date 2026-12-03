@@ -17,5 +17,6 @@ export class PointerTap {
   this.active.delete(id);
   return tap;
  }
+ reset=()=>{this.active.clear();this.blocked=true;};
  cancel(id:number){this.active.delete(id);this.blocked=true}
 }

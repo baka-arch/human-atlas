@@ -1,3 +1,4 @@
+import {nativePlatform} from './platform';
 import {useEffect,useRef,useState} from 'react';
 import {Wifi} from 'lucide-react';
 import {Button} from '@/components/ui/button';
@@ -10,6 +11,7 @@ export default function useOfflineControl(){
   const active=useRef<() => void>(undefined);
 
   function request(type:'download'|'status'){
+    if(nativePlatform())return;
     active.current?.();
     const worker=navigator.serviceWorker?.controller;
     if(!worker){setStatus('Offline storage unavailable. Reopen online to retry.');return;}
@@ -30,6 +32,7 @@ export default function useOfflineControl(){
     worker.postMessage({type,entry:new URL(import.meta.url).pathname,gzip:typeof DecompressionStream!=='undefined'},[channel.port2]);
   }
   useEffect(()=>{
+    if(nativePlatform()){setStatus('Native offline downloads unavailable');return;}
     if(!import.meta.env.PROD)return;
     const refresh=()=>request('status');
     const network=()=>setOnline(navigator.onLine);
@@ -39,7 +42,7 @@ export default function useOfflineControl(){
     return ()=>{active.current?.();navigator.serviceWorker?.removeEventListener('controllerchange',refresh);
       window.removeEventListener('online',network);window.removeEventListener('offline',network);};
   },[]);
-  return <Button variant="ghost" disabled={busy||ready||!online} onClick={()=>request('download')} aria-label={status} title={status}>
+  return <Button variant="ghost" disabled={!!nativePlatform()||busy||ready||!online} onClick={()=>request('download')} aria-label={status} title={status}>
     <Wifi size={16}/><span aria-live="polite">{!online?'Offline · ':''}{status}</span>
   </Button>;
 }

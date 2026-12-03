@@ -1,7 +1,9 @@
+import {nativePlatform} from './platform';
+
 // Let the first model requests pass through the worker on a fresh installation.
 // Storage restrictions or a slow install must not block online exploration.
 export const offlineStartup = (async () => {
-  if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  if (nativePlatform() || !import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   const workers = navigator.serviceWorker;
   const installed = workers.register('/sw.js', {updateViaCache:'none'});
   if (workers.controller) { void installed.catch(()=>{}); return; }

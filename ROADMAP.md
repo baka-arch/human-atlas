@@ -93,3 +93,7 @@ The layers panel now offers selected-structure labels, reversible dissection and
 ## Phase 5 implementation
 
 A metadata-based card pilot, isolated 3D spotters, timed exams, practice and local revision tracking are implemented. Further curriculum development requires rights evidence, item-level sources and educator review. See [study and spotter verification](STUDY-SPOTTER.md).
+
+## Phase 6 implementation
+
+Mobile graphics preferences, bounded adaptive resolution, demand-driven scene scheduling, touch recovery and visual-viewport handling are implemented on the mobile performance branch. See MOBILE-PERFORMANCE.md for measurements and validation. Native packaging, durable device downloads, hardware certification and distribution clearance remain future gates; NATIVE-APP-READINESS.md describes their dependencies.

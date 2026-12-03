@@ -19,6 +19,7 @@ jobs:
       - run: npm run check
       - run: node scripts/validate-provenance.mjs
       - run: node scripts/test-atlas-integrity.mjs
+      - run: node scripts/validate-graphics.mjs
       - run: node scripts/validate-learning.mjs
       - run: node scripts/validate-atlas.mjs
       - run: node scripts/validate-interactions.mjs
@@ -37,7 +38,7 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
-          for suite in clinical accessibility rendering dissection study; do
+          for suite in clinical accessibility rendering dissection study mobile; do
             echo "::group::$suite browser regression"
             log="$RUNNER_TEMP/$suite-browser.log"
             if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
