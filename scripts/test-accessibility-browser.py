@@ -148,9 +148,11 @@ def partial_departure(browser):
             test = Navigation(page,browser)
             origin = f"http://127.0.0.1:{server.server_port}"
             test.enter(origin,install=True)
+            page.evaluate("localStorage.setItem('atlas-quality','Low')")
             page.goto(origin+"/?atlasDiagnostics",wait_until="domcontentloaded")
             page.wait_for_function("window.atlasRendering?.().firstVisible!=null",timeout=90000)
             assert requested.wait(30), "Final geometry request did not reach the origin"
+            assert page.evaluate("atlasRendering().effectiveQuality==='Low'")
             test.back(partial_load=True)
         finally:
             release.set()
