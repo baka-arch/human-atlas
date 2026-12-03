@@ -52,3 +52,5 @@ For renderer changes, run `python scripts/test-rendering-browser.py <production-
 For section-plane, dissection and label changes, run `python scripts/test-dissection-browser.py <production-origin>`. Keep clipped fragments, ray hits, selected labels and displaced coordinates in the same coordinate space. Retain the converter-axis evidence in LABELS-DISSECTION.md.
 
 For anatomical cards or spotter changes, run `node scripts/validate-learning.mjs` and the production Chromium `scripts/test-study-browser.py <origin>` suite. Keep eligibility and scoring keyed to verified catalogue identities. Keep the live viewer and release-scoped offline pack shared across learning modes.
+
+For mobile graphics changes, run `node scripts/validate-graphics.mjs` and the production `scripts/test-mobile-browser.py <origin>` suite. Measure actual draws, distinguish idle callbacks from rendered frames and keep adaptive resolution independent of anatomical identity. Recheck manual presets, keyboard space, history restoration and permanent departure. See MOBILE-PERFORMANCE.md and NATIVE-APP-READINESS.md.

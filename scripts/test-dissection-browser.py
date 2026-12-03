@@ -161,7 +161,7 @@ with sync_playwright() as pw:
                 # Wait for the renderer to resize its canvas and draw at that size.
                 page.wait_for_function("""([seq,width])=>{
                     const canvas=document.querySelector('.scene canvas');
-                    return canvas.width===width && atlasRendering().renderFrame>seq;
+                    return parseFloat(canvas.style.width)===width && atlasRendering().renderFrame>seq;
                 }""",arg=[seq,width])
                 d=page.evaluate("atlasRendering()")
                 if j>=2: times.append(d["renderSubmitMs"])

@@ -7,18 +7,28 @@ import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse} from './model-download';
 import {viewportLabel} from './viewport-label';
 import {orientations,type SectionPlane} from './dissection';
+import {AdaptiveQuality,resolution,type Quality} from './graphics';
 import {PointerTap} from './pointer-tap';
 import {SYSTEMS,type Atlas,type SceneState} from './anatomy';
 export type ChunkState="pending"|"resident"|"failed";
-interface ViewerState extends SceneState {learning:boolean;removed:Set<string>;plane:SectionPlane;annotation?:string;conceptKey?:string;overlay:string|null}
+interface ViewerState extends SceneState {quality:Quality;learning:boolean;removed:Set<string>;plane:SectionPlane;annotation?:string;conceptKey?:string;overlay:string|null}
 interface Props {atlas:Atlas;state:ViewerState;onSelect:(id:string)=>void;onChunks:(states:ChunkState[],retry:(index:number)=>void)=>void;onError:(s:string)=>void}
 export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(state),select=useRef(onSelect);
  const studyCamera=useRef<{atlas:Atlas;position:T.Vector3;target:T.Vector3;view:T.PerspectiveCamera['view'];amount:number}|null>(null);
  const [generation,restart]=useState(0);
+ const invalidate=useRef<()=>void>(()=>{});
+ useEffect(()=>invalidate.current(),[state]);
  latest.current=state;select.current=onSelect;
  useEffect(()=>{
   const el=host.current!;let disposed=false,frame=0,dirty=true,paused=false,lastView='',lastReset=-1,lastIsolate='',lastVisibleKey='',layoutKey='',amount=0;
+  let cachedPage=false;
+  const adaptive=new AdaptiveQuality();
+  let preference=latest.current.quality;
+  let activeLastFrame=false,callbacks=0;
+  function wake(){
+   if(!disposed&&!frame&&!paused&&!document.hidden&&!cachedPage)frame=requestAnimationFrame(animate);
+  }
   let lastState:ViewerState|null=null;
   const abort=new AbortController();
   let renderer:T.WebGLRenderer;
@@ -27,7 +37,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<768?1.5:2));renderer.setClearColor(isNight()?'#151a21':'#f2f3f3');renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
   renderer.domElement.setAttribute('aria-label','Interactive human anatomy. Drag to orbit, pinch or scroll to zoom, and tap a structure to inspect it.');
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.005,100),controls=new OrbitControls(camera,renderer.domElement);
-  camera.position.set(1.4,1.05,3.6);controls.target.set(0,.85,0);controls.enableDamping=true;controls.dampingFactor=.085;controls.minDistance=.07;controls.maxDistance=40;controls.maxPolarAngle=Math.PI*.96;controls.addEventListener('change',()=>{dirty=true;});
+  camera.position.set(1.4,1.05,3.6);controls.target.set(0,.85,0);controls.enableDamping=true;controls.dampingFactor=.085;controls.minDistance=.07;controls.maxDistance=40;controls.maxPolarAngle=Math.PI*.96;controls.addEventListener('change',()=>{dirty=true;wake();});
   const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment(),env=pmrem.fromScene(room,.04);scene.environment=env.texture;room.dispose();pmrem.dispose();
   scene.add(new T.HemisphereLight(0xffffff,0xa7acb2,1.05));
   const key=new T.DirectionalLight(0xfffaf4,2.3);key.position.set(-2,4,3);scene.add(key);
@@ -37,7 +47,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const ring=new T.Mesh(new T.RingGeometry(.63,.632,128),new T.MeshBasicMaterial({color:isNight()?0x5a6b7c:0x8c969f,transparent:true,opacity:.4,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.001;scene.add(ring);
   const innerRing=new T.Mesh(new T.RingGeometry(.55,.551,128),new T.MeshBasicMaterial({color:isNight()?0x5a6b7c:0xa4aeb8,transparent:true,opacity:.16,side:T.DoubleSide}));innerRing.rotation.x=-Math.PI/2;innerRing.position.y=.001;scene.add(innerRing);
   // Theme changes without a remount: keep the backdrop in sync with html.night.
-  const themeObserver=new MutationObserver(()=>{renderer.setClearColor(isNight()?'#151a21':'#f2f3f3');(ground.material as T.MeshStandardMaterial).color.set(isNight()?0x232a34:0xd5d9dc);(platform.material as T.MeshStandardMaterial).color.set(isNight()?0x2d3540:0xeeeeec);dirty=true;});
+  const themeObserver=new MutationObserver(()=>{renderer.setClearColor(isNight()?'#151a21':'#f2f3f3');(ground.material as T.MeshStandardMaterial).color.set(isNight()?0x232a34:0xd5d9dc);(platform.material as T.MeshStandardMaterial).color.set(isNight()?0x2d3540:0xeeeeec);dirty=true;wake();});
   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
   const width=T.MathUtils.ceilPowerOfTwo(atlas.parts.length),data=new Float32Array(width*4),partTexture=new T.DataTexture(data,width,1,T.RGBAFormat,T.FloatType);partTexture.needsUpdate=true;
   const selectedData=new Uint8Array(width*4),selectionTexture=new T.DataTexture(selectedData,width,1);selectionTexture.needsUpdate=true;
@@ -84,7 +94,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    // Translation sampled from the vertex shader's part-state texture (atlas metres).
    let maxVisibleOffset=0;
    pickers.forEach((_,i)=>{const k=4*i;if(data[k+3])maxVisibleOffset=Math.max(maxVisibleOffset,Math.hypot(data[k],data[k+1],data[k+2]));});
-   return {cameraPosition:camera.position.toArray(),cameraTarget:controls.target.toArray(),renderSubmitMs,renderFrame:renderer.info.render.frame,removed:latest.current.removed.size,section:latest.current.plane,maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
+   return {quality:preference,effectiveQuality:preference==='Auto'?adaptive.level:preference,qualityReason:preference==='Auto'?adaptive.reason:'Manual preference',drawingBuffer:[renderer.domElement.width,renderer.domElement.height],callbacks,cameraPosition:camera.position.toArray(),cameraTarget:controls.target.toArray(),renderSubmitMs,renderFrame:renderer.info.render.frame,removed:latest.current.removed.size,section:latest.current.plane,maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
     fps:intervals.length?1000*intervals.length/intervals.reduce((a,b)=>a+b,0):null,
     calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,resources:{...renderer.info.memory},
     chunks:[...states],heapBytes:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
@@ -112,7 +122,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    stagedPickers.forEach((mesh,i)=>{pickers[i]=mesh;});
    for(const batch of stagedBatches)scene.add(batch.mesh);
    batches.push(...stagedBatches);geometries.push(...stagedGeometry);
-   lastState=null;dirty=true;
+   lastState=null;dirty=true;wake();
   };
   const report=()=>onChunks([...states],retry);
   const attempt=async(index:number)=>{
@@ -151,7 +161,13 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    const direction=view==='front'?new T.Vector3(0,.02,1):view==='back'?new T.Vector3(0,.02,-1):view==='side'?new T.Vector3(1,.02,0):new T.Vector3(.35,.06,1).normalize();
    controls.target.copy(targetPos);camera.position.copy(controls.target).addScaledVector(direction,distance);controls.update();dirty=true;
   };
-  const resize=()=>{layoutKey='';lastState=null;renderer.setPixelRatio(Math.min(devicePixelRatio,el.clientWidth<768||el.clientHeight<600?1.5:2));camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);fit(latest.current.view,amount);};const observer=new ResizeObserver(resize);observer.observe(el);
+  const gpuLimit=Math.min(renderer.capabilities.maxTextureSize,...renderer.getContext().getParameter(renderer.getContext().MAX_VIEWPORT_DIMS) as Int32Array);
+  const applyResolution=()=>{
+   const level=preference==='Auto'?adaptive.level:preference;
+   renderer.setPixelRatio(resolution(level,el.clientWidth,el.clientHeight,devicePixelRatio,gpuLimit));
+   renderer.setSize(el.clientWidth,el.clientHeight);dirty=true;
+  };
+  const resize=()=>{layoutKey='';lastState=null;applyResolution();camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();fit(latest.current.view,amount);wake();};const observer=new ResizeObserver(resize);observer.observe(el);
   const raycaster=new T.Raycaster(),pointer=new T.Vector2(),tap=new PointerTap(),worldBox=new T.Box3(),hitPoint=new T.Vector3();
   function surfaceHit(ray:T.Raycaster){
    let nearest=Infinity,result:{index:number;point:T.Vector3}|undefined;
@@ -188,13 +204,30 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const up=(e:PointerEvent)=>{
    const validTap=tap.up(e.pointerId,e.clientX,e.clientY);if(!validTap||paused||latest.current.learning)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(pointer,camera);
    let found=surfaceHit(raycaster)?.index??-1;
+   if(found<0 && e.pointerType==='touch'){
+    // Snap only to an actual visible surface within the contact patch.
+    for(const [dx,dy] of [[-4,0],[4,0],[0,-4],[0,4]]){
+     pointer.set(2*(e.clientX-rect.left+dx)/rect.width-1,1-2*(e.clientY-rect.top+dy)/rect.height);
+     raycaster.setFromCamera(pointer,camera);
+     found=surfaceHit(raycaster)?.index??-1;
+     if(found>=0)break;
+    }
+   }
    if(found<0&&!latest.current.plane.enabled&&amount>.45)found=findTarget(e.clientX-rect.left,e.clientY-rect.top,e.pointerType==='touch'?24:16);if(found>=0){hover.hidden=true;select.current(atlas.parts[found].id);}
   };
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);
   const clock=new T.Clock();let lastExtent=-1;
   if(studyCamera.current?.atlas!==atlas)studyCamera.current=null;
-  const animate=()=>{
-   if(disposed)return;frame=requestAnimationFrame(animate);if(paused)return;const dt=clock.getDelta(),s=latest.current;
+  function animate(){
+   frame=0;
+   if(disposed||paused||document.hidden||cachedPage)return;
+   callbacks++;
+   const elapsed=clock.getDelta(),s=latest.current;
+   // Idle wall time predates this interaction. During animation use the real
+   // interval so movement still completes on slow software renderers.
+   const dt=activeLastFrame?elapsed:Math.min(elapsed,1/60);
+   if(preference!==s.quality){preference=s.quality;adaptive.interrupt();applyResolution();}
+
    if(s.learning&&!studyCamera.current){
     hover.hidden=true;studyCamera.current={atlas,position:camera.position.clone(),target:controls.target.clone(),view:camera.view?{...camera.view}:null,amount};
    }
@@ -239,14 +272,36 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
     amount=savedCamera.amount;studyCamera.current=null;controls.update();lastState=null;dirty=true;
    }
    controls.enableRotate=amount<.8;controls.mouseButtons.LEFT=amount<.8?T.MOUSE.ROTATE:T.MOUSE.PAN;controls.touches.ONE=amount<.8?T.TOUCH.ROTATE:T.TOUCH.PAN;const isLocalizedSingleSys=s.visible.length===1&&!['skeletal','muscular','arterial','venous','connective','integumentary'].includes(s.visible[0]);const platformVis=amount<.5&&!s.isolate&&!s.hidePlatform&&!isLocalizedSingleSys;if(ground.visible!==platformVis){ground.visible=platform.visible=ring.visible=innerRing.visible=platformVis;dirty=true;}markers.visible=amount>.75;controls.autoRotate=!s.learning&&s.rotate&&!s.isolate&&amount<.4;controls.autoRotateSpeed=.65;controls.update();if(controls.autoRotate)dirty=true;
-   if(diagnostics){const now=performance.now();if(previousFrame){intervals.push(now-previousFrame);if(intervals.length>240)intervals.shift();}previousFrame=now;}
+   if(dirty){
+    const now=performance.now();
+    if(activeLastFrame && previousFrame){
+     const interval=now-previousFrame;
+     if(diagnostics){intervals.push(interval);if(intervals.length>240)intervals.shift();}
+     if(preference==='Auto' && adaptive.sample(interval,now))applyResolution();
+    }
+    previousFrame=now;
+   }
    if(dirty){const submitStart=diagnostics?performance.now():0;renderer.render(scene,camera);annotate(s);if(diagnostics)renderSubmitMs=performance.now()-submitStart;if(diagnostics&&firstVisible===null&&batches.some(b=>b.mesh.visible)){firstVisible=performance.now()-start;firstSelectable=firstVisible;}targets=[];if(amount>.45&&!s.plane.enabled){const hasSolid=atlas.parts.some((p,i)=>pickers[i]&&p.system!=='integumentary'&&data[i*4+3]>.5);atlas.parts.forEach((p,i)=>{if(!pickers[i]||data[i*4+3]<.5||(hasSolid&&p.system==='integumentary'))return;let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;for(let corner=0;corner<8;corner++){projected.set(p.bounds[(corner&1)?1:0][0]+data[i*4],p.bounds[(corner&2)?1:0][1]+data[i*4+1],p.bounds[(corner&4)?1:0][2]+data[i*4+2]).project(camera);const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}projected.copy(centers[i]).add(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])).project(camera);if(projected.z< -1||projected.z>1)return;targets.push({index:i,x:(projected.x+1)*el.clientWidth/2,y:(1-projected.y)*el.clientHeight/2,left,right,top,bottom});});}dirty=false;}
 
-  };animate();
+   if(moving||controls.autoRotate||lastState===null)wake();
+   activeLastFrame=frame!==0;
+   if(!activeLastFrame)adaptive.interrupt();
+  }
+  invalidate.current=wake;
+  const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();tap.reset();};
+  const visibility=()=>{if(document.hidden)suspend();else wake();};
+  const hide=()=>{cachedPage=true;suspend();};
+  const show=()=>{cachedPage=false;wake();};
+  document.addEventListener('visibilitychange',visibility);
+  window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show);
+  window.addEventListener('orientationchange',tap.reset);window.addEventListener('blur',tap.reset);
+  wake();
   const contextLost=(e:Event)=>{e.preventDefault();paused=true;label.hide();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
   const restored=()=>{if(!disposed){onError('');restart(n=>n+1);}};
   renderer.domElement.addEventListener('webglcontextrestored',restored);
-  return()=>{disposed=true;
+  return()=>{disposed=true;invalidate.current=()=>{};
+   document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
+   window.removeEventListener('orientationchange',tap.reset);window.removeEventListener('blur',tap.reset);
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);
    if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
