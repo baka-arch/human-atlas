@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding
 """Production mobile layout, GPU resolution, touch, suspension and history."""
 import os
 import sys
@@ -15,6 +16,7 @@ with sync_playwright() as pw:
         page=context.new_page()
         page.goto(origin+"/ATTRIBUTION.md")
         page.goto(origin+"/?atlasDiagnostics",wait_until="domcontentloaded")
+        complete_onboarding(page)
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
         print("Loaded DPR",dpr,flush=True)
         button=lambda name:page.get_by_role("button",name=name,exact=True)

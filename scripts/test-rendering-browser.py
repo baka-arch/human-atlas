@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding
 """Production resident picking, recovery, submission and context lifecycle regression."""
 import os
 import sys
@@ -22,6 +23,7 @@ with sync_playwright() as pw:
 
     page.route("**/body-*.bin.gz",chunk)
     page.goto(sys.argv[1]+"/?atlasDiagnostics",wait_until="domcontentloaded")
+    complete_onboarding(page)
     page.wait_for_function("window.atlasRendering?.().chunks.filter(s=>s==='resident').length===14",timeout=90000)
     def inspect(concept):
         page.evaluate("id=>tools.get('inspect_anatomical_structure').execute({id})",concept)

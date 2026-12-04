@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding, profile_key
 """Keyboard, focus, persisted data, audio lifecycle and native Back on the production UI."""
 from collections import deque
 import json
@@ -150,6 +151,7 @@ def partial_departure(browser):
             test.enter(origin,install=True)
             page.evaluate("localStorage.setItem('atlas-quality','Low')")
             page.goto(origin+"/?atlasDiagnostics",wait_until="domcontentloaded")
+            complete_onboarding(page)
             page.wait_for_function("window.atlasRendering?.().firstVisible!=null",timeout=90000)
             assert requested.wait(30), "Final geometry request did not reach the origin"
             assert page.evaluate("atlasRendering().effectiveQuality==='Low'")
@@ -187,6 +189,7 @@ with sync_playwright() as playwright:
     navigation.enter(origin)
     page.evaluate("localStorage.setItem('bhms-exam-favorites', '{}')")
     page.goto(origin+"/?atlasDiagnostics", wait_until="domcontentloaded")
+    complete_onboarding(page)
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
 
@@ -196,7 +199,7 @@ with sync_playwright() as playwright:
     expect(button("Exam favorites")).to_be_focused()
     record = {"organ":"Ear","key":"Ear::"}
     saved = json.dumps([None, {"key": "bad"}, record, record])
-    page.evaluate("v=>localStorage.setItem('bhms-exam-favorites',v)", saved)
+    page.evaluate("([key,v])=>localStorage.setItem(key,v)",[profile_key(page,"bhms-exam-favorites"),saved])
     page.reload(wait_until="domcontentloaded")
     button("Exam favorites").click()
     expect(page.locator(".fav-row")).to_have_count(1)

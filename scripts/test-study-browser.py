@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding, profile_key
 """Study, interruption, assessment and local revision on the production build."""
 import json
 import os
@@ -22,7 +23,7 @@ with sync_playwright() as pw:
         if not button("Study & Spotter").is_visible():button("Open system layers").click()
         button("Study & Spotter").press("Enter")
         expect(page.get_by_role("region",name="Anatomy learning")).to_be_visible()
-    def session():return page.evaluate("JSON.parse(sessionStorage.getItem('human-atlas.spotter.v1')).session")
+    def session():return page.evaluate("key=>JSON.parse(localStorage.getItem(key)).session",profile_key(page,"human-atlas.spotter.v1"))
     try:
         held=[]
         def hold(route):
@@ -30,6 +31,7 @@ with sync_playwright() as pw:
             else:route.continue_()
         page.route("**/body-11.bin.gz",hold)
         page.goto(origin+"/?atlasDiagnostics",wait_until="domcontentloaded")
+        complete_onboarding(page)
         page.wait_for_function("window.atlasRendering?.().chunks.filter(s=>s==='resident').length===14",timeout=90000)
         enter()
         button("Spotter").click()
@@ -63,7 +65,7 @@ with sync_playwright() as pw:
         page.wait_for_function("""p=>{const d=atlasRendering();return [...d.cameraPosition,...d.cameraTarget]
             .every((x,i)=>Math.abs(x-p[i])<0.0001)}""",arg=prior)
         button("Assemble and reset").click()
-        page.evaluate("localStorage.setItem('human-atlas.learning.v1','{broken')")
+        page.evaluate("key=>localStorage.setItem(key,'{broken')",profile_key(page,"human-atlas.learning.v1"))
         enter()
         page.get_by_label("Structure",exact=True).select_option("FMA9611")
         expect(page.get_by_role("article")).to_contain_text("Catalogue members (2)")

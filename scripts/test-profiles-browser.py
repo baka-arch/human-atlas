@@ -1,0 +1,221 @@
+"""Real onboarding, migration, isolation, profile editing and restart recovery."""
+import json
+import os
+import sys
+import tempfile
+from playwright.sync_api import sync_playwright, expect
+from browser_profile import complete_onboarding, profile_key
+
+origin=sys.argv[1].rstrip('/')
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(channel='chromium',executable_path=os.getenv('CHROMIUM_PATH'),
+        args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+    try:
+        context=browser.new_context(viewport={'width':390,'height':844},reduced_motion='reduce')
+        page=context.new_page()
+        page.add_init_script("document.modelContext={registerTool(t){window[t.name]=t}}")
+        page.goto(origin,wait_until='domcontentloaded')
+        expect(page.get_by_role('heading',name='Welcome to Human Atlas',exact=True)).to_be_visible()
+        assert page.locator('canvas').count()==0
+        for width,height in [(320,568),(390,844),(844,390),(1440,900)]:
+            page.set_viewport_size({'width':width,'height':height})
+            expect(page.get_by_role('button',name='Continue as guest',exact=True)).to_be_visible()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.set_viewport_size({'width':390,'height':844})
+        page.get_by_role('button',name='Switch to night-study theme',exact=True).press('Enter')
+        expect(page.locator('html')).to_have_class('night')
+        page.get_by_role('button',name='Switch to day theme',exact=True).press('Enter')
+        expect(page.locator('html')).not_to_have_class('night')
+        legacy=[{'organ':'Ear','key':'Ear::'}]
+        progress={'version':1,'favorites':['FMA15900'],'bookmarks':['FMA15900'],'history':[{'id':'legacy-result','date':1700000000000,'mode':'Examination','items':[{'target':'FMA15900','outcome':'correct'}]}]}
+        page.evaluate("([f,p])=>{localStorage.setItem('bhms-exam-favorites',f);localStorage.setItem('human-atlas.learning.v1',p)}",[json.dumps(legacy),json.dumps(progress)])
+        page.get_by_label('Preferred display name',exact=False).fill('Alice')
+        page.get_by_label('Preferred display name',exact=False).press('Enter')
+        expect(page.locator('[data-profile-id]')).to_be_visible()
+        alice=page.locator('[data-profile-id]').get_attribute('data-profile-id')
+        assert page.evaluate('key=>JSON.parse(localStorage.getItem(key))',profile_key(page,'bhms-exam-favorites'))==legacy
+        assert page.evaluate('key=>JSON.parse(localStorage.getItem(key))',profile_key(page,'human-atlas.learning.v1'))==progress
+        assert page.evaluate("JSON.parse(localStorage.getItem('bhms-exam-favorites'))")==legacy
+        def manage():
+            page.get_by_role('button',name='Study tools menu',exact=True).click()
+            page.get_by_role('button',name='Manage local profiles',exact=True).click()
+            expect(page.get_by_role('heading',name='Local profiles',exact=True)).to_be_visible()
+        print('Legacy favorites and revision history migrated; originals retained.',flush=True)
+        manage()
+        page.keyboard.press('Escape')
+        expect(page.get_by_role('button',name='Study tools menu',exact=True)).to_be_focused()
+        manage()
+        page.get_by_label('Display name',exact=True).fill('Alice <local>')
+        page.get_by_role('button',name='Save name',exact=True).click()
+        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Alice <local>')
+        assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice
+        manage()
+        page.get_by_label('New local profile',exact=True).fill('Bob')
+        page.get_by_role('button',name='Add local profile',exact=True).click()
+        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+        bob=page.locator('[data-profile-id]').get_attribute('data-profile-id')
+        assert alice!=bob
+        assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'bhms-exam-favorites')) is None
+        assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.learning.v1')) is None
+        page.reload(wait_until='domcontentloaded')
+        complete_onboarding(page)
+        assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==bob
+        manage()
+        page.get_by_role('button',name='Alice <local>',exact=False).click()
+        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Alice <local>')
+        assert page.evaluate('key=>JSON.parse(localStorage.getItem(key))',profile_key(page,'human-atlas.learning.v1'))==progress
+        # Exercise real learning writes and an unfinished examination per profile.
+        page.goto(origin+'/?atlasDiagnostics',wait_until='domcontentloaded')
+        complete_onboarding(page)
+        page.wait_for_function('window.atlasRendering?.().complete!=null',timeout=120000)
+        def study():
+            page.get_by_role('button',name='Open system layers',exact=True).click()
+            page.get_by_role('button',name='Study & Spotter',exact=True).click()
+        study()
+        page.get_by_label('Structure',exact=True).select_option('FMA9611')
+        page.get_by_role('button',name='Favorite card',exact=True).click()
+        page.get_by_role('button',name='Revision bookmark',exact=True).click()
+        page.get_by_role('button',name='Spotter',exact=True).click()
+        page.get_by_label('Mode',exact=True).select_option('Examination')
+        page.get_by_label('Identification',exact=True).select_option('Typed')
+        page.get_by_label('Questions',exact=True).fill('1')
+        page.get_by_role('button',name='Start session',exact=True).click()
+        page.get_by_label('Anatomical identification').fill('Alice draft answer')
+        page.get_by_role('button',name='Pause and exit',exact=True).click()
+        alice_draft=page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1'))
+        alice_history_key=profile_key(page,'human-atlas.learning.v1')
+        alice_history=page.evaluate('key=>JSON.parse(localStorage.getItem(key))',alice_history_key)
+        assert 'FMA9611' in alice_history['favorites'] and 'FMA9611' in alice_history['bookmarks']
+        manage()
+        page.once('dialog',lambda dialog:dialog.dismiss())
+        page.get_by_role('button',name='Bob',exact=False).click()
+        assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.get_by_role('button',name='Bob',exact=False).click()
+        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+        assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1')) is None
+        study()
+        page.get_by_role('button',name='Spotter',exact=True).click()
+        page.get_by_label('Identification',exact=True).select_option('Typed')
+        page.get_by_label('Questions',exact=True).fill('1')
+        page.get_by_role('button',name='Start session',exact=True).click()
+        page.get_by_label('Anatomical identification').fill('Bob draft answer')
+        page.get_by_role('button',name='Pause and exit',exact=True).click()
+        bob_draft=page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1'))
+        assert bob_draft!=alice_draft
+        assert page.evaluate('key=>JSON.parse(localStorage.getItem(key))',alice_history_key)==alice_history
+        manage()
+        page.once('dialog',lambda dialog:dialog.accept())
+        page.get_by_role('button',name='Alice <local>',exact=False).click()
+        # A click initiates an async verified storage transaction. Reload only
+        # after the UI acknowledges the selected identity.
+        expect(page.locator('[data-profile-id]')).to_have_attribute('data-profile-id',alice)
+        page.reload(wait_until='domcontentloaded')
+        complete_onboarding(page)
+        page.wait_for_function('window.atlasRendering?.().complete!=null',timeout=120000)
+        study()
+        expect(page.get_by_label('Anatomical identification')).to_have_value('Alice draft answer')
+        page.get_by_role('button',name='Pause and exit',exact=True).click()
+        # Another tab may choose a different active profile without redirecting this tab's writes.
+        print('Named profile drafts, confirmation, isolation and reload recovery passed.',flush=True)
+        other=context.new_page()
+        # The second tab also supports profile management when anatomy is unavailable.
+        # Avoid a second full software-rendered scene for this storage ownership check.
+        other.route('**/models/**',lambda route:route.abort())
+        other.goto(origin,wait_until='domcontentloaded')
+        complete_onboarding(other)
+        other.get_by_role('button',name='Study tools menu',exact=True).click()
+        other.get_by_role('button',name='Manage local profiles',exact=True).click()
+        other.once('dialog',lambda dialog:dialog.accept())
+        other.get_by_role('button',name='Bob',exact=False).click()
+        expect(other.locator('[data-profile-id]')).to_have_attribute('data-profile-id',bob,timeout=30000)
+        expect(other.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+        assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice
+        other.close()
+        context.close()
+        # A fresh context exercises the persistent guest path and denied storage recovery.
+        guest_context=browser.new_context(viewport={'width':320,'height':568})
+        guest=guest_context.new_page()
+        guest.goto(origin,wait_until='domcontentloaded')
+        complete_onboarding(guest)
+        guest_id=guest.locator('[data-profile-id]').get_attribute('data-profile-id')
+        guest.reload(wait_until='domcontentloaded')
+        complete_onboarding(guest)
+        assert guest.locator('[data-profile-id]').get_attribute('data-profile-id')==guest_id
+        expect(guest.locator('.profile-greeting')).to_contain_text('BHMS CLINICAL STUDY COMPANION')
+        guest.evaluate("localStorage.setItem('human-atlas.profiles.v1','{broken')")
+        guest.reload(wait_until='domcontentloaded')
+        complete_onboarding(guest)
+        assert guest.locator('[data-profile-id]').get_attribute('data-profile-id')==guest_id
+        guest_context.close()
+        migration_context=browser.new_context()
+        migration=migration_context.new_page()
+        migration.route('**/models/**',lambda route:route.abort())
+        migration.goto(origin,wait_until='domcontentloaded')
+        draft={'version':1,'session':{'id':'legacy-draft','mode':'Examination','typed':True,
+            'questions':[{'target':'FMA15900','options':['FMA15900'],'answer':'legacy answer','flag':False,'checked':False}],
+            'index':0,'deadline':1700000000000,'finished':False}}
+        migration.evaluate("""([progress,draft])=>{
+            localStorage.setItem('human-atlas.learning.v1',progress);
+            sessionStorage.setItem('human-atlas.spotter.v1',draft);
+            window.originalSetItem=Storage.prototype.setItem;
+            Storage.prototype.setItem=function(key,value){
+                if(key.startsWith('human-atlas.profile.v1.')&&key.endsWith('human-atlas.spotter.v1'))throw new DOMException('Full','QuotaExceededError');
+                return originalSetItem.call(this,key,value);
+            };
+        }""",[json.dumps(progress),json.dumps(draft)])
+        migration.get_by_role('button',name='Continue as guest',exact=True).click()
+        expect(migration.get_by_role('alert')).to_be_visible()
+        assert migration.evaluate("localStorage.getItem('human-atlas.profiles.v1')") is None
+        assert migration.evaluate("Object.keys(localStorage).filter(key=>key.startsWith('human-atlas.profile.v1.')).length")==0
+        assert migration.evaluate("JSON.parse(sessionStorage.getItem('human-atlas.spotter.v1'))")==draft
+        assert migration.evaluate("JSON.parse(localStorage.getItem('human-atlas.learning.v1'))")==progress
+        migration.evaluate('()=>{Storage.prototype.setItem=window.originalSetItem;}')
+        migration.get_by_role('button',name='Continue as guest',exact=True).click()
+        expect(migration.locator('[data-profile-id]')).to_be_visible()
+        assert migration.evaluate('key=>JSON.parse(localStorage.getItem(key))',profile_key(migration,'human-atlas.spotter.v1'))==draft
+        assert migration.evaluate('key=>JSON.parse(localStorage.getItem(key))',profile_key(migration,'human-atlas.learning.v1'))==progress
+        migration_context.close()
+        denied_context=browser.new_context()
+        denied=denied_context.new_page()
+        denied.add_init_script("Storage.prototype.setItem=function(){throw new DOMException('Full','QuotaExceededError')}")
+        denied.goto(origin,wait_until='domcontentloaded')
+        denied.get_by_role('button',name='Continue as guest',exact=True).click()
+        expect(denied.get_by_role('alert')).to_be_visible()
+        denied.get_by_role('button',name='Continue for this visit',exact=True).click()
+        expect(denied.locator('[data-atlas-entry="viewer"]')).to_be_visible()
+        print('Profiles passed: onboarding viewports, names, guest persistence, legacy history/draft migration, interrupted migration retry, registry backup, exam isolation, cross-tab ownership and unavailable storage.',flush=True)
+    except Exception:
+        for c in browser.contexts:
+            for p in c.pages:
+                try:
+                    print('Profile failure:',p.url,p.evaluate("""()=>({ready:document.readyState,
+                        entry:document.querySelector('[data-atlas-entry]')?.dataset,
+                        registry:localStorage.getItem('human-atlas.profiles.v1'),
+                        alerts:[...document.querySelectorAll('[role=alert]')].map(e=>e.textContent),
+                        dialogs:[...document.querySelectorAll('[role=dialog]')].map(e=>e.textContent),
+                        geometry:window.atlasRendering?.()?.chunks})"""),flush=True)
+                except Exception as error: print('Profile page unavailable:',str(error),flush=True)
+        raise
+    browser.close()
+    # Close and relaunch Chromium against an actual persistent browser directory.
+    with tempfile.TemporaryDirectory(prefix='atlas-profile-restart-') as directory:
+        identity=None
+        for attempt in range(2):
+            persistent=pw.chromium.launch_persistent_context(directory,executable_path=os.getenv('CHROMIUM_PATH'),
+                viewport={'width':390,'height':844},service_workers='block',
+                args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+            resumed=persistent.pages[0]
+            # This isolates profile persistence from GPU/geometry availability.
+            resumed.route('**/models/**',lambda route:route.abort())
+            resumed.goto(origin,wait_until='domcontentloaded')
+            if attempt==0:
+                resumed.get_by_label('Preferred display name',exact=False).fill('Restart profile')
+                resumed.get_by_label('Preferred display name',exact=False).press('Enter')
+                expect(resumed.locator('[data-profile-id]')).to_be_visible()
+                identity=resumed.locator('[data-profile-id]').get_attribute('data-profile-id')
+            else:
+                expect(resumed.locator('.profile-greeting')).to_have_text('Welcome, Restart profile')
+                assert resumed.locator('[data-profile-id]').get_attribute('data-profile-id')==identity
+            persistent.close()
+        print('Actual browser process restart retained the local profile identity and name.',flush=True)

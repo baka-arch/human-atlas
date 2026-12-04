@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding, profile_key
 """Capacitor bridge contract in Chromium, independent of an Android device."""
 import json
 import os
@@ -79,6 +80,7 @@ with sync_playwright() as pw:
         route.fulfill(response=response,body=bytes(body))
     page.route("**/body-14.bin.gz*",corrupt_once)
     page.goto(origin+"/?atlasDiagnostics",wait_until="domcontentloaded")
+    complete_onboarding(page)
     page.wait_for_function("window.atlasRendering?.().chunks.filter(c=>c==='resident').length===14 && atlasRendering().chunks.includes('failed')",timeout=120000)
     page.get_by_role("button",name="Retry chunk 15",exact=True).click()
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
@@ -134,19 +136,23 @@ with sync_playwright() as pw:
     page.get_by_label("Mode",exact=True).select_option("Examination")
     page.get_by_label("Questions",exact=True).fill("1")
     page.get_by_role("button",name="Start session",exact=True).click()
-    page.wait_for_function("JSON.parse(localStorage.getItem('mockNative.human-atlas.spotter.v1'))?.session.finished===false")
+    page.wait_for_function("key=>JSON.parse(localStorage.getItem('mockNative.'+key))?.session.finished===false",arg=profile_key(page,"human-atlas.spotter.v1"))
     page.once("dialog",lambda dialog:dialog.dismiss())
     page.evaluate("nativeEvents.backButton({canGoBack:false})")
     expect(page.get_by_role("region",name="Anatomy learning")).to_be_visible()
     page.once("dialog",lambda dialog:dialog.accept())
     page.evaluate("nativeEvents.backButton({canGoBack:false})")
     expect(page.get_by_role("region",name="Anatomy learning")).to_have_count(0)
-    # Simulate lost sessionStorage after process eviction.
-    page.evaluate("sessionStorage.clear()")
+    # Simulate a lost WebView mirror; recover profile and exam from Preferences.
+    saved_profile=page.locator('[data-profile-id]').get_attribute('data-profile-id')
+    page.evaluate("""()=>{sessionStorage.clear();for(const key of Object.keys(localStorage)){
+        if(key.startsWith('human-atlas.profile.')||key.startsWith('human-atlas.profiles.'))localStorage.removeItem(key);
+    }}""")
     page.reload(wait_until="domcontentloaded")
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
     page.get_by_role("button",name="Open system layers",exact=True).click()
     page.get_by_role("button",name="Study & Spotter",exact=True).click()
+    assert page.locator("[data-profile-id]").get_attribute("data-profile-id")==saved_profile
     expect(page.get_by_role("button",name="Submit examination",exact=True)).to_be_visible()
     page.get_by_role("button",name="Submit examination",exact=True).click()
     page.get_by_role("button",name="New session",exact=True).click()
@@ -157,5 +163,40 @@ with sync_playwright() as pw:
     assert payload["version"]==1 and payload["history"]
     page.evaluate("window.cancelExport=true")
     page.get_by_role("button",name="Export progress JSON",exact=True).click()
-    print("Native bridge contract: bundled geometry, Back, background, durable exam and export passed.",flush=True)
+    page.get_by_role("button",name="Close learning",exact=True).click()
+    def profiles():
+        page.get_by_role("button",name="Study tools menu",exact=True).click()
+        page.get_by_role("button",name="Manage local profiles",exact=True).click()
+        expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_be_visible()
+    profiles()
+    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_have_count(0)
+    assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==saved_profile
+    profiles()
+    page.get_by_label("New local profile",exact=True).fill("Native second")
+    page.get_by_role("button",name="Add local profile",exact=True).click()
+    expect(page.locator('.profile-greeting')).to_have_text('Welcome, Native second')
+    second_profile=page.locator('[data-profile-id]').get_attribute('data-profile-id')
+    assert second_profile!=saved_profile
+    page.wait_for_function("id=>JSON.parse(localStorage.getItem('mockNative.human-atlas.profiles.v1')).activeId===id",arg=second_profile)
+    assert page.evaluate("key=>localStorage.getItem('mockNative.'+key)",profile_key(page,'human-atlas.learning.v1')) is None
+    page.evaluate("""()=>{sessionStorage.clear();for(const key of Object.keys(localStorage)){
+        if(key.startsWith('human-atlas.profile.')||key.startsWith('human-atlas.profiles.'))localStorage.removeItem(key);
+    }}""")
+    page.reload(wait_until='domcontentloaded')
+    expect(page.locator('.profile-greeting')).to_have_text('Welcome, Native second')
+    assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==second_profile
+    profiles()
+    page.get_by_role('button',name='Guest',exact=False).click()
+    expect(page.locator('[data-profile-id]')).to_have_attribute('data-profile-id',saved_profile)
+    page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
+    page.get_by_role("button",name="Open system layers",exact=True).click()
+    page.get_by_role("button",name="Study & Spotter",exact=True).click()
+    page.get_by_role("button",name="Progress",exact=True).click()
+    page.evaluate("nativeCalls.length=0")
+    page.get_by_role("button",name="Export progress JSON",exact=True).click()
+    page.wait_for_function("nativeCalls.some(c=>c[0]==='AtlasFiles')")
+    recovered=page.evaluate("JSON.parse(nativeCalls.find(c=>c[0]==='AtlasFiles')[2].json)")
+    assert recovered==payload
+    print("Native bridge contract: bundled geometry, Back, background, durable exam, export, profile switching and lost-mirror recovery passed.",flush=True)
     browser.close()

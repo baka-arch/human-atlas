@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding
 """Production smoke test. Serve dist and pass its URL. Requires Playwright and Chromium."""
 import json
 import os
@@ -17,6 +18,7 @@ def test_navigation(page, url):
     page.add_init_script("localStorage.setItem('bhms-exam-favorites', %s)" %
                          json.dumps(json.dumps([favorite])))
     page.goto(url)
+    complete_onboarding(page)
     page.locator('canvas').wait_for()
     expect(page.locator('.loading')).to_have_count(0, timeout=90000)
     sheet = page.locator('.detail-sheet')
