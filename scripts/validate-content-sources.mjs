@@ -1,6 +1,6 @@
 // Generated ambience and per-record source fields: pure checks, no browser.
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
+import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {DRONE_VOICES,LOFI_STEP,SOUNDSCAPES,crackleChannel,lofiEvents,rainChannels,startSoundscape} from '../app/ambient-synth.ts';
 import {HISTORICAL_NOTICE,citation,contentKind,pageLabel,provenanceLabel,withoutHistorical} from '../app/content-provenance.ts';
 import {ALLEN_REMEDIES} from '../app/allen-remedies.ts';
@@ -16,6 +16,12 @@ for(const file of shipped){
 const audioSource=readFileSync('app/ambient-audio.tsx','utf8')+readFileSync('app/ambient-synth.ts','utf8');
 assert.ok(!/https?:\/\//.test(audioSource),'ambient audio must not reference URLs');
 assert.deepEqual([...SOUNDSCAPES],['rain','library','lofi']);
+
+// Built output keeps the historical corpora in their own lazy chunks (offline pack, anatomy-only builds).
+if(existsSync('dist/assets')){
+ const chunks=readdirSync('dist/assets');
+ for(const name of ['allen-remedies','bhms-pathology-data'])assert.ok(chunks.some(f=>f.startsWith(name+'-')&&f.endsWith('.js')),'missing lazy chunk '+name);
+}
 
 // 2. Rain buffer: bounded, audible, deterministic and seamless at the loop point.
 const rate=8000,[left,right]=rainChannels(rate);
