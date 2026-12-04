@@ -424,6 +424,7 @@ html.night .desktop-tools button.active{background:#8fd3cd1a;color:#8fd3cd}
 .dissection-controls label,.dissection-controls summary{display:flex;align-items:center;gap:.5rem;min-height:40px}
 .dissection-controls input[type=range]{min-width:0;flex:1}
 .dissection-history{display:flex;flex-wrap:wrap;gap:.3rem}
+.canvas-gesture .atlas-label{pointer-events:none}
 .atlas-label{position:absolute;z-index:1;max-width:min(220px,45vw);font-size:12px;padding:5px 9px;border-radius:6px;background:var(--background);color:var(--foreground);pointer-events:auto}
 .atlas-leader{position:absolute;height:1px;background:var(--foreground);transform-origin:0 0;pointer-events:none}
 

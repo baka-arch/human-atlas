@@ -198,10 +198,15 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
     if(hit&&selected.has(atlas.parts[hit.index].id)&&label.place(s.annotation,atlas.parts[hit.index].id,s.conceptKey??'',(sample.x+1)*el.clientWidth/2,(1-sample.y)*el.clientHeight/2))return;
    }
   }
-  const down=(e:PointerEvent)=>{hover.hidden=true;tap.down(e.pointerId,e.clientX,e.clientY,e.pointerType==='touch'?12:5);};
+  // While a canvas gesture is active, let further fingers reach the canvas instead of the floating label.
+  const gesturePointers=new Set<number>();
+  const gesture=(id:number,active:boolean)=>{if(active)gesturePointers.add(id);else gesturePointers.delete(id);el.classList.toggle('canvas-gesture',gesturePointers.size>0);};
+  const down=(e:PointerEvent)=>{gesture(e.pointerId,true);hover.hidden=true;tap.down(e.pointerId,e.clientX,e.clientY,e.pointerType==='touch'?12:5);};
   const move=(e:PointerEvent)=>{tap.move(e.pointerId,e.clientX,e.clientY);if(latest.current.learning||e.buttons||amount<.5||e.pointerType==='touch'){hover.hidden=true;return;}const rect=el.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,index=findTarget(x,y,12);hover.hidden=index<0;renderer.domElement.style.cursor=index<0?'grab':'pointer';if(index>=0){hover.textContent=atlas.parts[index].name;hover.style.left=`${Math.max(8,Math.min(x+14,el.clientWidth-260))}px`;hover.style.top=`${Math.max(8,Math.min(y+18,el.clientHeight-55))}px`;}};
-  const cancel=(e:PointerEvent)=>tap.cancel(e.pointerId);
+  const cancel=(e:PointerEvent)=>{gesture(e.pointerId,false);tap.cancel(e.pointerId);};
+  const lost=(e:PointerEvent)=>gesture(e.pointerId,false);
   const up=(e:PointerEvent)=>{
+   gesture(e.pointerId,false);
    const validTap=tap.up(e.pointerId,e.clientX,e.clientY);if(!validTap||paused||latest.current.learning)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(pointer,camera);
    let found=surfaceHit(raycaster)?.index??-1;
    if(found<0 && e.pointerType==='touch'){
@@ -215,7 +220,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    }
    if(found<0&&!latest.current.plane.enabled&&amount>.45)found=findTarget(e.clientX-rect.left,e.clientY-rect.top,e.pointerType==='touch'?24:16);if(found>=0){hover.hidden=true;select.current(atlas.parts[found].id);}
   };
-  renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);
+  renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);renderer.domElement.addEventListener('lostpointercapture',lost);
   const clock=new T.Clock();let lastExtent=-1;
   if(studyCamera.current?.atlas!==atlas)studyCamera.current=null;
   function animate(){
@@ -303,7 +308,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
    window.removeEventListener('orientationchange',tap.reset);window.removeEventListener('blur',tap.reset);
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
-   renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);
+   renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);renderer.domElement.removeEventListener('lostpointercapture',lost);el.classList.remove('canvas-gesture');
    if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
    pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();themeObserver.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();label.dispose();hover.remove();
    renderer.dispose();
