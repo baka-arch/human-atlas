@@ -5,7 +5,10 @@ import {join,resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 const platform=process.env.CAPACITOR_PLATFORM_NAME;
 if(!['android','ios'].includes(platform))throw Error('Expected a Capacitor platform');
-if(platform==='ios')execFileSync(process.execPath,['scripts/validate-provenance.mjs','--release'],{stdio:'inherit'});
+if(platform==='ios'){
+  execFileSync(process.execPath,['scripts/validate-provenance.mjs','--release'],{stdio:'inherit'});
+  execFileSync(process.execPath,['scripts/validate-release-authorization.mjs','ios'],{stdio:'inherit'});
+}
 const root=platform==='android'?'android/app/src/main/assets/public':'ios/App/App/public';
 const release=JSON.parse(readFileSync('dist/sw.js','utf8').split('\n')[0].slice('const release = '.length,-1));
 const paths=[...new Set([...release.shell,...release.assets,...release.compressed])];
