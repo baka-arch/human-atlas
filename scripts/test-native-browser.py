@@ -5,6 +5,26 @@ import sys
 from playwright.sync_api import sync_playwright, expect
 
 origin=sys.argv[1].rstrip("/")
+
+def camera_state(page):
+    return page.evaluate("""()=>{const s=atlasRendering();return {
+        position:s.cameraPosition,target:s.cameraTarget,callbacks:s.callbacks,frame:s.renderFrame,
+        background:document.documentElement.hasAttribute('data-native-background'),
+        detailOpen:!!document.querySelector('.detail-sheet[data-open]')
+    }}""")
+
+def wait_for_scene_idle(page):
+    # Read-only observation across consecutive browser frames. React can commit
+    # panel closure before the demand-driven scene consumes its new camera layout.
+    page.evaluate("delete window.nativeTestIdle")
+    page.wait_for_function("""()=>{
+        const s=window.atlasRendering?.();if(!s)return false;
+        const old=window.nativeTestIdle;
+        const stable=old?.callbacks===s.callbacks ? old.stable+1 : 0;
+        window.nativeTestIdle={callbacks:s.callbacks,stable};
+        return stable>=2;
+    }""")
+    return camera_state(page)
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel="chromium",executable_path=os.getenv("CHROMIUM_PATH"),
         args=["--use-angle=swiftshader","--enable-unsafe-swiftshader"])
@@ -70,15 +90,33 @@ with sync_playwright() as pw:
     assert page.evaluate("atlasRendering().chunks.every(c=>c==='resident')")
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
     page.get_by_role("button",name="Isolate structure",exact=True).click()
-    camera=page.evaluate("atlasRendering().cameraPosition")
-    page.evaluate("nativeEvents.backButton({canGoBack:false})")
-    expect(page.locator(".detail-sheet[data-open]")).to_have_count(0)
-    page.evaluate("nativeEvents.appStateChange({isActive:false})")
-    before=page.evaluate("atlasRendering().callbacks")
-    page.wait_for_timeout(250)
-    assert page.evaluate("atlasRendering().callbacks")==before
-    page.evaluate("nativeEvents.appStateChange({isActive:true})")
-    assert page.evaluate("atlasRendering().cameraPosition")==camera
+    trace={"after_isolate":camera_state(page)}
+    try:
+        page.evaluate("nativeEvents.backButton({canGoBack:false})")
+        expect(page.locator(".detail-sheet[data-open]")).to_have_count(0)
+        # Closing the inspector intentionally refits the isolated organ. Capture
+        # the lifecycle baseline only after that UI change has reached the scene.
+        camera=wait_for_scene_idle(page)
+        trace["before_background"]=camera
+        page.evaluate("nativeEvents.appStateChange({isActive:false})")
+        before=page.evaluate("atlasRendering().callbacks")
+        page.wait_for_timeout(250)
+        hidden=camera_state(page)
+        trace["hidden"]=hidden
+        assert hidden["callbacks"]==before
+        assert hidden["position"]==camera["position"]
+        assert hidden["target"]==camera["target"]
+        page.evaluate("nativeEvents.appStateChange({isActive:true})")
+        page.wait_for_function("n=>atlasRendering().callbacks>n",arg=before)
+        restored=wait_for_scene_idle(page)
+        trace["resumed"]=restored
+        assert restored["position"]==camera["position"]
+        assert restored["target"]==camera["target"]
+        assert not restored["background"]
+        print("Native camera lifecycle:",trace,flush=True)
+    except Exception:
+        print("Native camera lifecycle failure:",trace,"current:",camera_state(page),flush=True)
+        raise
     page.evaluate("nativeEvents.backButton({canGoBack:false})")
     page.wait_for_function("nativeCalls.some(c=>c[1]==='minimizeApp')")
     # Durable preferences survive a new renderer and validate local migration.
