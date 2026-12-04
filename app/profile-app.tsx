@@ -5,6 +5,7 @@ import {ProfileContext} from './profile-context';
 import {createProfile,readProfiles,readProfileData,renameProfile,selectProfile} from './profile-store';
 import {profileRegistryKey,type LocalProfile,type ProfileRegistry} from './profile-model';
 import {useNightTheme} from './night-theme';
+import {hasStorageWarning} from './native-storage';
 import {Button} from '@/components/ui/button';
 import {Sheet,SheetContent,SheetTitle,SheetDescription} from '@/components/ui/sheet';
 
@@ -14,7 +15,7 @@ export default function ProfileApp(){
  const [visitor,setVisitor]=useState<LocalProfile|null>(null);
  const [managing,setManaging]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [name,setName]=useState(''),[newName,setNewName]=useState('');
- const [storageWarning,setStorageWarning]=useState(false);
+ const [storageWarning,setStorageWarning]=useState(hasStorageWarning);
  const opener=useRef<HTMLElement|null>(null);
  const theme=useNightTheme();
  useEffect(()=>{
@@ -52,7 +53,9 @@ export default function ProfileApp(){
  }
  function manage(){const active=document.activeElement as HTMLElement;opener.current=active?.closest('.tools-menu')?document.querySelector('.menu-trigger'):active;setName(profile?.displayName??'');setError('');setManaging(true);}
  const errorMessage=error&&<p className="profile-error" role="alert">{error}</p>;
+ const storageNotice=storageWarning&&<p className="profile-storage-warning" role="status">{visitor?'Device storage is unavailable. Changes will last only for this visit.':'Some device storage writes failed. Check available storage and retry saving. Some changes may last only for this visit.'}</p>;
  if(!profile)return <main className="profile-welcome" data-atlas-entry="welcome">
+  {storageNotice}
   <div className="welcome-layout">
    <section className="welcome-intro">
     <a className="welcome-brand" href="/ATTRIBUTION.md" aria-label="Human Atlas source and attribution"><img src="/favicon-180.png" width="64" height="64" alt=""/><span>Human Atlas</span></a>
@@ -79,7 +82,7 @@ export default function ProfileApp(){
  </main>;
  return <div className="profile-app" data-atlas-entry="viewer" data-profile-id={profile.id}>
   <ProfileContext.Provider value={profile}><Home key={profile.id} onManageProfile={manage}/></ProfileContext.Provider>
-  {storageWarning&&<p className="profile-storage-warning" role="status">Device storage is unavailable. Changes may last only for this visit.</p>}
+  {storageNotice}
   <Sheet open={managing} onOpenChange={open=>{if(!busy)setManaging(open);}}>
    <SheetContent className="profile-sheet glass" finalFocus={()=>opener.current?.isConnected?opener.current:Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Manage local profiles"],.menu-trigger')).find(element=>element.getClientRects().length)??false}>
     <SheetTitle>Local profiles</SheetTitle>

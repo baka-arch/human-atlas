@@ -5,6 +5,12 @@ const keys=[profileRegistryKey,profileBackupKey,'bhms-theme','atlas-quality','at
 const sessionKey='human-atlas.spotter.v1';
 const values=new Map<string,string>();
 let writes=Promise.resolve();
+let storageWarning=false;
+export function hasStorageWarning(){return storageWarning;}
+export function reportStorageFailure(){
+ storageWarning=true;
+ window.dispatchEvent(new Event('atlas-profile-storage-error'));
+}
 
 function valid(key:string,value:string){
  if(key===profileRegistryKey||key===profileBackupKey)return parseProfiles(value)!==null;
@@ -45,7 +51,7 @@ export async function restoreNativeStorage(){
     if(value!==native)await Preferences.set({key,value});
    }
    localStorage.removeItem('atlas.pending.'+key);
-  }catch{if(local&&valid(key,local))values.set(key,local);}
+  }catch{reportStorageFailure();if(local&&valid(key,local))values.set(key,local);}
  };
  for(const key of keys)await restore(key);
  const profiles=parseProfiles(readStored(profileRegistryKey))??parseProfiles(readStored(profileBackupKey));
@@ -80,5 +86,5 @@ export function writeStored(key:string,value:string|null,temporary=false){
   const {Preferences}=await import('@capacitor/preferences');
   if(value===null)await Preferences.remove({key});else await Preferences.set({key,value});
   if(webValue(journal,false)===entry)localStorage.removeItem(journal);
- }).catch(()=>console.warn('Native preferences unavailable; retaining local recovery data.'));
+ }).catch(()=>{reportStorageFailure();console.warn('Native preferences unavailable; retaining local recovery data.');});
 }

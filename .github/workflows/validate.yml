@@ -66,6 +66,7 @@ jobs:
             fi
             echo "::endgroup::"
           done
+          python -u scripts/test-storage-browser.py http://127.0.0.1:4173 http://127.0.0.1:4174
           python -u scripts/test-native-browser.py http://127.0.0.1:4174
 
       - name: Check offline downloads and release updates

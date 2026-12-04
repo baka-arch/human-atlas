@@ -1,4 +1,4 @@
-import {readStored,writeStored,confirmStored} from './native-storage';
+import {readStored,writeStored,confirmStored,reportStorageFailure} from './native-storage';
 import {profileBackupKey,profileRegistryKey,profileDataKeys,profileKey,parseProfiles,type LocalProfile,type ProfileDataKey,type ProfileRegistry} from './profile-model';
 
 export function readProfiles(){return parseProfiles(readStored(profileRegistryKey))??parseProfiles(readStored(profileBackupKey));}
@@ -10,7 +10,7 @@ export function readProfileData(id:string,key:ProfileDataKey){
 export function writeProfileData(id:string,key:ProfileDataKey,value:string|null){
  const physical=profileKey(id,key);
  try{writeStored(physical,value);temporaryData.delete(physical);}
- catch{temporaryData.set(physical,value);window.dispatchEvent(new Event('atlas-profile-storage-error'));}
+ catch{temporaryData.set(physical,value);reportStorageFailure();}
 }
 
 async function saveVerified(key:string,value:string){
@@ -24,7 +24,11 @@ async function commitRegistry(next:ProfileRegistry){
  if(damaged&&!parseProfiles(damaged)&&!readStored('human-atlas.profiles.recovery.v1'))await saveVerified('human-atlas.profiles.recovery.v1',damaged);
  await saveVerified(profileBackupKey,JSON.stringify(current??next));
  await saveVerified(profileRegistryKey,JSON.stringify(next));
- await saveVerified(profileBackupKey,JSON.stringify(next));
+ // The verified primary is the commit point. A failed backup refresh must not
+ // leave the UI on the old profile or invite a duplicate creation on retry.
+ // Keep the old backup; native journaling or the next transaction repairs it.
+ try{await saveVerified(profileBackupKey,JSON.stringify(next));}
+ catch{reportStorageFailure();}
  return next;
 }
 async function locked<T>(operation:()=>Promise<T>):Promise<T>{

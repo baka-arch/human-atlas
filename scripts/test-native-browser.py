@@ -57,7 +57,13 @@ with sync_playwright() as pw:
         if(plugin==='Preferences'){
           const key='mockNative.'+options.key;
           if(method==='get')return {value:localStorage.getItem(key)};
-          if(method==='set')localStorage.setItem(key,options.value);
+          if(method==='set'){
+            if(options.key===window.failPreferenceKey){
+              window.failPreferenceKey=null;window.preferenceFailures=(window.preferenceFailures??0)+1;
+              throw new Error('Injected asynchronous Preferences write failure');
+            }
+            localStorage.setItem(key,options.value);
+          }
           if(method==='remove')localStorage.removeItem(key);
         }
         if(method==='getState')return {isActive:true};
@@ -135,8 +141,21 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Spotter",exact=True).click()
     page.get_by_label("Mode",exact=True).select_option("Examination")
     page.get_by_label("Questions",exact=True).fill("1")
+    page.get_by_label("Minutes (0 for untimed)",exact=True).fill("10")
     page.get_by_role("button",name="Start session",exact=True).click()
     page.wait_for_function("key=>JSON.parse(localStorage.getItem('mockNative.'+key))?.session.finished===false",arg=profile_key(page,"human-atlas.spotter.v1"))
+    draft_key=profile_key(page,"human-atlas.spotter.v1")
+    draft_before=page.evaluate("key=>localStorage.getItem('mockNative.'+key)",draft_key)
+    deadline=json.loads(draft_before)['session']['deadline']
+    page.evaluate("key=>window.failPreferenceKey=key",draft_key)
+    chosen_answer=page.get_by_role("radio").first.locator("..").inner_text().strip()
+    page.get_by_role("radio").first.check()
+    expect(page.locator('.profile-storage-warning')).to_contain_text('Some device storage writes failed')
+    assert page.evaluate('preferenceFailures')==1
+    assert page.evaluate("key=>localStorage.getItem('mockNative.'+key)",draft_key)==draft_before
+    pending=page.evaluate("key=>JSON.parse(localStorage.getItem('atlas.pending.'+key))",draft_key)
+    assert json.loads(pending['value'])['session']['questions'][0]['answer']==chosen_answer
+    print('Asynchronous Preferences failure warned in UI; original native draft and pending recovery journal retained.',flush=True)
     page.once("dialog",lambda dialog:dialog.dismiss())
     page.evaluate("nativeEvents.backButton({canGoBack:false})")
     expect(page.get_by_role("region",name="Anatomy learning")).to_be_visible()
@@ -153,6 +172,11 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Open system layers",exact=True).click()
     page.get_by_role("button",name="Study & Spotter",exact=True).click()
     assert page.locator("[data-profile-id]").get_attribute("data-profile-id")==saved_profile
+    expect(page.get_by_role("radio").first).to_be_checked()
+    recovered_draft=page.evaluate("key=>JSON.parse(localStorage.getItem('mockNative.'+key))",draft_key)
+    assert recovered_draft['session']['questions'][0]['answer']==chosen_answer
+    assert recovered_draft['session']['deadline']==deadline
+    assert page.evaluate("key=>localStorage.getItem('atlas.pending.'+key)",draft_key) is None
     expect(page.get_by_role("button",name="Submit examination",exact=True)).to_be_visible()
     page.get_by_role("button",name="Submit examination",exact=True).click()
     page.get_by_role("button",name="New session",exact=True).click()
@@ -186,6 +210,9 @@ with sync_playwright() as pw:
     page.reload(wait_until='domcontentloaded')
     expect(page.locator('.profile-greeting')).to_have_text('Welcome, Native second')
     assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==second_profile
+    # This checks storage switching, after the restored WebGL scene has settled.
+    page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
+    wait_for_scene_idle(page)
     profiles()
     page.get_by_role('button',name='Guest',exact=False).click()
     expect(page.locator('[data-profile-id]')).to_have_attribute('data-profile-id',saved_profile)
