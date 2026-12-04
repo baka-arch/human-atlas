@@ -118,7 +118,14 @@ with sync_playwright() as pw:
     context=browser.new_context(service_workers='block',viewport={'width':390,'height':844})
     context.route('**/*',respond)
     records={}
+    launched=[]
+    launch_url=[]
     def bridge(method,options):
+        if method=='browse':
+            launched.append(urlsplit(options['url']))
+            return {}
+        if method=='getLaunchUrl':
+            return {'url':launch_url.pop()} if launch_url else {}
         key=options['key']
         if method=='read': return {'value':records.get(key)}
         if options.get('value') is None: records.pop(key,None)
@@ -130,9 +137,9 @@ with sync_playwright() as pw:
       PluginHeaders:[{name:'AtlasAuth',methods:['read','write','browse'].map(name=>({name,rtype:'promise'}))},
         {name:'Preferences',methods:['get','set','remove'].map(name=>({name,rtype:'promise'}))},
         {name:'App',methods:['getLaunchUrl','getState'].map(name=>({name,rtype:'promise'})).concat([{name:'addListener',rtype:'callback'}])}],
-      nativeCallback:()=> 'test-listener',
+      nativeCallback:(plugin,method,options,cb)=>{if(options.eventName==='appUrlOpen')window.deliverLink=cb;return 'test-listener';},
       nativePromise:async(plugin,method,opts)=>{
-        if(plugin==='AtlasAuth') return window.testVault(method,opts);
+        if(plugin==='AtlasAuth'||method==='getLaunchUrl') return window.testVault(method,opts);
         if(plugin==='Preferences'){
           const key='fixture.pref.'+opts.key;
           if(method==='get')return {value:localStorage.getItem(key)};
@@ -157,5 +164,22 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Sign out or switch account').click()
     expect(page.get_by_role('button',name='Send email code')).to_be_enabled()
     assert 'atlasfixture.session' not in records
+    page.get_by_role('button',name='Continue with Google').click()
+    expect(page.get_by_role('button',name='Continue with Google')).to_be_enabled()
+    params=parse_qs(launched[-1].query)
+    assert launched[-1].netloc=='atlasfixture.supabase.co'
+    redirect=params['redirect_to'][0]
+    assert redirect.startswith(origin+'/auth/android?sb_flow_id=')
+    good=redirect+'&code=fixture-grant'
+    challenge.append(params['code_challenge'][0])
+    page.evaluate('url=>window.deliverLink({url})',good.replace('pilot.example.org','other.example.org'))
+    assert 'atlasfixture.pending' in records
+    # Process eviction between system browser launch and a verified App Link.
+    launch_url.append(good)
+    page.reload()
+    manage()
+    signed()
+    assert calls.count('token')==2
+    assert 'atlasfixture.verifier' not in records and 'atlasfixture.pending' not in records
     browser.close()
 print('Mock OTP, Google S256 exchange, account switch, memory-only session, late identity response, rejected callbacks, replay and Android bridge restart passed.')

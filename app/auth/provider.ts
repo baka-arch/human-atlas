@@ -17,7 +17,11 @@ export function createProvider(config:Pilot):AccountProvider {
   const redirect='https://'+config.host+(native?'/auth/android':'/');
   const sdkKey='atlas-'+crypto.randomUUID();
   const store=authStorage(config.project,native,sdkKey);
-  const client=new AuthClient({url:config.project+'/auth/v1',headers:{apikey:config.key},
+  const authUrl=config.project+'/auth/v1';
+  const request:typeof fetch=(input,init)=>fetch(input,{
+    ...init,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'
+  });
+  const client=new AuthClient({url:authUrl,headers:{apikey:config.key},fetch:request,
     experimental:{appendPkceFlowIdToRedirects:true},flowType:'pkce',detectSessionInUrl:false,storageKey:sdkKey,storage:store.adapter});
   const listeners=new Set<()=>void>();
   let view={email:'',message:'',hasSession:false},generation=0,expiry=0;
@@ -30,13 +34,16 @@ export function createProvider(config:Pilot):AccountProvider {
     if(!session) return;
     // Check identity online before displaying a restored account. A late answer
     // after sign-out or rotation cannot republish an older identity.
-    void client.getUser(session.access_token).then(({data,error})=>{
+    // Read the user without letting an old SDK getUser failure mutate a newer session.
+    void request(authUrl+'/user',{headers:{apikey:config.key,Authorization:'Bearer '+session.access_token},
+      signal:AbortSignal.timeout(15000)}).then(async response=>{
+      const user=response.ok?await response.json():null;
       if(ticket!==generation) return;
       const remaining=(session.expires_at??0)*1000-Date.now();
-      if(error||data.user?.id!==session.user.id||!data.user?.email_confirmed_at||!data.user.email||remaining<=0) {
+      if(user?.id!==session.user.id||!user?.email_confirmed_at||!user.email||remaining<=0) {
         publish('','Account verification unavailable. Local study is available.');return;
       }
-      publish(data.user.email);
+      publish(user.email);
       expiry=window.setTimeout(()=>{if(ticket===generation)publish('','Session expired. Sign in again.');},remaining);
     }).catch(()=>{if(ticket===generation)publish('','Account verification unavailable.');});
   }
