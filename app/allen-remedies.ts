@@ -2,8 +2,11 @@
 // H.C. Allen, B. Jain Publishers). Symptoms are reorganized under Allen's own headings.
 // Educational study aid for BHMS revision — not a prescribing guide.
 
-export interface AllenSymptom {region:string;symptom:string}
-export interface AllenRemedy {name:string;common:string;family:string;symptoms:AllenSymptom[];modalities:string;relations:string}
+import type {ContentProvenance} from './content-provenance';
+
+/** Optional source fields (see content-provenance.ts) stay empty until traced to a scan page. */
+export interface AllenSymptom extends ContentProvenance {region:string;symptom:string}
+export interface AllenRemedy extends ContentProvenance {name:string;common:string;family:string;symptoms:AllenSymptom[];modalities:string;relations:string}
 
 export const ALLEN_REMEDIES:AllenRemedy[]=[
   {name:'Abrotanum',common:'Southernwood',family:'Compositae',modalities:'',relations:'• After Hepar in furuncle; after Acon. and Bry. in pleurisy, when a pressing sensation remains in affected side impeding respiration.',symptoms:[

@@ -5,12 +5,15 @@
 // anatomy/physiology grounding from BD Chaurasia and Guyton & Hall.
 // Educational reference only — not a prescribing guide.
 
-export interface Remedy {
+import type {ContentProvenance, SourceCitation} from './content-provenance';
+
+/** Source fields are optional and stay empty until a record is traced or reviewed. */
+export interface Remedy extends ContentProvenance {
   name: string;
   keynotes: string[];
   modalities: string;
   /** Complementary/inimical/antidote relationships per Boericke. */
-  relationships?: {complementary?: string[]; inimical?: string[]; antidotes?: string[]};
+  relationships?: {complementary?: string[]; inimical?: string[]; antidotes?: string[]; source?: SourceCitation};
 }
 
 // Classic remedy relationships from the Materia Medica (Boericke,
@@ -40,7 +43,7 @@ export const REMEDY_RELATIONSHIPS: Record<string, NonNullable<Remedy['relationsh
 };
 
 
-export interface Pathology {
+export interface Pathology extends ContentProvenance {
   name: string;
   summary: string;
   remedies: Remedy[];

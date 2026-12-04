@@ -1,0 +1,93 @@
+// Generated ambience and per-record source fields: pure checks, no browser.
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {DRONE_VOICES,LOFI_STEP,SOUNDSCAPES,crackleChannel,lofiEvents,rainChannels,startSoundscape} from '../app/ambient-synth.ts';
+import {HISTORICAL_NOTICE,citation,contentKind,pageLabel,provenanceLabel,withoutHistorical} from '../app/content-provenance.ts';
+import {ALLEN_REMEDIES} from '../app/allen-remedies.ts';
+import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS} from '../app/bhms-pathology-data.ts';
+
+// 1. No restricted streams or remote audio anywhere in shipped source.
+const shipped=[...readdirSync('app').map(f=>'app/'+f),...readdirSync('public').map(f=>'public/'+f)].filter(f=>/\.(tsx?|js|json|html)$/.test(f));
+for(const file of shipped){
+ const text=readFileSync(file,'utf8');
+ assert.ok(!/somafm|relaxfm|streamafrica/i.test(text),'restricted stream host in '+file);
+ assert.ok(!/new Audio\(|\.(mp3|ogg|aac|m4a|wav)\b/i.test(text),'remote or bundled recording in '+file);
+}
+const audioSource=readFileSync('app/ambient-audio.tsx','utf8')+readFileSync('app/ambient-synth.ts','utf8');
+assert.ok(!/https?:\/\//.test(audioSource),'ambient audio must not reference URLs');
+assert.deepEqual([...SOUNDSCAPES],['rain','library','lofi']);
+
+// 2. Rain buffer: bounded, audible, deterministic and seamless at the loop point.
+const rate=8000,[left,right]=rainChannels(rate);
+assert.equal(left.length,rate*4);
+const peak=Math.max(...left.map(Math.abs)),rms=Math.sqrt(left.reduce((s,v)=>s+v*v,0)/left.length);
+assert.ok(left.every(Number.isFinite)&&peak<=.9001&&rms>.05,`rain level ${peak} ${rms}`);
+assert.deepEqual(rainChannels(rate)[0],left,'rain must be deterministic');
+assert.notDeepEqual(left,right,'rain should be stereo');
+const step=a=>Math.max(...a.slice(1).map((v,i)=>Math.abs(v-a[i])));
+assert.ok(Math.abs(left[0]-left.at(-1))<=step(left)*1.01,'loop seam is a discontinuity');
+const crackle=crackleChannel(rate);assert.ok(crackle.every(v=>Math.abs(v)<1));
+
+// 3. Lofi pattern: windows tile without gaps or duplicates.
+const whole=lofiEvents(0,64),tiled=[...lofiEvents(0,13),...lofiEvents(13,40),...lofiEvents(40,64)];
+assert.deepEqual(tiled,whole);
+assert.deepEqual(whole.filter(e=>e.kind==='chord').map(e=>e.step),[0,8,16,24,32,40,48,56]);
+assert.deepEqual(whole.filter(e=>e.kind==='chord')[4].notes,whole.filter(e=>e.kind==='chord')[0].notes,'four-bar loop');
+assert.ok(whole.every(e=>e.offset>=0&&e.offset<LOFI_STEP&&e.velocity>0&&e.velocity<=1));
+
+// 4. Lifecycle against a fake AudioContext: every node is owned and released.
+function fakeContext(){
+ const created=[],param=v=>({value:v,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
+ const node=extra=>{const n={connected:0,disconnected:false,connect(){n.connected++;},disconnect(){n.disconnected=true;},...extra};created.push(n);return n;};
+ const source=extra=>node({started:0,stopped:0,onended:null,start(){this.started++;},stop(){this.stopped++;},...extra});
+ return {created,currentTime:0,sampleRate:rate,
+  createGain:()=>node({gain:param(1)}),
+  createBiquadFilter:()=>node({type:'',frequency:param(0),Q:param(0)}),
+  createOscillator:()=>source({type:'sine',frequency:param(440),detune:param(0)}),
+  createBufferSource:()=>source({buffer:null,loop:false}),
+  createBuffer:(channels,length)=>{const data=Array.from({length:channels},()=>new Float32Array(length));return {getChannelData:i=>data[i]};}};
+}
+for(const id of SOUNDSCAPES){
+ const ctx=fakeContext(),timers={active:new Set(),fns:[],setInterval(fn){this.fns.push(fn);this.active.add(this.fns.length);return this.fns.length;},clearInterval(i){this.active.delete(i);}};
+ const scape=startSoundscape(ctx,id,{});
+ const sources=ctx.created.filter(n=>'started' in n);
+ assert.ok(sources.length&&sources.every(s=>s.started===1),id+' sources start once');
+ if(id==='library')assert.equal(sources.filter(s=>s.type!=='sine'||s.frequency.value>1).length>=DRONE_VOICES.length,true);
+ const real=startSoundscape(ctx,id,{},timers);
+ if(id==='lofi'){
+  assert.equal(timers.active.size,1,'lofi scheduler runs');
+  const before=ctx.created.length;timers.fns[0]();assert.equal(ctx.created.length,before,'rescheduling at the same time duplicates notes');
+  ctx.currentTime=1;timers.fns[0]();assert.ok(ctx.created.length>before,'scheduler advances');
+ }else assert.equal(timers.active.size,0);
+ real.stop();scape.stop();scape.stop();
+ assert.equal(timers.active.size,0,id+' scheduler cleared');
+ assert.ok(ctx.created.every(n=>n.disconnected),id+' leaves connected nodes');
+ assert.ok(ctx.created.filter(n=>'started' in n&&n.started&&!n.stopped).length===0,id+' leaves running sources');
+}
+
+// 5. Source fields: optional, and complete wherever present. No data is invented.
+assert.equal(HISTORICAL_NOTICE,'Historical homeopathic teaching for BHMS study. Not medical evidence or treatment advice.');
+const allen1899={work:'Keynotes and Characteristics',edition:'2nd ed., 1899',page:'42'};
+assert.equal(citation(allen1899),'Keynotes and Characteristics, 2nd ed., 1899, p. 42');
+assert.equal(citation({work:'Organon',edition:'tr. Dudgeon',page:'§153'}),'Organon, tr. Dudgeon, §153');
+assert.equal(provenanceLabel({source:allen1899},'historical-homeopathy'),'Historical text · Keynotes and Characteristics, 2nd ed., 1899, p. 42');
+assert.equal(provenanceLabel(undefined,'historical-homeopathy'),null);
+assert.equal(provenanceLabel({},'reviewed-medical'),null);
+assert.equal(provenanceLabel({reviewedBy:'A. Reviewer',reviewedOn:'2027-01-02'},'reviewed-medical'),'Reviewed by A. Reviewer, 2027-01-02');
+assert.equal(pageLabel({source:allen1899}),'p. 42');assert.equal(pageLabel({}),null);
+assert.equal(contentKind({kind:'reviewed-medical'},'historical-homeopathy'),'reviewed-medical');
+assert.deepEqual(withoutHistorical([{kind:'reviewed-medical'},{},{kind:'historical-homeopathy'}],'historical-homeopathy'),[{kind:'reviewed-medical'}]);
+
+const records=[
+ ...ALLEN_REMEDIES.flatMap(r=>[r,...r.symptoms]),
+ ...BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>[p,...p.remedies])),
+];
+for(const r of records){
+ if(r.source)assert.ok(r.source.work&&r.source.edition,'source needs work and edition');
+ if(r.kind)assert.ok(['historical-homeopathy','reviewed-medical'].includes(r.kind));
+ if(r.reviewedBy||r.reviewedOn)assert.ok(r.reviewedBy&&/^\d{4}-\d{2}-\d{2}$/.test(r.reviewedOn??''),'reviewer needs name and ISO date');
+ if(r.kind==='reviewed-medical')assert.ok(r.reviewedBy,'reviewed-medical requires a named reviewer');
+}
+for(const rel of Object.values(REMEDY_RELATIONSHIPS))if(rel.source)assert.ok(rel.source.work&&rel.source.edition);
+const sourced=records.filter(r=>r.source||r.reviewedBy).length;
+console.log(`Ambient audio: ${SOUNDSCAPES.length} generated soundscapes, no remote audio. Provenance: ${records.length} records checked, ${sourced} carry source or review fields.`);

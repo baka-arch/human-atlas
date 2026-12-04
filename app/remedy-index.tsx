@@ -3,6 +3,7 @@ import {ArrowLeftRight,Search} from 'lucide-react';
 import {Badge} from '@/components/ui/badge';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS,type Remedy} from './bhms-pathology-data';
 import {ALLEN_REMEDIES,type AllenRemedy} from './allen-remedies';
+import {HistoricalNotice,ProvenanceBadge} from './provenance-badge';
 
 interface Entry{remedy:Remedy;organ:string;pathology:string}
 
@@ -18,6 +19,7 @@ function AllenCard({remedy}:{remedy:AllenRemedy}){
  },[remedy]);
  return <div className="remedy-card compare-card compare-active">
   <div className="remedy-head"><h4>{remedy.name}</h4><Badge variant="secondary" className="clinical-grade">Allen's Keynotes</Badge></div>
+  <ProvenanceBadge record={remedy} kind="historical-homeopathy"/>
   {(remedy.common||remedy.family)&&<p className="compare-context"><b>{remedy.common}</b>{remedy.family&&` · ${remedy.family}`}</p>}
   {remedy.modalities&&<p className="remedy-modalities"><span>Modalities</span>{remedy.modalities}</p>}
   {regions.map(([region,syms])=><div className="allen-region" key={region}><h5>{region}</h5><ul className="remedy-keynotes">{syms.map(s=><li key={s}>{s}</li>)}</ul></div>)}
@@ -31,7 +33,7 @@ function RemedyColumn({name,onPick,active}:{name:string;onPick:(n:string)=>void;
  return <div className={`remedy-card compare-card ${active?'compare-active':''}`} onClick={()=>onPick(name)}>
   <div className="remedy-head"><h4>{name}</h4><Badge variant="secondary" className="clinical-grade">{entries.length} indication{entries.length===1?'':'s'}</Badge></div>
   {rel&&<div className="remedy-relationships">{([['Complementary',rel.complementary],['Inimical',rel.inimical],['Antidotes',rel.antidotes]] as const).filter(([,l])=>l&&l.length>0).map(([label,list])=><p key={label}><span>{label}</span>{list!.join(' · ')}</p>)}</div>}
-  <div className="compare-entries">{entries.map(e=><div key={e.pathology} className="compare-entry"><p className="compare-context"><b>{e.pathology}</b> · {e.organ}</p><ul className="remedy-keynotes">{e.remedy.keynotes.slice(0,4).map(k=><li key={k}>{k}</li>)}</ul><p className="remedy-modalities"><span>Modalities</span>{e.remedy.modalities}</p></div>)}</div>
+  <div className="compare-entries">{entries.map(e=><div key={e.pathology} className="compare-entry"><p className="compare-context"><b>{e.pathology}</b> · {e.organ}</p><ProvenanceBadge record={e.remedy} kind="historical-homeopathy"/><ul className="remedy-keynotes">{e.remedy.keynotes.slice(0,4).map(k=><li key={k}>{k}</li>)}</ul><p className="remedy-modalities"><span>Modalities</span>{e.remedy.modalities}</p></div>)}</div>
  </div>;
 }
 
@@ -42,6 +44,7 @@ export default function RemedyIndex(){
  const names=useMemo(()=>REMEDY_NAMES.filter(n=>n.toLowerCase().includes(query.toLowerCase())),[query]);
  const allenFor=(n:string)=>ALLEN_REMEDIES.find(r=>r.name===n);
  return <div className="remedy-index">
+  <HistoricalNotice/>
   <div className="repertory-input-wrap"><Search size={16}/><input className="repertory-input" value={query} placeholder="Look up a remedy…" onChange={e=>setQuery(e.target.value)} aria-label="Search remedies"/></div>
   <div className="remedy-index-mode">
    <button type="button" className={mode==='index'?'active':''} onClick={()=>setMode('index')}>Index</button>
