@@ -17,8 +17,16 @@ const audioSource=readFileSync('app/ambient-audio.tsx','utf8')+readFileSync('app
 assert.ok(!/https?:\/\//.test(audioSource),'ambient audio must not reference URLs');
 assert.deepEqual([...SOUNDSCAPES],['rain','library','lofi']);
 
+// Generated audio only: no decoding of external media, fetches, media elements or imports.
+const synth=readFileSync('app/ambient-synth.ts','utf8');
+assert.ok(!/decodeAudioData|fetch\(|XMLHttpRequest|MediaElementSource|MediaStreamSource|\bimport\b|createMediaElement|new Audio/.test(synth),'ambient-synth must synthesize every sample itself');
+assert.ok(!/fetch\(|decodeAudioData|<audio/.test(readFileSync('app/ambient-audio.tsx','utf8')));
+
 // Built output keeps the historical corpora in their own lazy chunks (offline pack, anatomy-only builds).
-if(existsSync('dist/assets')){
+// Pass --built after `npm run build` to require the output; otherwise it is checked only when present.
+const built=process.argv.includes('--built');
+assert.ok(!built||existsSync('dist/assets'),'--built requires dist/assets; run npm run build first');
+if(built||existsSync('dist/assets')){
  const chunks=readdirSync('dist/assets');
  for(const name of ['allen-remedies','bhms-pathology-data'])assert.ok(chunks.some(f=>f.startsWith(name+'-')&&f.endsWith('.js')),'missing lazy chunk '+name);
 }
@@ -95,5 +103,9 @@ for(const r of records){
  if(r.kind==='reviewed-medical')assert.ok(r.reviewedBy,'reviewed-medical requires a named reviewer');
 }
 for(const rel of Object.values(REMEDY_RELATIONSHIPS))if(rel.source)assert.ok(rel.source.work&&rel.source.edition);
+if(built){
+ const bundle=readdirSync('dist/assets').filter(f=>f.endsWith('.js')).map(f=>readFileSync('dist/assets/'+f,'utf8')).join('\n');
+ assert.ok(!/somafm|relaxfm|streamafrica/i.test(bundle),'restricted stream host in built bundle');
+}
 const sourced=records.filter(r=>r.source||r.reviewedBy).length;
-console.log(`Ambient audio: ${SOUNDSCAPES.length} generated soundscapes, no remote audio. Provenance: ${records.length} records checked, ${sourced} carry source or review fields.`);
+console.log(`${built?'Built output checked. ':''}Ambient audio: ${SOUNDSCAPES.length} generated soundscapes, no remote audio. Provenance: ${records.length} records checked, ${sourced} carry source or review fields.`);
