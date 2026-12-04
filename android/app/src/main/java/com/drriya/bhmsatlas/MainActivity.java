@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle state) {
         registerPlugin(AtlasFilesPlugin.class);
+        registerPlugin(AtlasAuthPlugin.class);
         super.onCreate(state);
     }
 }

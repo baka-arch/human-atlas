@@ -46,4 +46,13 @@ jobs:
             echo "Public Android release is authorized; review the release policy before updating this assertion."
             exit 1
           fi
+      - name: Verify configured private APK with synthetic public settings
+        env:
+          ATLAS_SUPABASE_URL: https://atlasfixture.supabase.co
+          ATLAS_SUPABASE_PUBLISHABLE_KEY: sb_publishable_atlas_test
+          ATLAS_AUTH_HOST: pilot.example.org
+          SUPABASE_SERVICE_ROLE_KEY: atlas_private_canary
+        run: |
+          npm run android:debug
+          python scripts/check-auth-artifact.py android/app/build/outputs/apk/debug/app-debug.apk
       # Engineering APKs are private builds. Never upload them as public artifacts.

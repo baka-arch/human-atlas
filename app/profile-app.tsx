@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {ArrowRight,Plus,UserRound} from 'lucide-react';
 import Home from './page';
 import {ProfileContext} from './profile-context';
@@ -8,6 +8,9 @@ import {useNightTheme} from './night-theme';
 import {hasStorageWarning} from './native-storage';
 import {Button} from '@/components/ui/button';
 import {Sheet,SheetContent,SheetTitle,SheetDescription} from '@/components/ui/sheet';
+
+import {pilot} from './auth/config';
+const Account=lazy(()=>import('./auth/account'));
 
 export default function ProfileApp(){
  const [registry,setRegistry]=useState<ProfileRegistry|null>(readProfiles);
@@ -100,6 +103,7 @@ export default function ProfileApp(){
      <input id="profile-new-name" maxLength={40} autoComplete="off" placeholder="Display name (optional)" value={newName} onChange={event=>setNewName(event.target.value)}/>
      <Button type="submit" disabled={busy}><Plus size={16}/>Add local profile</Button>
     </form>
+    {pilot&&<Suspense fallback={<p>Opening account…</p>}><Account/></Suspense>}
     {errorMessage}
    </SheetContent>
   </Sheet>

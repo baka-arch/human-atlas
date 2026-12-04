@@ -27,6 +27,9 @@ jobs:
       - run: node scripts/validate-provenance.mjs --release
       - run: node scripts/test-release-gates.mjs
       - run: node scripts/validate-release-authorization.mjs
+      - run: node scripts/test-auth-config.mjs
+      - run: scripts/test-account-ownership.sh
+      - run: python3 scripts/test-local-auth.py
       - run: node scripts/validate-content-sources.mjs
       - run: node scripts/test-atlas-integrity.mjs
       - run: node scripts/validate-graphics.mjs
@@ -73,6 +76,17 @@ jobs:
 
       - name: Check offline downloads and release updates
         run: python scripts/test-offline-browser.py
+
+      - name: Verify optional pilot account flows using synthetic identities
+        env:
+          ATLAS_SUPABASE_URL: https://atlasfixture.supabase.co
+          ATLAS_SUPABASE_PUBLISHABLE_KEY: sb_publishable_atlas_test
+          ATLAS_AUTH_HOST: pilot.example.org
+          SUPABASE_SERVICE_ROLE_KEY: atlas_private_canary
+        run: |
+          npm run build -- --outDir "$RUNNER_TEMP/auth-pilot"
+          python scripts/check-auth-artifact.py "$RUNNER_TEMP/auth-pilot"
+          python scripts/test-auth-browser.py "$RUNNER_TEMP/auth-pilot"
 
   security:
     runs-on: ubuntu-24.04
