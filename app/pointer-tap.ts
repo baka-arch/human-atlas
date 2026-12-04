@@ -23,4 +23,8 @@ export class PointerTap {
  }
  reset=()=>{this.active.clear();this.blocked=true;};
  cancel(id:number){this.active.delete(id);this.blocked=true}
+ /** Pointer capture ended without pointerup (element removed, capture stolen). */
+ lost(id:number){if(this.active.has(id))this.cancel(id);}
+ /** True while any pointer that started on the canvas is still down. */
+ get pending(){return this.active.size>0;}
 }

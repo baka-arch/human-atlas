@@ -37,5 +37,12 @@ tap.down(1,10,10,5);tap.move(1,40,10);assert.equal(tap.up(1,10,10),false);
 tap.down(1,10,10,12);tap.down(2,20,20,12);assert.equal(tap.up(2,20,20),false);assert.equal(tap.up(1,10,10),false);
 tap.down(1,10,10,5);tap.cancel(1);assert.equal(tap.up(1,10,10),false);
 tap.down(1,10,10,5);assert.equal(tap.up(1,10,10),true);
+// Gesture tracking (labels pass touches through while pending) must clear on every exit path.
+assert.equal(tap.pending,false);
+tap.down(3,0,0,12);tap.down(4,9,9,12);assert.equal(tap.pending,true);tap.up(3,0,0);assert.equal(tap.pending,true);tap.up(4,9,9);assert.equal(tap.pending,false);
+tap.down(3,0,0,12);tap.cancel(3);assert.equal(tap.pending,false);
+tap.down(3,0,0,12);tap.lost(3);assert.equal(tap.pending,false);
+tap.down(3,0,0,12);tap.up(3,0,0);tap.lost(3);tap.down(5,0,0,12);assert.equal(tap.up(5,0,0),true,'late lostpointercapture must not block the next tap');
+tap.down(3,0,0,12);tap.down(4,9,9,12);tap.reset();assert.equal(tap.pending,false,'background, orientation and blur reset');
 assert.equal(createExplosionLayout([]).cells.size,0);
-console.log('Tap, drag, multitouch, cancellation, and empty-view checks passed.');
+console.log('Tap, drag, multitouch, cancellation, gesture reset and empty-view checks passed.');

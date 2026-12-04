@@ -5,6 +5,7 @@ import {Badge} from '@/components/ui/badge';
 import {REMEDY_RELATIONSHIPS,type OrganClinical,type Pathology,type Remedy} from './bhms-pathology-data';
 import {allenRemedy} from './allen-remedies';
 import {isFavorite,toggleFavorite} from './favorites';
+import {HistoricalNotice,PageMark,ProvenanceBadge} from './provenance-badge';
 
 function Relationships({remedy}:{remedy:Remedy}){
  const r=REMEDY_RELATIONSHIPS[remedy.name];
@@ -12,7 +13,7 @@ function Relationships({remedy}:{remedy:Remedy}){
  if(!r&&!allen)return null;
  return <div className="allen-block">
   {r&&<div className="remedy-relationships">{([['Complementary',r.complementary],['Inimical',r.inimical],['Antidotes',r.antidotes]] as const).filter(([,list])=>list&&list.length>0).map(([label,list])=><p key={label}><span>{label}</span>{list!.join(' · ')}</p>)}</div>}
-  {allen&&<details className="allen-details"><summary>Allen's Keynotes ({allen.symptoms.length} symptoms)</summary><ul className="remedy-keynotes">{allen.symptoms.map(s=><li key={s.symptom}>{s.region!=='General'&&<b>{s.region}: </b>}{s.symptom}</li>)}</ul></details>}
+  {allen&&<details className="allen-details"><summary>Allen's Keynotes ({allen.symptoms.length} symptoms)</summary><ProvenanceBadge record={allen} kind="historical-homeopathy"/><ul className="remedy-keynotes">{allen.symptoms.map(s=><li key={s.symptom}>{s.region!=='General'&&<b>{s.region}: </b>}{s.symptom}<PageMark record={s}/></li>)}</ul></details>}
  </div>;
 }
 
@@ -54,16 +55,19 @@ export default function ClinicalPanel({organName,clinical,pathology}:{organName?
  return <div className="clinical-panel">
   <div className="clinical-intro">
    <div className="clinical-intro-row"><Badge variant="secondary" className="clinical-grade">2nd Year BHMS</Badge><div className="clinical-intro-actions"><button type="button" className={`quiz-toggle ${quiz?'active':''}`} aria-pressed={quiz} onClick={()=>setQuiz(q=>!q)}><Brain size={13}/>{quiz?'Exit Quiz Mode':'Quiz Mode'}</button><StarButton organ={clinical.organ}/></div></div>
-   <p>Pathology &amp; indicated remedies for the <strong>{clinical.organ.toLowerCase()}</strong>, keyed to Boericke's Materia Medica and Allen's Keynotes. Historical homeopathic study material. These remedy associations do not establish clinical efficacy.</p>
+   <p>Pathology &amp; indicated remedies for the <strong>{clinical.organ.toLowerCase()}</strong>, keyed to Boericke's Materia Medica and Allen's Keynotes. These remedy associations do not establish clinical efficacy.</p>
+   <HistoricalNotice/>
   </div>
   {quiz?<QuizMode pathologies={clinical.pathologies}/>:<Accordion multiple defaultValue={pathology ? [pathology] : []}>
    {clinical.pathologies.map((p,i)=><AccordionItem key={p.name} value={p.name}>
     <div className="clinical-disclosure"><AccordionTrigger><span className="clinical-disease"><span className="clinical-index">{String(i+1).padStart(2,'0')}</span>{p.name}</span></AccordionTrigger><StarButton organ={clinical.organ} pathology={p.name}/></div>
     <AccordionContent>
      <p className="clinical-summary">{p.summary}</p>
+     <ProvenanceBadge record={p} kind="reviewed-medical"/>
      <div className="remedy-list">
       {p.remedies.map(r=><div className="remedy-card" key={r.name}>
        <div className="remedy-head"><Pill size={14}/><h4>{r.name}</h4></div>
+       <ProvenanceBadge record={r} kind="historical-homeopathy"/>
        <ul className="remedy-keynotes">{r.keynotes.map(k=><li key={k}>{k}</li>)}</ul>
        <p className="remedy-modalities"><span>Modalities</span>{r.modalities}</p>
        <Relationships remedy={r}/>
