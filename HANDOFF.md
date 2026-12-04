@@ -1,12 +1,9 @@
 # Human Atlas handoff
 
-Verify Git and PR status before resuming. Keep verbose logs outside Git.
-
-- Current milestone — Phase 8 complete; PR #15 storage-reliability review corrected. No Phase 9, merge or deployment is authorized.
-- Branch/revision — feat/personalized-onboarding, follow-up to 76ce262. HEAD is authoritative (git rev-parse HEAD). PR: https://github.com/baka-arch/human-atlas/pull/15, against docs/human-atlas-technical-audit; merged PR #14 content remains intact.
-- Completed work — Named/guest onboarding and isolated durable local profiles. Storage follow-up surfaces async Preferences/hydration failures even before React mounts; verified primary registry is the commit point, failed backup refresh warns without stale UI/duplicate retry. Native journals and original profile data/drafts remain retained.
-- Relevant files — LOCAL-PROFILES.md; app/native-storage.ts, profile-store.ts, profile-app.tsx; scripts/test-storage-browser.py and test-native-browser.py. CI adds the focused fault suite without removing checks.
-- Test results — TypeScript, engineering build/sync, validators and 17 malformed fixtures passed. Seven registry/startup faults plus a native examination-write fault verified warnings, retry, both profiles' records, journal replay and original deadline. Profile, clinical, accessibility, study, native and offline suites passed sequentially; final welcome-notice extraction was followed by rebuilt fault/native-asset/offline checks. Existing native last-switch assertion now waits for the restored scene to be complete/idle; assertions/timeouts remain. Earlier renderer/dissection/mobile passing evidence is unchanged and CI retains all suites.
-- Logs/evidence — /tmp/p15-storage, especially final/results and final/faults-both-profiles.log; prior-build reproducer /tmp/p15-storage-before.log. regression-results retains the initial timing failure followed by passing reruns. Latest APK release/size/SHA and exact storage semantics: LOCAL-PROFILES.md. Debug application/instrumentation compiled; archive hashes matched synchronized payload; APKs/logs uncommitted and unuploaded.
-- Known limitations — Browser tests simulate Capacitor, not physical Android storage. Both stores becoming unavailable can still prevent persistence. An unrepaired backup can precede the verified primary; warnings remain conservative for the visit. Public release remains blocked by provenance. No new rights evidence, authentication, cloud service or payment system was introduced.
-- Next action — Review fresh hosted checks for PR #15 and perform private device acceptance. Preserve original records, stable installation/anatomical IDs, profile isolation and all release gates. Do not start another milestone or merge.
+- Current milestone — Phase 9 architecture proposal ready for review. PR #15 merged into integration at `c36da93`.
+- Branch and base — `docs/phase-9-sync-proposal` from `docs/human-atlas-technical-audit` at `c36da93`. Use `git rev-parse HEAD` for the proposal revision.
+- Completed — Compared hosted providers, estimated costs and specified optional accounts, migration, offline sync, access controls, privacy and future entitlements.
+- Relevant files — [Architecture proposal](PHASE-9-ARCHITECTURE.md), [local storage contracts](LOCAL-PROFILES.md), app/profile-store.ts and app/learning-model.ts.
+- Validation — Documentation scope and relative links checked. Phase 8 storage fault and regression evidence remains in LOCAL-PROFILES.md. Application tests inapplicable to this proposal.
+- Remaining decisions — Supabase Free approved in principle. Review region, retention, recovery and shared-device policy. Only favorites, bookmarks and completed results enter pilot sync. Drafts stay local. Direct vendor price pages were restricted; verify current quotes before provisioning.
+- Next action — Review the proposal before implementation. Preserve the independent Boericke work and strict release gate.
