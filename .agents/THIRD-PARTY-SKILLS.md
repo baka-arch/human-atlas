@@ -2,6 +2,10 @@
 
 Development tooling only. None of these files ship in the web build or the Android payload, and none add npm or runtime dependencies. Tailwind source detection excludes `.agents` and `.claude` (see `app/globals.css`) so skill text cannot leak utility classes into the production CSS.
 
+## Scope exception: Tailwind source exclusion
+
+This tooling change touches one application file. Tailwind CSS 4 scans every repository file for class names, so the vendored skill text alone added about 8.6 KB of utility classes to the production CSS. Two `@source not` lines in `app/globals.css` (`../.agents`, `../.claude`) remove that leak. Approved by the maintainer on 2026-12-04 (PR #23) as a narrow exception to the tooling-only scope. Evidence: built from integration `da44ce9` and from this branch at `fc06521` with identical paths and dependencies, all 83 files in `dist/` are byte-identical (CSS SHA-256 `e4f811638b9ec063880ca6f29fc4bf1112918c696b467c93e407de2867ddfed3`). No UI styles or runtime behavior change. Keep both lines while skills live in the repository; `scripts/validate-agent-skills.mjs` checks them.
+
 Every vendored file is pinned below and hashed in `.agents/skills-lock.json`. Run `node scripts/validate-agent-skills.mjs` after any change. Reviewed 2026-12-04.
 
 ## Layout

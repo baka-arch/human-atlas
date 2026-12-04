@@ -15,6 +15,6 @@ Replace stale entries at meaningful checkpoints instead of appending conversatio
 
 Kept separate so concurrent content and release checkpoints above are not overwritten.
 
-- Branch chore/ui-ux-design-skills from integration da44ce9. Development tooling and documentation only, plus two Tailwind `@source not` lines in app/globals.css that keep skill text out of the production CSS (built CSS hash identical to integration).
+- Branch chore/ui-ux-design-skills from integration da44ce9. Development tooling and documentation only, plus two Tailwind `@source not` lines in app/globals.css that keep skill text out of the production CSS (approved by the maintainer 2026-12-04 as a narrow scope exception; all 83 dist files byte-identical to integration when built at the same path).
 - Added: human-atlas-design skill; vendored ui-ux-pro-max, impeccable (instructions only, no engine) and web-design-guidelines in .agents/skills with .claude/skills symlinks; optional Emil (4 skills) and Sakuga VFX reference in .agents/optional-skills; PRODUCT.md; DESIGN.md (Current vs Proposed); .agents/THIRD-PARTY-SKILLS.md; .agents/skills-lock.json; scripts/validate-agent-skills.mjs.
 - Next action — Maintainer review of the PR and of DESIGN.md Proposed items before the redesign milestone starts.
