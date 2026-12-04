@@ -13,7 +13,7 @@ function Relationships({remedy}:{remedy:Remedy}){
  if(!r&&!allen)return null;
  return <div className="allen-block">
   {r&&<div className="remedy-relationships">{([['Complementary',r.complementary],['Inimical',r.inimical],['Antidotes',r.antidotes]] as const).filter(([,list])=>list&&list.length>0).map(([label,list])=><p key={label}><span>{label}</span>{list!.join(' · ')}</p>)}</div>}
-  {allen&&<details className="allen-details"><summary>Allen's Keynotes ({allen.symptoms.length} symptoms)</summary><ProvenanceBadge record={allen} kind="historical-homeopathy"/><ul className="remedy-keynotes">{allen.symptoms.map(s=><li key={s.symptom}>{s.region!=='General'&&<b>{s.region}: </b>}{s.symptom}<PageMark record={s}/></li>)}</ul></details>}
+  {allen&&<details className="allen-details"><summary>Allen's Keynotes ({allen.symptoms.length} symptoms)</summary><ProvenanceBadge record={allen} kind="historical-homeopathy"/><ul className="remedy-keynotes">{allen.symptoms.map((s,i)=><li key={i}>{new Set(allen.symptoms.map(x=>x.region)).size>1&&<b>{s.region}: </b>}{s.symptom}<PageMark record={s}/></li>)}</ul></details>}
  </div>;
 }
 

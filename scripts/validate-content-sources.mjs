@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {DRONE_VOICES,LOFI_STEP,SOUNDSCAPES,crackleChannel,lofiEvents,rainChannels,startSoundscape} from '../app/ambient-synth.ts';
 import {HISTORICAL_NOTICE,citation,contentKind,pageLabel,provenanceLabel,withoutHistorical} from '../app/content-provenance.ts';
-import {ALLEN_REMEDIES} from '../app/allen-remedies.ts';
+import {ALLEN_ALIASES,ALLEN_REMEDIES,allenRemedy} from '../app/allen-remedies.ts';
+import {execFileSync} from 'node:child_process';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS} from '../app/bhms-pathology-data.ts';
 
 // 1. No restricted streams or remote audio anywhere in shipped source.
@@ -92,6 +93,33 @@ assert.equal(pageLabel({source:allen1899}),'p. 42');assert.equal(pageLabel({}),n
 assert.equal(contentKind({kind:'reviewed-medical'},'historical-homeopathy'),'reviewed-medical');
 assert.deepEqual(withoutHistorical([{kind:'reviewed-medical'},{},{kind:'historical-homeopathy'}],'historical-homeopathy'),[{kind:'reviewed-medical'}]);
 
+// 6. Allen dictionary: rebuilt only from the 1899 second edition, every line with its printed page.
+execFileSync(process.execPath,['scripts/build-allen-1899.mjs','--check'],{stdio:'inherit'});
+assert.ok(ALLEN_REMEDIES.length>=180,'Allen 1899 corpus unexpectedly small');
+assert.equal(new Set(ALLEN_REMEDIES.map(r=>r.name)).size,ALLEN_REMEDIES.length,'duplicate Allen remedy name');
+const allenText=readFileSync('app/allen-remedies.ts','utf8');
+assert.ok(!/B\. ?Jain|New Allen|10th ed|Tenth edition/i.test(allenText),'modern-edition reference in the Allen corpus');
+for(const r of ALLEN_REMEDIES){
+ for(const rec of [r,...r.symptoms]){
+  assert.equal(rec.kind,'historical-homeopathy',r.name);
+  assert.equal(rec.source?.edition,'2nd ed., 1899',r.name);
+  assert.match(rec.source?.page??'',/^\d{1,3}(–\d{1,3})?$/,r.name);
+  const [a,b=a]=rec.source.page.split('–').map(Number);assert.ok(a>=11&&b<=306&&a<=b,r.name+' page out of range');
+ }
+ assert.ok(r.symptoms.length>0,r.name+' has no lines');
+}
+const canonical=new Set(ALLEN_REMEDIES.map(r=>r.name));
+for(const [alias,name] of Object.entries(ALLEN_ALIASES)){
+ assert.ok(canonical.has(name),`alias ${alias} points to ${name}, which is not a remedy in the corpus`);
+ assert.ok(!canonical.has(alias),`alias ${alias} shadows a canonical remedy name`);
+ assert.equal(allenRemedy(alias)?.name,name,`alias ${alias} does not resolve to ${name}`);
+}
+for(const r of ALLEN_REMEDIES)assert.equal(allenRemedy(r.name),r,'canonical lookup '+r.name);
+const footnotes=ALLEN_REMEDIES.flatMap(r=>r.symptoms.filter(s=>s.region==='Footnote').map(s=>`${r.name} p. ${s.source.page}`));
+assert.deepEqual(footnotes,['Calendula Officinalis p. 76','Lyssin p. 172'],'Allen footnotes with their pages');
+assert.equal(allenRemedy('pulsatilla')?.name,'Pulsatilla Nigricans');assert.equal(allenRemedy('Arterias Rubens')?.name,'Asterias Rubens');
+assert.equal(allenRemedy('X-Ray'),undefined,'modern-edition-only remedy reintroduced');
+
 const records=[
  ...ALLEN_REMEDIES.flatMap(r=>[r,...r.symptoms]),
  ...BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>[p,...p.remedies])),
@@ -106,6 +134,7 @@ for(const rel of Object.values(REMEDY_RELATIONSHIPS))if(rel.source)assert.ok(rel
 if(built){
  const bundle=readdirSync('dist/assets').filter(f=>f.endsWith('.js')).map(f=>readFileSync('dist/assets/'+f,'utf8')).join('\n');
  assert.ok(!/somafm|relaxfm|streamafrica/i.test(bundle),'restricted stream host in built bundle');
+ assert.ok(!/New Allen|B\. ?Jain|Pabst Malt/.test(bundle),'modern-edition Allen text in built bundle');
 }
 const sourced=records.filter(r=>r.source||r.reviewedBy).length;
 console.log(`${built?'Built output checked. ':''}Ambient audio: ${SOUNDSCAPES.length} generated soundscapes, no remote audio. Provenance: ${records.length} records checked, ${sourced} carry source or review fields.`);

@@ -2,8 +2,8 @@ import {useMemo,useState} from 'react';
 import {ArrowLeftRight,Search} from 'lucide-react';
 import {Badge} from '@/components/ui/badge';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS,type Remedy} from './bhms-pathology-data';
-import {ALLEN_REMEDIES,type AllenRemedy} from './allen-remedies';
-import {HistoricalNotice,ProvenanceBadge} from './provenance-badge';
+import {ALLEN_REMEDIES,type AllenRemedy,type AllenSymptom} from './allen-remedies';
+import {HistoricalNotice,PageMark,ProvenanceBadge} from './provenance-badge';
 
 interface Entry{remedy:Remedy;organ:string;pathology:string}
 
@@ -13,8 +13,8 @@ const REMEDY_NAMES=[...new Set([...ALL_ENTRIES.map(e=>e.remedy.name),...ALLEN_RE
 
 function AllenCard({remedy}:{remedy:AllenRemedy}){
  const regions=useMemo(()=>{
-  const groups=new Map<string,string[]>();
-  for(const s of remedy.symptoms){const list=groups.get(s.region)??[];list.push(s.symptom);groups.set(s.region,list);}
+  const groups=new Map<string,AllenSymptom[]>();
+  for(const s of remedy.symptoms){const list=groups.get(s.region)??[];list.push(s);groups.set(s.region,list);}
   return [...groups.entries()];
  },[remedy]);
  return <div className="remedy-card compare-card compare-active">
@@ -22,7 +22,7 @@ function AllenCard({remedy}:{remedy:AllenRemedy}){
   <ProvenanceBadge record={remedy} kind="historical-homeopathy"/>
   {(remedy.common||remedy.family)&&<p className="compare-context"><b>{remedy.common}</b>{remedy.family&&` · ${remedy.family}`}</p>}
   {remedy.modalities&&<p className="remedy-modalities"><span>Modalities</span>{remedy.modalities}</p>}
-  {regions.map(([region,syms])=><div className="allen-region" key={region}><h5>{region}</h5><ul className="remedy-keynotes">{syms.map(s=><li key={s}>{s}</li>)}</ul></div>)}
+  {regions.map(([region,syms])=><div className="allen-region" key={region}><h5>{region}</h5><ul className="remedy-keynotes">{syms.map((s,i)=><li key={i}>{s.symptom}<PageMark record={s}/></li>)}</ul></div>)}
   {remedy.relations&&<p className="remedy-modalities"><span>Relations</span>{remedy.relations}</p>}
  </div>;
 }
