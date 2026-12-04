@@ -10,7 +10,6 @@
    "pathologies": [
     {
      "name": "Acute Gastritis",
-     "summary": "Inflammation of the gastric mucosa with epigastric burning, nausea, vomiting and loss of appetite, commonly after dietary indiscretion, alcohol or irritants.",
      "remedies": [
       {
        "name": "Nux Vomica",
@@ -39,7 +38,6 @@
     },
     {
      "name": "Chronic Gastritis / Dyspepsia",
-     "summary": "Long-standing gastric irritation with heaviness after meals, flatulence, heartburn and irregular bowel function, often in sedentary or high-strung patients.",
      "remedies": [
       {
        "name": "Nux Vomica",
@@ -62,7 +60,6 @@
     },
     {
      "name": "Peptic Ulcer (Gastric & Duodenal)",
-     "summary": "Mucosal defect with periodic gnawing or burning epigastric pain related to meals, water-brash and sometimes occult bleeding; typically a chronic relapsing course.",
      "remedies": [
       {
        "name": "Arsenicum Album",
@@ -95,7 +92,6 @@
    "pathologies": [
     {
      "name": "Bronchial Asthma",
-     "summary": "Paroxysmal reversible airway obstruction with wheezing, dyspnoea, chest tightness and cough, often allergic or emotional in origin; attacks worse at night and early morning.",
      "remedies": [
       {
        "name": "Arsenicum Album",
@@ -130,7 +126,6 @@
     },
     {
      "name": "Acute Bronchitis",
-     "summary": "Acute inflammation of the bronchial tree following a URI: cough with mucopurulent sputum, retrosternal soreness and scattered rhonchi.",
      "remedies": [
       {
        "name": "Bryonia Alba",
@@ -154,7 +149,6 @@
     },
     {
      "name": "Pneumonia",
-     "summary": "Acute consolidation of lung tissue — typically lobar — with high fever, rusty sputum, pleuritic stitch and dullness on percussion; a 2nd-year pathology classic.",
      "remedies": [
       {
        "name": "Phosphorus",
@@ -188,7 +182,6 @@
    "pathologies": [
     {
      "name": "Hypertensive & Ischaemic Heart Disease (Angina Pectoris)",
-     "summary": "Myocardial ischaemia presenting as retrosternal compressive pain radiating to the left arm or jaw on exertion, relieved by rest; underlying atheroma and hypertension.",
      "remedies": [
       {
        "name": "Crataegus Oxyacantha",
@@ -219,7 +212,6 @@
     },
     {
      "name": "Palpitation & Tachyarrhythmia",
-     "summary": "Awareness of forcible, rapid or irregular heart action, aggravated by emotion, caffeine or thyrotoxicosis; includes paroxysmal tachycardia.",
      "remedies": [
       {
        "name": "Ignatia Amara",
@@ -249,7 +241,6 @@
    "pathologies": [
     {
      "name": "Acute Viral Hepatitis",
-     "summary": "Acute hepatic inflammation with prodromal malaise, anorexia and nausea, then jaundice, dark urine, tender hepatomegaly and raised transaminases.",
      "remedies": [
       {
        "name": "Chelidonium Majus",
@@ -278,7 +269,6 @@
     },
     {
      "name": "Fatty Liver & Cirrhosis (Portal Hypertension)",
-     "summary": "Chronic hepatic disease — steatosis progressing to fibrosis and nodular regeneration — presenting with ascites, spider naevi, splenomegaly, oesophageal varices and coagulopathy.",
      "remedies": [
       {
        "name": "Lycopodium",
@@ -306,7 +296,6 @@
    "pathologies": [
     {
      "name": "Acute Nephritis / Nephrotic Syndrome",
-     "summary": "Post-infectious glomerular inflammation with periorbital oedema, hypertension, smoky urine and oliguria; nephrotic syndrome adds heavy proteinuria and hypoalbuminaemia.",
      "remedies": [
       {
        "name": "Apis Mellifica",
@@ -326,7 +315,6 @@
     },
     {
      "name": "Renal Calculus (Urolithiasis)",
-     "summary": "Stone disease with agonising colic radiating from the flank to the groin, haematuria and strangury; attacks triggered by dehydration or dietary oxalates.",
      "remedies": [
       {
        "name": "Berberis Vulgaris",
@@ -369,7 +357,6 @@
    "pathologies": [
     {
      "name": "Irritable Bowel Syndrome & Mucous Colitis",
-     "summary": "Functional bowel disorder with abdominal cramping, bloating and alternating diarrhoea–constipation related to stress; no structural pathology on investigation.",
      "remedies": [
       {
        "name": "Nux Vomica",
@@ -391,7 +378,6 @@
     },
     {
      "name": "Amoebiasis & Dysentery",
-     "summary": "Protozoal colitis with griping pain, tenesmus and mucoid, blood-stained stools; chronic carriers may develop amoebic hepatitis or liver abscess.",
      "remedies": [
       {
        "name": "Nux Vomica",
@@ -425,7 +411,6 @@
    "pathologies": [
     {
      "name": "Migraine",
-     "summary": "Recurrent unilateral throbbing headache with photophobia, nausea and visual aura, lasting 4–72 hours; often familial and triggered by stress, food or hormonal change.",
      "remedies": [
       {
        "name": "Belladonna",
@@ -453,7 +438,6 @@
     },
     {
      "name": "Epilepsy",
-     "summary": "Paroxysmal neuronal discharge with seizures — tonic-clonic convulsions, absence or focal patterns — often with aura, post-ictal confusion and characteristic EEG changes.",
      "remedies": [
       {
        "name": "Cicuta Virosa",
@@ -487,7 +471,6 @@
    "pathologies": [
     {
      "name": "Cystitis & Urinary Tract Infection",
-     "summary": "Bacterial inflammation of the bladder with urgency, frequency, dysuria, suprapubic pain and turbid or bloody urine; far commoner in women.",
      "remedies": [
       {
        "name": "Cantharis",
@@ -530,7 +513,6 @@
    "pathologies": [
     {
      "name": "Diabetes Mellitus (Type 1 & 2)",
-     "summary": "Chronic hyperglycaemia from insulin deficiency or resistance: polyuria, polydipsia, polyphagia with weight loss, and long-term micro- and macro-vascular complications.",
      "remedies": [
       {
        "name": "Syzygium Jambolanum",
@@ -568,7 +550,6 @@
    "pathologies": [
     {
      "name": "Dysmenorrhoea (Painful Menses)",
-     "summary": "Cyclic spasmodic or congestive pelvic pain at menstruation, often with backache, nausea and irradiation to the thighs; primary cases are commonest in young women.",
      "remedies": [
       {
        "name": "Pulsatilla",
@@ -598,7 +579,6 @@
     },
     {
      "name": "Uterine Fibroids & Prolapse",
-     "summary": "Benign myometrial tumours causing menorrhagia, pressure symptoms and heaviness; prolapse presents as bearing-down and a lump at the introitus, commoner after multiparity.",
      "remedies": [
       {
        "name": "Lilium Tigrinum",
@@ -632,7 +612,6 @@
    "pathologies": [
     {
      "name": "Polycystic Ovarian Syndrome (PCOS)",
-     "summary": "Hyperandrogenic anovulation with oligomenorrhoea/amenorrhoea, hirsutism, acne, weight gain and polycystic ovarian morphology on ultrasound; a modern 2nd-year gynaecology staple.",
      "remedies": [
       {
        "name": "Sepia Officinalis",
@@ -660,7 +639,6 @@
     },
     {
      "name": "Ovarian Cyst & Pelvic Inflammatory Disease",
-     "summary": "Cystic ovarian enlargements with dull ache and menstrual disturbance; PID adds lower abdominal pain, cervical motion tenderness, fever and discharge, often ascending after infection.",
      "remedies": [
       {
        "name": "Lachesis Mutus",
@@ -703,7 +681,6 @@
    "pathologies": [
     {
      "name": "Mastitis & Fibrocystic Breast Disease",
-     "summary": "Lactational mastitis: painful, hot, hardened, wedge-shaped segment with fever — may suppurate; fibrocystic change gives cyclic nodularity and tenderness before menses.",
      "remedies": [
       {
        "name": "Bryonia Alba",
@@ -749,7 +726,6 @@
    "pathologies": [
     {
      "name": "Psoriasis & Eczema",
-     "summary": "Chronic dermatoses — psoriasis with silvery, scaly plaques on extensor surfaces and the scalp; eczema with itching, erythema and vesiculation that may exude and crust.",
      "remedies": [
       {
        "name": "Arsenicum Album",
@@ -791,7 +767,6 @@
    "pathologies": [
     {
      "name": "Acute Tonsillitis & Pharyngitis",
-     "summary": "Acute inflammation of the tonsils and pharyngeal wall — sore throat, odynophagia, congestion with follicular or exudative patches, fever and tender cervical nodes; quinsy is the suppurative complication.",
      "remedies": [
       {
        "name": "Belladonna",
@@ -830,7 +805,6 @@
    "pathologies": [
     {
      "name": "Laryngitis & Voice Disorders",
-     "summary": "Inflammation of the laryngeal mucosa and vocal folds — hoarseness, aphonia, dry irritating cough and stridor in children (croup) after viral infection or voice abuse.",
      "remedies": [
       {
        "name": "Argentum Nitricum",
@@ -870,7 +844,6 @@
    "pathologies": [
     {
      "name": "Allergic Rhinitis & Sinusitis",
-     "summary": "Paroxysmal sneezing, watery nasal discharge with itching and obstruction; sinusitis adds facial pressure/pain over the affected sinus, post-nasal drip and mucopurulent discharge.",
      "remedies": [
       {
        "name": "Arsenicum Album",
@@ -918,7 +891,6 @@
    "pathologies": [
     {
      "name": "Otitis Media & Ear Conditions",
-     "summary": "Middle-ear infection with deep earache, conductive deafness, fever and a bulging drum that may perforate and discharge; chronic cases leave dullness, tinnitus and vertigo.",
      "remedies": [
       {
        "name": "Belladonna",
@@ -967,7 +939,6 @@
    "pathologies": [
     {
      "name": "Conjunctivitis, Stye & Eye Strain",
-     "summary": "Inflammation of the conjunctiva — redness, grittiness, discharge and photophobia; styes are acute glandular infections of the lid margin; strain adds aching around the eyes with headache.",
      "remedies": [
       {
        "name": "Euphrasia",
@@ -1008,7 +979,6 @@
    "pathologies": [
     {
      "name": "Aphthous Stomatitis & Glossitis",
-     "summary": "Painful round or oval oral ulcers on the tongue and mucosa — white slough with a red halo; includes gum disease and glossitis with soreness, burning and altered taste.",
      "remedies": [
       {
        "name": "Borax",
@@ -1041,7 +1011,6 @@
    "pathologies": [
     {
      "name": "GERD & Esophagitis",
-     "summary": "Retrosternal heartburn and acid/food regurgitation after meals or lying down, with water-brash and nocturnal cough; chronic cases develop ulceration or stricture.",
      "remedies": [
       {
        "name": "Robinia Pseudacacia",
@@ -1080,7 +1049,6 @@
    "pathologies": [
     {
      "name": "Hypothyroidism & Goitre",
-     "summary": "Underactive thyroid — weight gain, cold intolerance, sluggishness, dry skin, constipation and bradycardia; goitre presents as diffuse or nodular neck swelling with pressure symptoms.",
      "remedies": [
       {
        "name": "Calcarea Carbonica",
@@ -1108,7 +1076,6 @@
     },
     {
      "name": "Hyperthyroidism (Graves' Disease)",
-     "summary": "Thyrotoxicosis with exophthalmos, tachycardia, tremor, weight loss despite appetite, heat intolerance, anxiety and a diffuse vascular goitre.",
      "remedies": [
       {
        "name": "Iodum",
@@ -1137,7 +1104,6 @@
    "pathologies": [
     {
      "name": "Addisonian states & Stress Adaptation",
-     "summary": "Adrenal insufficiency picture — deep pigmentation of skin and mucosae, profound fatigue, hypotension with salt craving, weight loss and gastrointestinal symptoms.",
      "remedies": [
       {
        "name": "Arsenicum Album",
@@ -1166,7 +1132,6 @@
    "pathologies": [
     {
      "name": "Splenomegaly & Chronic Malaria",
-     "summary": "Enlarged spleen from chronic malarial or haemolytic disease — left hypochondrial fullness, dragging pain and periodic fevers; a tropical 2nd-year pathology staple.",
      "remedies": [
       {
        "name": "China Officinalis",
@@ -1202,7 +1167,6 @@
    "pathologies": [
     {
      "name": "Cholelithiasis & Cholecystitis",
-     "summary": "Biliary colic — severe right hypochondrial pain radiating to the right scapula after fatty meals, with nausea/vomiting, Murphy positivity and possible jaundice if a stone obstructs.",
      "remedies": [
       {
        "name": "Chelidonium Majus",
@@ -1239,7 +1203,6 @@
    "pathologies": [
     {
      "name": "Haemorrhoids & Anal Fissure",
-     "summary": "Haemorrhoidal piles — internal or external vascular cushions that bleed, itch, or prolapse; fissure adds severe tearing pain during and after defecation with sentinel tag.",
      "remedies": [
       {
        "name": "Aesculus Hippocastanum",
@@ -1277,7 +1240,6 @@
    "pathologies": [
     {
      "name": "BPH & Prostatitis",
-     "summary": "Prostatic enlargement — frequency, nocturia, weak stream, hesitancy and retention; prostatitis adds pelvic/perineal pain, fever and dysuria.",
      "remedies": [
       {
        "name": "Sabal Serrulata",
@@ -1325,7 +1287,6 @@
    "pathologies": [
     {
      "name": "Rheumatoid Arthritis, Gout & Low-Back Pain",
-     "summary": "Inflammatory polyarthritis with morning stiffness, swelling and deformity; gout with acute monoarticular podagra; lumbago with muscular strain worse on initial motion.",
      "remedies": [
       {
        "name": "Rhus Toxicodendron",
@@ -1369,7 +1330,6 @@
    "pathologies": [
     {
      "name": "Cervical & Lumbar Spondylosis, Sciatica",
-     "summary": "Degenerative spine disease — cervical pain with stiffness and radicular arm symptoms, lumbar spondylosis with discogenic and sciatic radiation to the leg; worse on rising and prolonged posture.",
      "remedies": [
       {
        "name": "Kalmia Latifolia",

@@ -6,7 +6,7 @@ import {Badge} from '@/components/ui/badge';
 import {REMEDY_RELATIONSHIPS,type OrganClinical,type Pathology,type Remedy} from './bhms-pathology-data';
 import {allenRemedy} from './allen-remedies';
 import {isFavorite,toggleFavorite} from './favorites';
-import {HistoricalNotice,KeynoteList,PageMark,ProvenanceBadge} from './provenance-badge';
+import {HistoricalNotice,KeynoteList,PageMark,ProvenanceBadge,SummarySources} from './provenance-badge';
 
 function Relationships({remedy}:{remedy:Remedy}){
  const r=REMEDY_RELATIONSHIPS[remedy.name];
@@ -64,8 +64,11 @@ export default function ClinicalPanel({organName,clinical,pathology}:{organName?
    {clinical.pathologies.map((p,i)=><AccordionItem key={p.name} value={p.name}>
     <div className="clinical-disclosure"><AccordionTrigger><span className="clinical-disease"><span className="clinical-index">{String(i+1).padStart(2,'0')}</span>{p.name}</span></AccordionTrigger><StarButton organ={clinical.organ} pathology={p.name}/></div>
     <AccordionContent>
+     <h4 className="clinical-section-label">Modern medical summary</h4>
      <p className="clinical-summary">{p.summary}</p>
-     <ProvenanceBadge record={p} kind="reviewed-medical"/>
+     <ProvenanceBadge record={p} kind="modern-medical"/>
+     <SummarySources sources={p.summarySources}/>
+     {p.remedies.length>0&&<h4 className="clinical-section-label historical">Historical homeopathic teaching</h4>}
      <div className="remedy-list">
       {p.remedies.map(r=><div className="remedy-card" key={r.name}>
        <div className="remedy-head"><Pill size={14}/><h4>{r.name}</h4></div>
@@ -77,6 +80,6 @@ export default function ClinicalPanel({organName,clinical,pathology}:{organName?
     </AccordionContent>
    </AccordionItem>)}
   </Accordion>}
-  <p className="clinical-foot"><BookOpen size={12}/> Sources: W. Boericke, Pocket Manual of Homoeopathic Materia Medica, 9th ed., 1927 · H. C. Allen, Keynotes and Characteristics, 2nd ed., 1899. Pathology summaries await review.</p>
+  <p className="clinical-foot"><BookOpen size={12}/> Sources: W. Boericke, Pocket Manual of Homoeopathic Materia Medica, 9th ed., 1927 · H. C. Allen, Keynotes and Characteristics, 2nd ed., 1899. Pathology summaries: modern medical explanations from MedlinePlus, NIDDK, CDC and HHS Office on Women's Health pages, not yet medically reviewed.</p>
  </div>;
 }

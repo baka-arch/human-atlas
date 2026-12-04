@@ -34,7 +34,7 @@ for(const list of units.values())for(const t of list){docs++;for(const w of new 
 const idf=w=>Math.log((docs+1)/((df.get(w)??0)+1));
 
 let queries=0,kept=0;
-const organs=old.BHMS_PATHOLOGY.map(o=>({organ:o.organ,aliases:o.aliases,pathologies:o.pathologies.map(p=>({name:p.name,summary:p.summary,remedies:p.remedies.map(r=>{
+const organs=old.BHMS_PATHOLOGY.map(o=>({organ:o.organ,aliases:o.aliases,pathologies:o.pathologies.map(p=>({name:p.name,remedies:p.remedies.map(r=>{
  const h=HEADINGS[r.name],keynotes=[];
  for(const k of r.keynotes){
   queries++;
