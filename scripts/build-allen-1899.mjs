@@ -78,10 +78,41 @@ const NAMES={
 // Keyed by the exact OCR line; a descriptor key means the heading line itself is missing.
 const HEADING_OVERRIDES={'ci]>*cmo:na.':'Cinchona Officinalis','i^Yssm.*':'Lyssin','Marigold. Composites.':'Calendula Officinalis','raivu:ncuijus bulbosijs.':'Ranunculus Bulbosus'};
 
-// Word-level OCR corrections, each checked against the scan. Applied as whole words.
+// OCR corrections. Rules first (systematic misreads), then single readings. Every entry was
+// found by comparing the OCR with the scan PDF (text layer, then page images for a sample of
+// each rule and for every single reading). Spellings that are the printer's own, such as
+// "vetebrae", "mucles", "acites", "reast" and "abath", are kept as printed.
 const OCR_FIXES=[
- [/\byonng\b/g,'young'],[/\bPuis\./g,'Puls.'],[/\bIv(?=[a-z])/g,'L'],[/\bIy(?=[aeiou])/g,'L'],[/\bL[,/](?=[a-z])/g,'L'],[/\bI\^(?=[a-z])/g,'L'],[/\^E(?=th)/g,'Æ'],[/rrhce(a|al)\b/g,'rrhoe$1'],[/([a-z])- (?=[a-z])/g,'$1-'],
+ // L read as Iv, Iy, Iyy, I^, J^, X or L, ; E read as H, B or K; u read as n; ae ligature
+ [/\byonng\b/g,'young'],[/\bPuis\./g,'Puls.'],[/\bIyy(?=[a-z])/g,'Ly'],[/\bIv(?=[a-z])/g,'L'],[/\bIy(?=[aeiou])/g,'L'],
+ [/\bL[,/] ?(?=[a-z])/g,'L'],[/\b[IJ]\^(?=[a-z])/g,'L'],[/\bL\^(?=[a-z])/g,'L'],[/\^E(?=th)/g,'Æ'],[/\(\^?[BE]sc\b/g,'(Æsc'],[/\^Esc\b/g,'Æsc'],
+ [/rrhce(a|al)\b/g,'rrhoe$1'],[/([a-z])- (?=[a-z])/g,'$1-'],
+ [/\bLye\b\.?/g,'Lyc.'],[/\bXach\./g,'Lach.'],[/\bXac c\b/g,'Lac c'],[/\bLacli\./g,'Lach.'],[/\bCantli\./g,'Canth.'],
+ [/\bBrig\./g,'Erig.'],[/\b[BH]up\./g,'Eup.'],[/\bBuph\./g,'Euph.'],[/\bHuphr\./g,'Euphr.'],[/\bKug\. j/g,'Eug. j'],
+ [/\bCanst\./g,'Caust.'],[/\bPnls\./g,'Puls.'],[/\bSnlph\./g,'Sulph.'],[/\bUth\. c/g,'Lith. c'],
+ [/\b(?:fistulse|fistulcs)\b/g,'fistulae'],[/\bchalaz[cs]e\b/g,'chalazae'],[/\bsequellse\b/g,'sequellae'],[/\bvetebrse\b/g,'vetebrae'],
+ [/\bal[st]e\b(?= nasi|, and upper)/g,'alae'],[/\bansemic\b/g,'anaemic'],[/\bccecal\b/g,'caecal'],[/\bcedematous\b/g,'oedematous'],
+ [/\bsaprsemia\b/g,'sapraemia'],
+ // n and u, m read as jn or rfi, w read as zv, and other single-word misreads
+ [/\bacconnt\b/g,'account'],[/\bacnte\b/g,'acute'],[/\baronnd\b/g,'around'],[/\bblnish\b/g,'bluish'],[/\bcanses\b/g,'causes'],
+ [/\bconld\b/g,'could'],[/\bdnring\b/g,'during'],[/\bdtcring\b/g,'during'],[/\bhonrs\b/g,'hours'],[/\binvolnntary\b/g,'involuntary'],
+ [/\bjanndice\b/g,'jaundice'],[/\bntter\b/g,'utter'],[/\bqnick\b/g,'quick'],[/\btonch\b/g,'touch'],[/\biufantile\b/g,'infantile'],
+ [/\baihnents\b/g,'ailments'],[/\bcojnmotion\b/g,'commotion'],[/\bejnpty\b/g,'empty'],[/\blojig\b/g,'long'],[/\bstrojig\b/g,'strong'],
+ [/\bswallowejd\b/g,'swallowed'],[/\bfrorfi\b/g,'from'],[/\bfiom\b/g,'from'],[/\bbrozvnish\b/g,'brownish'],[/\bsnozv\b/g,'snow'],
+ [/\bzvater\b/g,'water'],[/\bwheii\b/g,'when'],[/\bivhile\b/g,'while'],[/\bitnbearable\b/g,'unbearable'],[/\bpennanently\b/g,'permanently'],
+ [/\btyphoidj\b/g,'typhoid'],[/\bdebitity\b/g,'debility'],[/\beniotion\b/g,'emotion'],[/\breacning\b/g,'reaching'],[/\bodot\b/g,'odor'],
+ [/\bpairt\b/g,'part'],[/\bslrp\b/g,'ship'],[/\btrie\b/g,'the'],[/\bexutierant\b/g,'exuberant'],[/\bCalendar the months\b/g,'Calendae the months'],
+ // remedy heading descriptors (common names)
+ [/\bSoco trine\b/g,'Socotrine'],[/\bSkijnmed\b/g,'Skimmed'],[/\bVims\b/g,'Virus'],[/\bHahnemami's\b/g,"Hahnemann's"],
+ [/\bCocculus Indians\b/g,'Cocculus Indicus'],[/\bJoint's Wort\b/g,"John's Wort"],[/\bWolffs Foot\b/g,"Wolf's Foot"],[/\bCalciitm\b/g,'Calcium'],
+ // italic words garbled by OCR; old-style figures (1 read as i, n or I)
+ [/\bc\?'aving\b/g,'craving'],[/\bse\?tsation\b/g,'sensation'],[/\ba\?td\b/g,'and'],[/\?ioise\b/g,'noise'],[/\bfaint7iess\b/g,'faintness'],
+ [/\biro7iing\b/g,'ironing'],[/\bpai7iless\b/g,'painless'],[/\bremaini7ig\b/g,'remaining'],[/\bshooti7ig\b/g,'shooting'],[/\bt7itense\b/g,'intense'],
+ [/\bte7idency\b/g,'tendency'],[/\bsnppura- \^<\?\/z/g,'suppuration'],[/\baffec\^ tions\b/g,'affections'],[/(?:\^\^)?\/ 10 or n a\. m\./g,'At 10 or 11 A. M.'],
+ [/\b(10) (to|or) n (?=[AaPp]\. ?[Mm]\.)/g,'$1 $2 11 '],[/\bii (?=[AaPp]\. ?[Mm]\.)/g,'11 '],[/\b1 ired\b/g,'Tired'],[/\b1 oooth\b/g,'1000th'],[/\binterim ttents\b/g,'intermittents'],[/\bf (aintness|ontanelles)\b/g,'f$1'],
+ [/\binter mittent\b/g,'intermittent'],[/\bextravas a tions\b/g,'extravasations'],[/(^|\s)u(worn|old|feel)\b/g,'$1"$2'],
 ];
+
 
 const key=s=>s.toUpperCase().replace(/[^A-Z]/g,'');
 const letters=s=>s.replace(/[^A-Za-z]/g,'');
@@ -93,6 +124,7 @@ export function build(text){
  const hash=createHash('sha256').update(text).digest('hex');
  if(hash!==SOURCE_SHA256)throw new Error(`source hash ${hash} differs from the recorded scan text`);
  const lines=text.split('\n').map(l=>l.replace(/\s+/g,' ').trim());
+ WORDS=new Set(lines.flatMap((l,i)=>l.replace(/\S+-$/,'').replace(/^\S+/,m=>/-$/.test(lines[i-1]??'')?'':m).toLowerCase().match(/[a-z]+(?:-[a-z]+)*/g)??[])); // whole words only
  const start=lines.findIndex(l=>l==='ABROTANUM.');
  const end=lines.findIndex((l,i)=>i>start&&/^INDEX\b/.test(l));
  // paragraphs: blank-line separated blocks
@@ -100,7 +132,7 @@ export function build(text){
  for(let i=start;i<end;i++){if(lines[i])cur.push(lines[i]);else if(cur.length){paras.push(cur);cur=[];}}
  if(cur.length)paras.push(cur);
 
- const remedies=[];const warnings=[];const unmapped=[];const footnotes=[];const signature=[];const fixes=new Map();
+ const remedies=[];const warnings=[];const used=new Set();const unmapped=[];const footnotes=[];const signature=[];const fixes=new Map();
  let page=11,contentOnPage=false,r=null,expectDescriptor=false,descriptorOpen=false,last=null;
  const startPage=()=>{contentOnPage=false;};
  for(const block of paras){
@@ -133,19 +165,24 @@ export function build(text){
   }
   if(!r)continue;
   contentOnPage=true;
-  if(/^\*/.test(raw)){footnotes.push(`${r.name}, p. ${page}`);last=null;continue;} // editorial footnote
+  const footnote=/^\*/.test(raw); // Allen's footnote, kept under its own heading
   let t=joinLines(block);
-  for(const [re,to] of OCR_FIXES)t=t.replace(re,m=>{fixes.set(`${m} -> ${to}`,(fixes.get(`${m} -> ${to}`)??0)+1);return to;});
   t=tidy(t);
   if(descriptorOpen&&block.length===1&&t.length<=30&&family(t)){r.descriptor+=' '+t;descriptorOpen=false;continue;}
   descriptorOpen=false;
   if(expectDescriptor){expectDescriptor=false;descriptorOpen=true;const d=t.replace(/:$/,'.');if(block.length===1&&d.length<=80&&!/[;:]/.test(d.replace(/;\s*(Club|Ergot|a Nosode|Cuban|White|Flowers)/g,''))){r.descriptor=d;continue;}}
   r.lastPage=page;
-  const m=t.match(/^(Relationships?|Relations?|Aggravations?|Ameliorations?)\s*(?:[.:]\s*[—–-]*|[—–-]+)\s*(.*)$/);
-  if(m){const list=m[1].startsWith('Rel')?r.relation:m[1].startsWith('Agg')?r.worse:r.better;last={list,item:{text:m[2],page}};list.push(last.item);continue;}
+  const m=t.match(/^((?:R ?e ?l ?a ?t ?i ?o ?n|A ?g ?g ?r ?a ?v ?a ?t ?i ?o ?n|A ?m ?e ?l ?i ?o ?r ?a ?t ?i ?o ?n)(?:s|ships?)?)\s*(?:[.:]\s*[—–\-^]*|[—–-]+[\^]*)\s*(.*)$/);
+  if(m){const label=m[1].replace(/ /g,'');const list=label.startsWith('Rel')?r.relation:label.startsWith('Agg')?r.worse:r.better;last={list,item:{text:m[2],page}};list.push(last.item);continue;}
   if(last&&continues(last.item.text,t)){last.item.text=tidy(joinText(last.item.text,t));continue;}
+  if(footnote){const item={text:t.replace(/^\*\s*/,''),page,footnote:true};r.symptoms.push(item);footnotes.push(`${r.name}, p. ${page}`);last={list:r.symptoms,item};continue;}
   const item={text:t,page};r.symptoms.push(item);last={list:r.symptoms,item};
  }
+ // OCR corrections run on whole records, after paragraphs split by page breaks are rejoined.
+ const fix=t=>{t=tidy(t);for(const [n,[re,to]] of OCR_FIXES.entries())t=t.replace(re,(m,...g)=>{used.add(n);const out=to.replace(/\$(\d)/g,(_,i)=>g[i-1]??'');const k=`${m} -> ${out}`;fixes.set(k,(fixes.get(k)??0)+1);return out;});return tidy(t);};
+ for(const r of remedies){r.rawDescriptor=r.descriptor;r.descriptor=fix(r.descriptor);for(const list of [r.symptoms,r.relation,r.worse,r.better])for(const x of list){x.raw=x.text;x.text=fix(x.text);}}
+ const unused=OCR_FIXES.filter((_,n)=>!used.has(n)).map(([re])=>String(re));
+ if(unused.length)throw new Error('OCR corrections that match nothing (remove or fix them):\n'+unused.join('\n'));
  if(unmapped.length)throw new Error('unmapped remedy headings:\n'+unmapped.join('\n'));
  return {remedies,warnings,fixes,hash,footnotes,signature};
 }
@@ -158,8 +195,15 @@ function joinLines(block){
  }
  return out;
 }
+// A line-end hyphen is a syllable break unless the source prints the compound hyphenated
+// mid-line elsewhere and never as one word.
+let WORDS=new Set();
 function joinText(a,b){
- if(/[a-z]-$/.test(a)&&/^[a-z]/.test(b))return a.slice(0,-1)+b; // hyphenated line break
+ if(/[a-z]-$/.test(a)&&/^[a-z]/.test(b)){
+  const left=a.match(/([A-Za-z]+)-$/)[1].toLowerCase(),right=b.match(/^[a-z]+/)[0];
+  if(WORDS.has(left+'-'+right)&&!WORDS.has(left+right))return a+b;
+  return a.slice(0,-1)+b; // hyphenated line break
+ }
  return a+' '+b;
 }
 function continues(prev,next){
@@ -188,9 +232,9 @@ function family(word){
  let best=null,dist=99;for(const f of FAMILIES){const x=lev(w.toLowerCase(),f.toLowerCase());if(x<dist){dist=x;best=f;}}
  return dist<=Math.max(2,Math.floor(w.length/4))?best:null;
 }
-const SHORT=/^(A|a|of|or|The|the|and|sine|Oak|Tin|Rue|Tea|Oil|Bee|Hop|Dog|Nut|Yam|Sal)$/;
-const plain=s=>/^[A-Za-z][A-Za-z ,;'’-]*$/.test(s)&&!/[A-Z]{2,}|[a-z][A-Z]/.test(s)
- &&!s.split(/\s+/).map(t=>t.replace(/[,;']/g,'')).some(t=>!SHORT.test(t)&&(/^[A-Z][a-z]{0,2}$/.test(t)||!/[aeiouy]/i.test(t)));
+const SHORT=/^(A|a|of|or|The|the|and|sine|St\.|Oak|Tin|Rue|Tea|Oil|Bee|Hop|Dog|Nut|Yam|Sal)$/;
+const plain=s=>/^[A-Za-z][A-Za-z ,;'’-]*$/.test(s.replace(/^St\. /,'St '))&&!/[A-Z]{2,}|[a-z][A-Z]/.test(s)
+ &&!s.split(/\s+/).map(t=>t.replace(/[,;']/g,'')).some(t=>!SHORT.test(t)&&t!=='St'&&(/^[A-Z][a-z]{0,2}$/.test(t)||!/[aeiouy]/i.test(t)));
 function splitDescriptor(d){
  const parts=d.replace(/\bSt\.\s/g,'St ').split(/\.\s+|,\s+(?=[A-Z][a-z]+ace)/).map(s=>s.replace(/\.?\s*\*?$/,'').replace(/ /g,'. ').trim()).filter(Boolean);
  // a family glued to the common name without its full stop
@@ -205,6 +249,11 @@ const q=s=>`'${s.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}'`;
 const pageRange=(a,b)=>a===b?String(a):`${a}–${b}`;
 
 export function render({remedies,hash}){
+ const names=new Set(remedies.map(r=>r.name));
+ for(const [alias,name] of Object.entries(ALIASES)){
+  if(!names.has(name))throw new Error(`alias ${alias} -> ${name}: no such remedy`);
+  if(names.has(alias))throw new Error(`alias ${alias} shadows a remedy name`);
+ }
  const out=[];
  out.push(`// GENERATED by scripts/build-allen-1899.mjs. Do not edit by hand; change the script and rebuild.
 // Source: H. C. Allen, Keynotes and Characteristics with Comparisons of Some of the Leading
@@ -230,7 +279,7 @@ export const ALLEN_REMEDIES:AllenRemedy[]=[`);
   const mod=[r.worse.length?'Worse: '+r.worse.map(x=>x.text).join(' '):'',r.better.length?'Better: '+r.better.map(x=>x.text).join(' '):''].filter(Boolean).join(' ');
   const rel=r.relation.map(x=>'• '+x.text).join(' ');
   out.push(`  {name:${q(r.name)},common:${q(common)},family:${q(family)},modalities:${q(mod)},relations:${q(rel)},kind:H,source:p(${q(pageRange(r.page,r.lastPage))}),symptoms:[`);
-  out.push(r.symptoms.map(s=>`    {region:${q(REGION)},symptom:${q(s.text)},kind:H,source:p(${q(String(s.page))})}`).join(',\n'));
+  out.push(r.symptoms.map(s=>`    {region:${q(s.footnote?'Footnote':REGION)},symptom:${q(s.text)},kind:H,source:p(${q(String(s.page))})}`).join(',\n'));
   out.push('  ]},');
  }
  out.push(`];
@@ -264,7 +313,7 @@ const ALIASES={
  'Glonoine':'Glonoinum','Iodum':'Iodium','Iodine':'Iodium','Pyrogen':'Pyrogenium','Kreosote':'Kreosotum','Staphisagria':'Staphysagria',
  'Natrum Sulphuricum':'Natrium Sulphuricum','Natrum Carbonicum':'Natrium Carbonicum','Magnesia Phosphorica':'Magnesium Phosphoricum',
  'Magnesia Carbonica':'Magnesium Carbonicum','Magnesia Muriatica':'Magnesium Muriaticum','Apis':'Apis Mellifica',
- 'Argentum Nitricum':'Argentum Nitricum','Baryta Carb':'Baryta Carbonica','Carbo Veg':'Carbo Vegetabilis','Nux Vom':'Nux Vomica',
+'Baryta Carb':'Baryta Carbonica','Carbo Veg':'Carbo Vegetabilis','Nux Vom':'Nux Vomica',
  'Veratrum':'Veratrum Album','Zincum':'Zincum Metallicum','Aurum':'Aurum Metallicum','Cuprum':'Cuprum Metallicum',
  'Plumbum':'Plumbum Metallicum','Ferrum':'Ferrum Metallicum','Stannum':'Stannum Metallicum','Helleborus':'Helleborus Niger',
  'Hyoscyamus':'Hyoscyamus Niger','Conium':'Conium Maculatum','Drosera':'Drosera Rotundifolia','Euphrasia':'Euphrasia Officinalis',
@@ -287,7 +336,7 @@ function report({remedies,warnings,fixes,footnotes,signature},previous){
 Generated by \`node scripts/build-allen-1899.mjs\` from \`${SOURCE}\` (sha256 \`${SOURCE_SHA256}\`).
 
 - Remedies: ${remedies.length} (previous dataset: ${previous.length})
-- Characteristic lines: ${symptoms}
+- Characteristic lines: ${symptoms-footnotes.length}; footnotes: ${footnotes.length}
 - Lines with a printed page: ${symptoms} of ${symptoms}
 - Remedies with modalities: ${remedies.filter(r=>r.worse.length||r.better.length).length}; with relationships: ${remedies.filter(r=>r.relation.length).length}
 
@@ -309,9 +358,9 @@ Pages without a legible folio, advanced at the next running head: ${signature.jo
 
 ${warnings.map(w=>`- ${w}`).join('\n')||'- none'}
 
-## Footnotes left out
+## Footnotes
 
-Allen's footnotes (lines starting with an asterisk) are not characteristic lines and are omitted: ${footnotes.join('; ')||'none'}.
+Allen's footnotes are kept as lines in a "Footnote" group with their page: ${footnotes.join('; ')||'none'}.
 
 ## Remedy pages
 

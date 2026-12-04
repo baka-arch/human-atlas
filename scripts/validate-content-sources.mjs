@@ -108,7 +108,15 @@ for(const r of ALLEN_REMEDIES){
  }
  assert.ok(r.symptoms.length>0,r.name+' has no lines');
 }
-for(const [alias,name] of Object.entries(ALLEN_ALIASES))assert.equal(allenRemedy(alias)?.name,ALLEN_REMEDIES.find(r=>r.name===name)?.name??allenRemedy(alias)?.name,alias);
+const canonical=new Set(ALLEN_REMEDIES.map(r=>r.name));
+for(const [alias,name] of Object.entries(ALLEN_ALIASES)){
+ assert.ok(canonical.has(name),`alias ${alias} points to ${name}, which is not a remedy in the corpus`);
+ assert.ok(!canonical.has(alias),`alias ${alias} shadows a canonical remedy name`);
+ assert.equal(allenRemedy(alias)?.name,name,`alias ${alias} does not resolve to ${name}`);
+}
+for(const r of ALLEN_REMEDIES)assert.equal(allenRemedy(r.name),r,'canonical lookup '+r.name);
+const footnotes=ALLEN_REMEDIES.flatMap(r=>r.symptoms.filter(s=>s.region==='Footnote').map(s=>`${r.name} p. ${s.source.page}`));
+assert.deepEqual(footnotes,['Calendula Officinalis p. 76','Lyssin p. 172'],'Allen footnotes with their pages');
 assert.equal(allenRemedy('pulsatilla')?.name,'Pulsatilla Nigricans');assert.equal(allenRemedy('Arterias Rubens')?.name,'Asterias Rubens');
 assert.equal(allenRemedy('X-Ray'),undefined,'modern-edition-only remedy reintroduced');
 
