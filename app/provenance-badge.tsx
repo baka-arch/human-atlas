@@ -1,5 +1,5 @@
 import {Info} from 'lucide-react';
-import {HISTORICAL_NOTICE,pageLabel,provenanceLabel,type ContentKind,type ContentProvenance,type SourceCitation} from './content-provenance';
+import {HISTORICAL_NOTICE,MODERN_NOTICE,citation,pageLabel,provenanceLabel,type ContentKind,type ContentProvenance,type SourceCitation} from './content-provenance';
 
 /** Shows a record's citation or reviewer. Renders nothing for records without evidence. */
 export function ProvenanceBadge({record,kind}:{record?:ContentProvenance;kind:ContentKind}){
@@ -14,6 +14,15 @@ export function PageMark({record}:{record?:ContentProvenance}){
 
 export function HistoricalNotice(){
  return <p className="historical-notice" role="note"><Info size={12} aria-hidden="true"/>{HISTORICAL_NOTICE}</p>;
+}
+
+/** Cited public sources behind a modern medical summary, with the not-reviewed notice. */
+export function SummarySources({sources}:{sources?:SourceCitation[]}){
+ if(!sources?.length)return null;
+ return <div className="summary-sources">
+  <p className="modern-notice" role="note"><Info size={12} aria-hidden="true"/>{MODERN_NOTICE}</p>
+  <p className="summary-source-list"><span>Sources</span>{sources.map((s,i)=><span key={s.url??s.work}>{i>0&&' · '}{s.url?<a href={s.url} target="_blank" rel="noopener noreferrer">{citation(s)}</a>:citation(s)}</span>)}</p>
+ </div>;
 }
 
 interface KeynoteRecord{keynotes:string[];keynoteSources?:SourceCitation[];modalities:string;modalitiesSource?:SourceCitation}

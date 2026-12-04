@@ -137,13 +137,30 @@ for(const o of BHMS_PATHOLOGY)for(const p of o.pathologies)for(const r of p.reme
 for(const [name,rel] of Object.entries(REMEDY_RELATIONSHIPS))assert.ok(boericke(rel.source),name+' relationship page');
 assert.equal(REMEDY_RELATIONSHIPS['Nux Vomica'].inimical?.join(),'Zinc.','Nux Vomica inimical per Boericke 1927, p. 478');
 
+// 8. Pathology summaries (Phase 4b): modern medical wording with cited US federal sources,
+// marked as modern medicine, never as reviewed, and none of the replaced untraced text.
+const FEDERAL=/^https:\/\/(medlineplus\.gov|www\.niddk\.nih\.gov|www\.cdc\.gov|womenshealth\.gov)\//;
+const REPLACED=/2nd-year (pathology|gynaecology)|pathology staple|Murphy positivity|college notes|Guyton|Chaurasia|Dudgeon/i;
+const summaryData=JSON.parse(readFileSync('sources/pathology-summaries/summaries.json','utf8'));
+for(const o of BHMS_PATHOLOGY)for(const p of o.pathologies){
+ assert.equal(p.kind,'modern-medical',p.name+' summary kind');
+ assert.ok(!p.reviewedBy&&!p.reviewedOn,p.name+': no medical reviewer is recorded for the Phase 4b summaries');
+ assert.ok(p.summary.length>=120&&!REPLACED.test(p.summary),p.name+' summary');
+ assert.ok(p.summarySources?.length,p.name+' summary sources');
+ for(const s of p.summarySources)assert.ok(s.work&&/(updated|last reviewed) \d{4}-\d{2}(-\d{2})?$/.test(s.edition)&&FEDERAL.test(s.url??''),p.name+' summary source '+s.work);
+}
+for(const s of Object.values(summaryData.sources))assert.ok(FEDERAL.test(s.url)&&summaryData.licences[s.licence],'summary source licence '+s.url);
+assert.ok(!/statpearls|openstax|wikipedia|ncbi\.nlm\.nih\.gov\/books|\/ency\//i.test(JSON.stringify(summaryData)),'non-commercial or licensed source in pathology summaries');
+assert.equal(provenanceLabel({kind:'modern-medical'},'reviewed-medical'),'Modern medicine · not medically reviewed');
+
 const records=[
  ...ALLEN_REMEDIES.flatMap(r=>[r,...r.symptoms]),
  ...BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>[p,...p.remedies])),
 ];
 for(const r of records){
  if(r.source)assert.ok(r.source.work&&r.source.edition,'source needs work and edition');
- if(r.kind)assert.ok(['historical-homeopathy','reviewed-medical'].includes(r.kind));
+ if(r.source?.url)assert.match(r.source.url,/^https:\/\//,'source url must be https');
+ if(r.kind)assert.ok(['historical-homeopathy','modern-medical','reviewed-medical'].includes(r.kind));
  if(r.reviewedBy||r.reviewedOn)assert.ok(r.reviewedBy&&/^\d{4}-\d{2}-\d{2}$/.test(r.reviewedOn??''),'reviewer needs name and ISO date');
  if(r.kind==='reviewed-medical')assert.ok(r.reviewedBy,'reviewed-medical requires a named reviewer');
 }
