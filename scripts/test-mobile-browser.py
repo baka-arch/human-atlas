@@ -88,7 +88,11 @@ with sync_playwright() as pw:
         distance="()=>{const s=atlasRendering();return Math.hypot(...s.cameraPosition.map((v,i)=>v-s.cameraTarget[i]))}"
         old=page.evaluate(distance)
         gesture([(120,420),(210,420)],[(85,420),(245,420)])
-        assert abs(page.evaluate(distance)-old)>.01
+        try:
+            page.wait_for_function("old=>{const s=atlasRendering();return Math.abs(Math.hypot(...s.cameraPosition.map((v,i)=>v-s.cameraTarget[i]))-old)>.01}",arg=old)
+        except Exception:
+            print("Pinch failure",{"before":old,"after":page.evaluate(distance),"scene":page.evaluate("atlasRendering()")},flush=True)
+            raise
         target=page.evaluate("atlasRendering().cameraTarget")
         gesture([(110,435),(190,435)],[(140,450),(220,450)])
         page.wait_for_function("p=>atlasRendering().cameraTarget.some((v,i)=>Math.abs(v-p[i])>.001)",arg=target)
