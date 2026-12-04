@@ -3,6 +3,7 @@ import {Check,X,Plus,Search,SlidersHorizontal} from 'lucide-react';
 import {Badge} from '@/components/ui/badge';
 import {BHMS_PATHOLOGY,type Remedy} from './bhms-pathology-data';
 import {ALLEN_REMEDIES} from './allen-remedies';
+import {HistoricalNotice,ProvenanceBadge} from './provenance-badge';
 
 const SUGGESTIONS=['burning pain','worse at night','thirst for small sips','worse from motion','better from warmth','craves sugar','restlessness','after midnight','sticky discharge','red sand in urine','left-sided','craves salt','better from cold applications','bloating after eating','tearful disposition'];
 
@@ -38,7 +39,7 @@ function searchMulti(symptoms:string[]):MultiHit[]{
  for(const a of ALLEN_REMEDIES){
   const haystack=[a.name,a.common,a.modalities,...a.symptoms.map(s=>s.symptom)].join(' ').toLowerCase();
   const covered=phrases.map(ph=>haystack.includes(ph));
-  if(covered.every(Boolean))hits.push({organ:'Materia Medica',pathology:a.common||'Keynotes',remedy:{name:a.name,keynotes:a.symptoms.map(s=>s.symptom),modalities:a.modalities},covered,source:'Allen\'s Keynotes',symptoms:a.symptoms.map(s=>s.symptom)});
+  if(covered.every(Boolean))hits.push({organ:'Materia Medica',pathology:a.common||'Keynotes',remedy:{name:a.name,keynotes:a.symptoms.map(s=>s.symptom),modalities:a.modalities,source:a.source,kind:a.kind},covered,source:'Allen\'s Keynotes',symptoms:a.symptoms.map(s=>s.symptom)});
  }
  return hits;
 }
@@ -73,6 +74,7 @@ export default function RepertoryMatcher(){
   setDraft('');
  };
  return <div className="repertory-panel">
+  <HistoricalNotice/>
   <div className="remedy-index-mode">
    <button type="button" className={mode==='multi'?'active':''} onClick={()=>setMode('multi')}><SlidersHorizontal size={13}/>Multi-Symptom</button>
    <button type="button" className={mode==='keywords'?'active':''} onClick={()=>setMode('keywords')}><Search size={13}/>Keywords</button>
@@ -85,6 +87,7 @@ export default function RepertoryMatcher(){
     {hits.map(h=><div className="remedy-card" key={`${h.organ}-${h.pathology}-${h.remedy.name}`}>
      <div className="remedy-head"><h4>{h.remedy.name}</h4><Badge variant="secondary" className="clinical-grade">{h.pathology}</Badge></div>
      <p className="repertory-organ">{h.organ} · match score {h.score}</p>
+     <ProvenanceBadge record={h.remedy} kind="historical-homeopathy"/>
      <ul className="remedy-keynotes">{h.remedy.keynotes.slice(0,4).map(k=><li key={k}>{k}</li>)}</ul>
      <p className="remedy-modalities"><span>Modalities</span>{h.remedy.modalities}</p>
     </div>)}
@@ -100,6 +103,7 @@ export default function RepertoryMatcher(){
     {multiHits.map(h=><div className="remedy-card" key={`${h.source}-${h.organ}-${h.pathology}-${h.remedy.name}`}>
      <div className="remedy-head"><h4>{h.remedy.name}</h4><Badge variant="secondary" className="clinical-grade">{h.source}</Badge></div>
      <p className="repertory-organ">{h.organ} · covers {h.covered.filter(Boolean).length}/{h.covered.length} symptoms</p>
+     <ProvenanceBadge record={h.remedy} kind="historical-homeopathy"/>
      <ul className="remedy-keynotes">{h.remedy.keynotes.map(k=><li key={k}>{k}</li>)}</ul>
      {h.remedy.modalities&&<p className="remedy-modalities"><span>Modalities</span>{h.remedy.modalities}</p>}
     </div>)}

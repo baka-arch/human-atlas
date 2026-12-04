@@ -166,15 +166,22 @@ with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chromium", executable_path=os.getenv("CHROMIUM_PATH"),
         args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     page = browser.new_page(reduced_motion="reduce", color_scheme="light")
-    # Preserve real Audio elements and React lifecycles without contacting radio stations.
+    # Record the generated-ambience AudioContext lifecycle and any media element use.
     page.add_init_script("""
       window.audioEvents = [];
       for (const method of ['play','pause','load']) {
         HTMLMediaElement.prototype[method] = function() {
-          window.audioEvents.push([method,this.getAttribute('src')]);
+          window.audioEvents.push(['media-'+method,this.getAttribute('src')]);
           if(method==='play')return Promise.resolve();
         };
       }
+      const RealContext = window.AudioContext;
+      let contexts = 0;
+      window.AudioContext = class extends RealContext {
+        constructor(...args) { super(...args); this.serial = ++contexts; window.lastAudioContext = this; window.audioEvents.push(['create',this.serial]); }
+        resume() { window.audioEvents.push(['resume',this.serial]); return super.resume(); }
+        close() { window.audioEvents.push(['close',this.serial]); return super.close(); }
+      };
     """)
     navigation = Navigation(page,browser)
     navigation.enter(origin)
@@ -249,13 +256,19 @@ with sync_playwright() as playwright:
     button("Ambient study sound").click()
     button("Soft rain").click()
     button("Library").click()
+    expect(button("Library")).to_have_attribute("aria-pressed","true")
+    page.wait_for_function("window.lastAudioContext && window.lastAudioContext.state !== 'suspended'")
+    assert page.evaluate("lastAudioContext.state") == "running", page.evaluate("lastAudioContext.state")
+    expect(page.get_by_text("audio unavailable")).to_have_count(0)
+    button("Library").click()
+    expect(button("Library")).to_have_attribute("aria-pressed","false")
+    page.wait_for_function("window.lastAudioContext.state === 'closed'")
     events = page.evaluate("audioEvents")
-    assert [event[0] for event in events] == ["play","pause","load","play"], events
-    assert events[0][1] == events[1][1] and "somafm.com" in events[-1][1], events
+    assert events == [["create",1],["resume",1],["close",1],["create",2],["resume",2],["close",2]], events
     button("Hide ambience widget").click()
     expect(button("Ambient study sound")).to_be_focused()
     navigation.back()
     page.context.close()
     partial_departure(browser)
-    print("Storage recovery, stream replacement and browser Back passed")
+    print("Storage recovery, generated ambience lifecycle and browser Back passed")
     browser.close()
