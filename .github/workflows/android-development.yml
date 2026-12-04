@@ -32,10 +32,18 @@ jobs:
         working-directory: android
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
       - run: python scripts/validate-apk.py android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Ensure release packaging remains blocked by unresolved provenance
+      - name: Require strict content provenance
+        run: node scripts/validate-provenance.mjs --release
+      - name: Verify unresolved provenance and missing authorization still block release
+        run: node scripts/test-release-gates.mjs
+      - name: Ensure release packaging stays blocked until the maintainer authorizes it
+        working-directory: android
         run: |
-          if node scripts/validate-provenance.mjs --release; then
-            echo "Content cleared; review the expected release policy before updating this assertion."
+          ./gradlew :app:assembleRelease --dry-run --no-daemon > "$RUNNER_TEMP/release-plan.txt"
+          grep -q ':app:validateContentProvenance SKIPPED' "$RUNNER_TEMP/release-plan.txt"
+          grep -q ':app:validateReleaseAuthorization SKIPPED' "$RUNNER_TEMP/release-plan.txt"
+          if ./gradlew :app:validateReleaseAuthorization --no-daemon; then
+            echo "Public Android release is authorized; review the release policy before updating this assertion."
             exit 1
           fi
-      # Engineering APKs contain unresolved content. Never upload them as public artifacts.
+      # Engineering APKs are private builds. Never upload them as public artifacts.

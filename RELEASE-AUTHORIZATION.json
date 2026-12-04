@@ -1,0 +1,8 @@
+{
+  "policy": "Public release needs this explicit maintainer authorization in addition to strict content provenance (node scripts/validate-provenance.mjs --release). Content permission clearance alone never authorizes deployment. Only the maintainer may change a target to authorized, in a reviewed commit, after the pending reviews recorded in RELEASE-AUTHORIZATION.md are settled. See RELEASE-AUTHORIZATION.md.",
+  "targets": {
+    "web": {"status": "blocked"},
+    "android": {"status": "blocked"},
+    "ios": {"status": "blocked"}
+  }
+}

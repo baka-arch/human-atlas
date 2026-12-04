@@ -4,6 +4,10 @@ An interactive 3D anatomy explorer built with React, Three.js, and shadcn/ui. Ta
 
 **[Explore the live demo](https://human-atlas-seven.vercel.app)**
 
+![Human Atlas desktop viewer showing the assembled BodyParts3D model, system toggles and study tools](docs/screenshots/human-atlas-desktop.png)
+
+*Screenshot of this application's production build. Anatomy rendered from BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Interface icons from Lucide (ISC). See [content provenance](CONTENT-PROVENANCE.md).*
+
 ## Explore
 
 - Orbit, zoom, and select structures directly on the body.

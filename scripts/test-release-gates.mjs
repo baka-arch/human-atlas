@@ -1,0 +1,69 @@
+// Release gates: strict provenance must pass now, an unresolved row must still block release packaging,
+// public release must stay blocked until the maintainer authorizes it, and every public path must run both
+// gates. Fixtures run in temporary directories; the repository's own files are never modified.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+
+const repo=resolve('.');
+const node=(script,args,cwd=repo,env={})=>spawnSync(process.execPath,[join(repo,'scripts',script),...args],{cwd,encoding:'utf8',env:{...process.env,VERCEL_ENV:'',...env}});
+const scratch=[];
+// A directory that mirrors the checkout through symlinks, with some files replaced by fixtures.
+function fixture(files){
+  const dir=mkdtempSync(join(tmpdir(),'release-gates-'));scratch.push(dir);
+  for(const entry of readdirSync(repo))if(!(entry in files))symlinkSync(join(repo,entry),join(dir,entry));
+  for(const [name,text] of Object.entries(files))writeFileSync(join(dir,name),text);
+  return dir;
+}
+try{
+  // 1. Strict provenance passes on this checkout.
+  const strict=node('validate-provenance.mjs',['--release']);
+  assert.equal(strict.status,0,'strict provenance must pass:\n'+strict.stdout+strict.stderr);
+  assert.match(strict.stdout,/Unresolved: none/);
+
+  // 2. Any unresolved row still blocks release (and production Vercel builds), but not review runs.
+  const inventory=readFileSync('CONTENT-PROVENANCE.md','utf8');
+  const rows=inventory.split('\n').filter(l=>/^\| .* \| documented \|$/.test(l));
+  assert.ok(rows.length>=10,'expected documented rows');
+  for(const row of [rows[0],rows.find(r=>r.startsWith('| Application artwork |')),rows.find(r=>r.startsWith('| Repository screenshot |'))]){
+    const dir=fixture({'CONTENT-PROVENANCE.md':inventory.replace(row,row.replace(/\| documented \|$/,'| unresolved |'))});
+    assert.notEqual(node('validate-provenance.mjs',['--release'],dir).status,0,'unresolved row must block release: '+row.slice(0,40));
+    assert.notEqual(node('validate-provenance.mjs',[],dir,{VERCEL_ENV:'production'}).status,0,'unresolved row must block production builds');
+    assert.equal(node('validate-provenance.mjs',[],dir).status,0,'review run reports without failing');
+  }
+
+  // 3. Public release authorization: blocked by default for every target, no environment override.
+  const recorded=JSON.parse(readFileSync('RELEASE-AUTHORIZATION.json','utf8'));
+  for(const target of ['web','android','ios']){
+    assert.equal(recorded.targets[target]?.status,'blocked',target+' must stay blocked until the maintainer authorizes it');
+    const run=node('validate-release-authorization.mjs',[target],repo,{RELEASE_AUTHORIZED:'1',CI:'true',VERCEL_ENV:'production'});
+    assert.equal(run.status,1,target+' release must be refused');
+  }
+  assert.equal(node('validate-release-authorization.mjs',['desktop']).status,2,'unknown targets are refused');
+  const approve=targets=>fixture({'RELEASE-AUTHORIZATION.json':JSON.stringify({policy:'fixture',targets})});
+  const partial=approve({web:{status:'authorized',approvedBy:'Maintainer',approvedOn:'2030-01-01',scope:'fixture'},android:{status:'blocked'},ios:{status:'blocked'}});
+  assert.equal(node('validate-release-authorization.mjs',['web'],partial).status,0,'an explicit, complete authorization passes');
+  assert.equal(node('validate-release-authorization.mjs',['android'],partial).status,1,'authorization is per target');
+  for(const incomplete of [{status:'authorized'},{status:'authorized',approvedBy:'Maintainer',approvedOn:'soon',scope:'x'},{status:'approved',approvedBy:'M',approvedOn:'2030-01-01',scope:'x'}])
+    assert.equal(node('validate-release-authorization.mjs',['web'],approve({web:incomplete})).status,1,'incomplete authorization refused: '+JSON.stringify(incomplete));
+
+  // 4. Every public path runs both gates; private engineering paths run neither.
+  const pkg=JSON.parse(readFileSync('package.json','utf8')).scripts;
+  const gated=(cmd,target)=>cmd.indexOf('validate-provenance.mjs --release')>-1&&cmd.indexOf('validate-release-authorization.mjs '+target)>-1&&
+    cmd.indexOf('validate-release-authorization.mjs')<cmd.search(/vite build|gradlew/);
+  assert.ok(gated(pkg['build:release'],'web'),'build:release must run both gates before building');
+  assert.equal(pkg['build:vercel'],'npm run build:release');
+  assert.ok(gated(pkg['android:release'],'android'),'android:release must run both gates before building');
+  for(const name of ['build','android:sync','android:debug'])assert.ok(!/validate-(provenance|release-authorization)/.test(pkg[name]),name+' stays a private engineering command');
+  const vercel=JSON.parse(readFileSync('vercel.json','utf8'));
+  assert.equal(vercel.buildCommand,'npm run build:release');
+  assert.equal(vercel.git?.deploymentEnabled,false,'Vercel Git deployments must be off for every branch');
+  const gradle=readFileSync('android/app/build.gradle','utf8');
+  assert.match(gradle,/register\('validateReleaseAuthorization', Exec\)[\s\S]*?'scripts\/validate-release-authorization\.mjs', 'android'/);
+  assert.match(gradle,/task\.dependsOn\(provenanceGate, releaseAuthorizationGate\)/);
+  for(const file of ['scripts/native-copy-before.mjs','scripts/package-native.mjs'])
+    assert.match(readFileSync(file,'utf8'),/validate-provenance\.mjs','--release'[\s\S]*validate-release-authorization\.mjs','ios'/,file+' must gate iOS on both');
+  console.log(`Release gates: strict provenance passes; ${3} unresolved fixtures block release; web, android and ios public release blocked pending maintainer authorization; Vercel Git deployments off.`);
+}finally{for(const dir of scratch)rmSync(dir,{recursive:true,force:true});}
