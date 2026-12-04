@@ -108,3 +108,7 @@ Confirm the host object, method, output shape and disposal contract against the 
 | AI-assisted exploration | Build local guided queries using deterministic search/inspect, source-linked cards and bounded optional WebMCP calls. | Distinguish ambiguous or absent structures and cite evidence. Any later model integration must be opt-in, avoid sending study history by default, and keep the complete learning workflow available without keys or paid services. |
 
 See [ROADMAP.md](ROADMAP.md) for sequencing and release acceptance criteria.
+
+## Phase 7 Android follow-up
+
+The Android platform is now checked in. Native hooks provide App lifecycle events, Back dispatch, Preferences-backed learning recovery and document-picker export. Copy-time and load-time integrity checks bind the compressed-only native geometry to its web release. Native geometry filenames use packaging aliases because Android AAPT expands .gz assets; the catalogue and hashes preserve their original values. ANDROID-VALIDATION.md records build and test evidence. Physical WebView behavior and OS eviction remain device validation items. The ten unresolved content permissions remain open.

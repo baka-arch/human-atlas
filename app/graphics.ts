@@ -1,3 +1,4 @@
+import {readStored} from './native-storage.ts';
 export const qualityModes = ['Auto','Low','Balanced','Ultra'] as const;
 export type Quality = typeof qualityModes[number];
 export type Level = Exclude<Quality,'Auto'>;
@@ -5,7 +6,7 @@ const levels: Level[] = ['Low','Balanced','Ultra'];
 
 export function readQuality(): Quality {
   try {
-    const value = localStorage.getItem('atlas-quality');
+    const value = readStored('atlas-quality');
     return qualityModes.find(mode => mode === value) ?? 'Auto';
   } catch { return 'Auto'; }
 }

@@ -1,3 +1,5 @@
+import {nativePlatform} from './platform';
+import {appInactive} from './app-state';
 import {useEffect,useRef,useState} from 'react';
 import {CloudRain,BookOpen,Music,X} from 'lucide-react';
 import {startSoundscape,type SoundscapeId} from './ambient-synth';
@@ -31,7 +33,10 @@ export default function AmbientAudio(){
    scape=startSoundscape(ctx,active,master);
    ctx.resume().catch(()=>{if(current)setFailed(active);});
   }catch{setFailed(active);}
-  return ()=>{current=false;scape?.stop();master?.disconnect();ctx?.close().catch(()=>{});};
+  // Android: stop ambience when the app leaves the foreground, matching the native lifecycle.
+  const background=()=>{if(appInactive()){void ctx?.suspend().catch(()=>{});setActive(null);}};
+  if(nativePlatform()==='android')document.addEventListener('atlas-app-state',background);
+  return ()=>{document.removeEventListener('atlas-app-state',background);current=false;scape?.stop();master?.disconnect();ctx?.close().catch(()=>{});};
  },[active]);
  const ActiveIcon=STREAMS.find(s=>s.id===active)?.icon??Music;
  const pick=(id:StreamId)=>{setFailed(null);setActive(cur=>cur===id?null:id);};

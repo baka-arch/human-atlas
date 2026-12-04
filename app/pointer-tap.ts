@@ -17,6 +17,14 @@ export class PointerTap {
   this.active.delete(id);
   return tap;
  }
+ cancelAll(target:HTMLElement){
+  for(const pointerId of [...this.active.keys()])target.dispatchEvent(new PointerEvent('pointercancel',{pointerId}));
+  this.reset();
+ }
  reset=()=>{this.active.clear();this.blocked=true;};
  cancel(id:number){this.active.delete(id);this.blocked=true}
+ /** Pointer capture ended without pointerup (element removed, capture stolen). */
+ lost(id:number){if(this.active.has(id))this.cancel(id);}
+ /** True while any pointer that started on the canvas is still down. */
+ get pending(){return this.active.size>0;}
 }

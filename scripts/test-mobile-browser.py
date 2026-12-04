@@ -51,6 +51,10 @@ with sync_playwright() as pw:
             page.touchscreen.tap(x,y)
             expect(page.locator(".structure-title")).to_have_text("Urinary bladder",ignore_case=True)
             page.locator(".detail-sheet").get_by_role("button",name="Close",exact=True).press("Enter")
+            button("Open system layers").click()
+            button("Labels and dissection").click()
+            page.get_by_label("Selected structure label").uncheck()
+            button("Close dissection").click()
         page.set_viewport_size({"width":390,"height":844})
         cdp=context.new_cdp_session(page)
         cdp.send("Emulation.setSafeAreaInsetsOverride",{"insets":{"left":20,"right":16,"top":28,"bottom":20}})
@@ -87,8 +91,13 @@ with sync_playwright() as pw:
         page.wait_for_function("p=>atlasRendering().cameraPosition.some((v,i)=>Math.abs(v-p[i])>.01)",arg=camera)
         distance="()=>{const s=atlasRendering();return Math.hypot(...s.cameraPosition.map((v,i)=>v-s.cameraTarget[i]))}"
         old=page.evaluate(distance)
+        assert page.evaluate("()=>[[120,420],[210,420]].every(([x,y])=>document.elementFromPoint(x,y)?.tagName==='CANVAS')"), "Pinch must start on the canvas"
         gesture([(120,420),(210,420)],[(85,420),(245,420)])
-        assert abs(page.evaluate(distance)-old)>.01
+        try:
+            page.wait_for_function("old=>{const s=atlasRendering();return Math.abs(Math.hypot(...s.cameraPosition.map((v,i)=>v-s.cameraTarget[i]))-old)>.01}",arg=old)
+        except Exception:
+            print("Pinch failure",{"before":old,"after":page.evaluate(distance),"scene":page.evaluate("atlasRendering()")},flush=True)
+            raise
         target=page.evaluate("atlasRendering().cameraTarget")
         gesture([(110,435),(190,435)],[(140,450),(220,450)])
         page.wait_for_function("p=>atlasRendering().cameraTarget.some((v,i)=>Math.abs(v-p[i])>.001)",arg=target)
