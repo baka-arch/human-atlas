@@ -97,3 +97,7 @@ A metadata-based card pilot, isolated 3D spotters, timed exams, practice and loc
 ## Phase 6 implementation
 
 Mobile graphics preferences, bounded adaptive resolution, demand-driven scene scheduling, touch recovery and visual-viewport handling are implemented on the mobile performance branch. See MOBILE-PERFORMANCE.md for measurements and validation. Native packaging, durable device downloads, hardware certification and distribution clearance remain future gates; NATIVE-APP-READINESS.md describes their dependencies.
+
+## Phase 7 Android implementation
+
+The Android project, Gradle wrapper, native lifecycle/Back handling, durable Preferences storage, offline compressed bundle and document export are implemented on feat/native-android-app. Public commands and Gradle release tasks use the strict provenance gate. Integration pushes and scheduled security audits are configured. See ANDROID-BUILD.md and ANDROID-VALIDATION.md for reproducible commands and current evidence. Device certification, content clearance, signing and distribution remain separate completion gates.

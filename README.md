@@ -62,3 +62,7 @@ Import this repository into Vercel as a Vite project. The included `vercel.json`
 Original application code is released under the [MIT License](LICENSE). **The anatomy data has its own CC BY 4.0 license**; preserve the attribution when redistributing it. Third-party dependencies retain their respective licenses.
 
 Issues and pull requests are welcome. Please include reproduction steps and browser/device details for interaction problems.
+
+## Android development
+
+Human Atlas includes a Capacitor Android project using the same web viewer. Use `npm ci` and `npm run android:debug` with JDK 21 and Android SDK 36. See [ANDROID-BUILD.md](ANDROID-BUILD.md) for Linux and phone setup and [ANDROID-VALIDATION.md](ANDROID-VALIDATION.md) for native behavior and verification. Development APKs contain unresolved content and are restricted to private testing. Public distribution requires `npm run build:release` and content clearance.

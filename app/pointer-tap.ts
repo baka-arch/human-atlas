@@ -17,6 +17,10 @@ export class PointerTap {
   this.active.delete(id);
   return tap;
  }
+ cancelAll(target:HTMLElement){
+  for(const pointerId of [...this.active.keys()])target.dispatchEvent(new PointerEvent('pointercancel',{pointerId}));
+  this.reset();
+ }
  reset=()=>{this.active.clear();this.blocked=true;};
  cancel(id:number){this.active.delete(id);this.blocked=true}
 }

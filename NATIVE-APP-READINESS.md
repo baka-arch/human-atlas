@@ -19,3 +19,7 @@ The engineering build produces one Vite site in `dist`. Capacitor 8.6.3 core and
 The lockfile overrides the CLI's transitive tar dependency to 8.0.2 as a security remediation. Native template extraction is a future compatibility test. Use a frozen install and smoke-test platform add/sync and archive extraction in disposable native projects before shipping. Keep the override until a supported CLI revision supplies a verified safe dependency. Run both audits after any change.
 
 Use an Android SDK/JDK matched to the chosen Capacitor platform, and macOS/Xcode for signed iOS builds. Test a cold launch without networking, a failed update and an application upgrade with preexisting progress. Public distribution also requires clearing the content provenance gate.
+
+## Phase 7 Android status
+
+Android is implemented in android/ with App and Preferences plugins plus a local document-picker plugin. Android-only startup hydrates durable records before React mounts. Bundled compressed geometry supplies offline first launch without a dataset downloader. Native pack validation and a packaging alias prevent Android's automatic .gz expansion. See ANDROID-BUILD.md and ANDROID-VALIDATION.md for the current Android procedure and evidence; earlier prospective Android recommendations above are superseded by those implementation documents. iOS packaging is still future work and its copy hook is provenance-gated.

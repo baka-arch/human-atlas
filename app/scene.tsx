@@ -1,3 +1,6 @@
+import {verifyNativeResponse,fetchAtlas} from './native-integrity';
+import {nativePlatform} from './platform';
+import {appInactive} from './app-state';
 import {useEffect,useRef,useState} from 'react';
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
@@ -27,12 +30,14 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   let preference=latest.current.quality;
   let activeLastFrame=false,callbacks=0;
   function wake(){
-   if(!disposed&&!frame&&!paused&&!document.hidden&&!cachedPage)frame=requestAnimationFrame(animate);
+   if(!disposed&&!frame&&!paused&&!appInactive()&&!cachedPage)frame=requestAnimationFrame(animate);
   }
   let lastState:ViewerState|null=null;
   const abort=new AbortController();
   let renderer:T.WebGLRenderer;
+  if(nativePlatform()==='android'&&typeof DecompressionStream==='undefined'){onError('Update Android System WebView to load the bundled anatomy.');return;}
   try{renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});}catch{onError('This browser could not start the 3D viewer. Please try a browser with WebGL enabled.');return;}
+  if(nativePlatform()==='android'&&!renderer.capabilities.isWebGL2){renderer.dispose();onError('This device needs an Android System WebView with WebGL2 support.');return;}
   const isNight=()=>document.documentElement.classList.contains('night');
   renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<768?1.5:2));renderer.setClearColor(isNight()?'#151a21':'#f2f3f3');renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
   renderer.domElement.setAttribute('aria-label','Interactive human anatomy. Drag to orbit, pinch or scroll to zoom, and tap a structure to inspect it.');
@@ -101,7 +106,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   };
   if(diagnostics)Object.assign(window,{atlasRendering:snapshot});
   const loadChunk=async(ci:number)=>{
-   const chunk=atlas.chunks[ci],compressed=!!chunk.gzip&&typeof DecompressionStream!=='undefined';const response=await fetch(compressed?chunk.gzip!:chunk.url,{signal:abort.signal});const buffer=await decodeModelResponse(response,chunk.bytes,compressed,abort.signal);if(disposed)return;
+   const chunk=atlas.chunks[ci],compressed=!!chunk.gzip&&typeof DecompressionStream!=='undefined';const response=await fetchAtlas(compressed?chunk.gzip!:chunk.url,{signal:abort.signal});await verifyNativeResponse(compressed?chunk.gzip!:chunk.url,response);const buffer=await decodeModelResponse(response,chunk.bytes,compressed,abort.signal);if(disposed)return;
    const groups=new Map<string,T.BufferGeometry[]>();
    const members=new Map<string,number[]>();
    const stagedPickers=new Map<number,T.Mesh>();
@@ -220,7 +225,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   if(studyCamera.current?.atlas!==atlas)studyCamera.current=null;
   function animate(){
    frame=0;
-   if(disposed||paused||document.hidden||cachedPage)return;
+   if(disposed||paused||appInactive()||cachedPage)return;
    callbacks++;
    const elapsed=clock.getDelta(),s=latest.current;
    // Idle wall time predates this interaction. During animation use the real
@@ -288,20 +293,21 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    if(!activeLastFrame)adaptive.interrupt();
   }
   invalidate.current=wake;
-  const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();tap.reset();};
-  const visibility=()=>{if(document.hidden)suspend();else wake();};
+  const cancelGesture=()=>tap.cancelAll(renderer.domElement);
+  const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();cancelGesture();};
+  const visibility=()=>{if(appInactive())suspend();else wake();};
   const hide=()=>{cachedPage=true;suspend();};
   const show=()=>{cachedPage=false;wake();};
-  document.addEventListener('visibilitychange',visibility);
+  document.addEventListener('visibilitychange',visibility);document.addEventListener('atlas-app-state',visibility);
   window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show);
-  window.addEventListener('orientationchange',tap.reset);window.addEventListener('blur',tap.reset);
+  window.addEventListener('orientationchange',cancelGesture);window.addEventListener('blur',cancelGesture);
   wake();
   const contextLost=(e:Event)=>{e.preventDefault();paused=true;label.hide();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
   const restored=()=>{if(!disposed){onError('');restart(n=>n+1);}};
   renderer.domElement.addEventListener('webglcontextrestored',restored);
   return()=>{disposed=true;invalidate.current=()=>{};
-   document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
-   window.removeEventListener('orientationchange',tap.reset);window.removeEventListener('blur',tap.reset);
+   document.removeEventListener('visibilitychange',visibility);document.removeEventListener('atlas-app-state',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
+   window.removeEventListener('orientationchange',cancelGesture);window.removeEventListener('blur',cancelGesture);
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);
    if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
