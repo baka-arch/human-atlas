@@ -473,7 +473,7 @@ html.night .provenance-page{color:#9aa6b2}
 /* Local profile entry uses the studio's existing glass, slate and teal palette. */
 .profile-app{width:100%;height:100%}
 .profile-greeting{max-width:min(420px,65vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.profile-welcome{height:100dvh;overflow:auto;display:grid;place-items:center;padding:max(28px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(54px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));background:radial-gradient(ellipse at 12% 30%,#dcece7 0,transparent 55%),#f2f3f3;color:#263b48}
+.profile-welcome{height:100dvh;overflow:auto;display:grid;grid-template-rows:1fr auto;place-items:center;padding:max(28px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(54px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));background:radial-gradient(ellipse at 12% 30%,#dcece7 0,transparent 55%),#f2f3f3;color:#263b48}
 .welcome-layout{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,7vw,110px);align-items:center;width:min(1040px,100%)}
 .welcome-brand{display:inline-flex;align-items:center;gap:14px;font-size:18px;font-weight:600;color:inherit;text-decoration:none;margin-bottom:40px}
 .welcome-brand img{border-radius:16px}
@@ -490,13 +490,13 @@ html.night .provenance-page{color:#9aa6b2}
 .welcome-form input:focus-visible,.profile-sheet input:focus-visible{outline:2px solid #458a85;outline-offset:3px}
 .welcome-form .profile-primary{width:100%;margin-top:24px;min-height:48px;border-radius:9px;background:#315f60;color:#fff;display:flex;justify-content:space-between;padding:12px 18px}
 .welcome-form .profile-guest{width:100%;min-height:48px;margin-top:8px}
-.welcome-theme{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));font-size:13px;min-height:44px;padding:8px 12px;border-radius:8px;color:inherit;background:transparent}
+.welcome-theme{justify-self:end;align-self:end;font-size:13px;min-height:44px;padding:8px 12px;border-radius:8px;color:inherit;background:transparent}
 .profile-sheet{width:min(420px,100vw)!important;max-width:none!important;padding:28px!important;overflow-y:auto;overscroll-behavior:contain;gap:20px!important}
 .profile-sheet form button{min-height:44px;margin-top:12px}
 .profile-list{display:grid;gap:8px;margin:20px 0}
 .profile-list button{min-height:48px;justify-content:flex-start;gap:10px;white-space:normal;text-align:left;overflow-wrap:anywhere}
 .profile-list button[aria-pressed=true]{border:1px solid #458a85;background:#458a8510;opacity:1}
-.profile-current{margin-left:auto;font-size:12px;color:#458a85}
+.profile-current{margin-left:auto;font-size:12px;color:#315f60}
 .profile-error{color:#923a33!important;margin-top:12px!important}
 .profile-storage-warning{position:fixed;z-index:70;bottom:0;left:0;right:0;padding:8px 16px;font-size:13px;background:#fff4df;color:#5f4722;text-align:center}
 html.night .profile-welcome{background:radial-gradient(ellipse at 12% 30%,#253f3d 0,transparent 55%),#151a21;color:#e4ecee}
@@ -510,4 +510,7 @@ html.night .profile-error{color:#f4b8ad!important}
 .tools-menu .profile-trigger span{white-space:normal;overflow-wrap:anywhere}
 .profile-welcome{height:calc(100dvh - var(--keyboard-inset,0px));align-items:safe center}
 .profile-sheet{height:calc(100dvh - var(--keyboard-inset,0px))!important;max-height:calc(100dvh - var(--keyboard-inset,0px))}
-.welcome-theme{bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--keyboard-inset,0px))}
+.profile-sheet [data-slot=sheet-title]{color:inherit}
+html.night .profile-sheet,html.night .profile-sheet button{color:#e4ecee}
+html.night .profile-sheet [data-slot=sheet-description]{color:#acbec7}
+html.night .profile-current{color:#8fc4be}

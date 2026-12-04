@@ -41,10 +41,33 @@ with sync_playwright() as pw:
             page.get_by_role('button',name='Manage local profiles',exact=True).click()
             expect(page.get_by_role('heading',name='Local profiles',exact=True)).to_be_visible()
         print('Legacy favorites and revision history migrated; originals retained.',flush=True)
+        def assert_profile_contrast():
+            ratios=page.evaluate("""()=>{
+                const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+                const context=canvas.getContext('2d');
+                const rgba=color=>{context.clearRect(0,0,1,1);context.fillStyle=color;context.fillRect(0,0,1,1);return [...context.getImageData(0,0,1,1).data];};
+                const blend=(under,over)=>under.map((v,i)=>v*(1-over[3]/255)+over[i]*over[3]/255);
+                const luminance=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;})
+                    .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+                return [...document.querySelectorAll('.profile-sheet [data-slot=sheet-title],.profile-sheet [data-slot=sheet-description],.profile-sheet label,.profile-sheet .profile-list span')].map(element=>{
+                    let background=[255,255,255],chain=[];
+                    for(let e=element;e;e=e.parentElement)chain.unshift(e);
+                    for(const e of chain)background=blend(background,rgba(getComputedStyle(e).backgroundColor));
+                    const foreground=blend(background,rgba(getComputedStyle(element).color));
+                    const a=luminance(foreground),b=luminance(background);
+                    return {text:element.textContent,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+                });
+            }""")
+            assert ratios and all(item['ratio']>=4.5 for item in ratios),ratios
         manage()
+        assert_profile_contrast()
         page.keyboard.press('Escape')
         expect(page.get_by_role('button',name='Study tools menu',exact=True)).to_be_focused()
+        page.get_by_role('button',name='Study tools menu',exact=True).click()
+        page.get_by_role('button',name='Switch to night-study theme',exact=True).click()
+        page.get_by_role('button',name='Study tools menu',exact=True).click()
         manage()
+        assert_profile_contrast()
         page.get_by_label('Display name',exact=True).fill('Alice <local>')
         page.get_by_role('button',name='Save name',exact=True).click()
         expect(page.locator('.profile-greeting')).to_have_text('Welcome, Alice <local>')
