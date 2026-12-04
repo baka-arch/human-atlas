@@ -1,16 +1,14 @@
 # Human Atlas handoff
 
-Verify this checkpoint against Git and current PR status before resuming. Keep verbose logs outside Git and record tested revisions explicitly.
+Verify this checkpoint against Git and current PR status before resuming. Keep verbose logs outside Git and record tested revisions explicitly. Resolve the current tip with git rev-parse HEAD.
 
-- Current milestone — Update documentation PR #12 after merged provenance PR #11 and investigate the native camera-resume regression separately.
-- Branch and commit — docs/efficient-agent-workflow integrates e08c04f15eabaef480b1170aff38cd9534e5a2f1. Resolve the current tip with git rev-parse HEAD.
-- Completed work — Shared skill and Claude entry point are updated. PR #10 Android and PR #11 provenance foundation are merged. PR #11 supplies generated ambient audio, optional content source fields and badges, content-source validation, and pointer-safe labels during gestures.
-- Remaining work — Review test-only PR #13, then merge it through the integration branch before expecting PR #12 to inherit the corrected regression. PR #12 stays limited to the skill, CLAUDE.md and this handoff. No application correction was required.
-- Relevant files — scripts/test-native-browser.py, app/scene.tsx and app/native-events.ts for diagnosis. Existing AGENTS.md and ANDROID-VALIDATION.md govern engineering requirements. CONTENT-PROVENANCE.md governs clearance; do not infer rights from a stale count.
-- Test results — On unchanged integration e08c04f, the original camera assertion failed in 3/3 diagnostic runs. The complete corrected native browser suite passed 3/3 runs on fix/native-resume-camera-readiness (bc1db57). Production native packaging and asset validation passed. Logs are /tmp/camera-resume-diagnostic-*.log and /tmp/camera-resume-fixed-*.log; temporary logs may expire. Documentation metadata, links, whitespace and exact scope are checked separately.
-- Known blockers — Android WebView and physical-device verification remain separate from browser bridge tests. Provenance follow-up belongs to its own task and owner; do not alter fix/content-provenance-foundation.
-- Next action — Review PR #13 and its hosted checks. After its merge, refresh PR #12 from integration and verify the three-file scope again. Keep native-device verification separate from browser bridge evidence.
+- Current milestone — Review documentation-only PR #12 after integrating merged PR #13. Phase 7 Android and the provenance foundation are merged. Phase 8 has not started.
+- Branch and commit — docs/efficient-agent-workflow includes integration commit 7bf114c6c7f092feb2688f9a0b1c6ddefc2c9299, the PR #13 merge. This checkpoint's commit can be found with git log -1 -- HANDOFF.md.
+- Completed work — Shared development skill and concise Claude entry point are updated. PR #12 inherits the native camera test readiness correction through integration. The test now captures the settled closed-inspector camera and checks exact position/target equality after an actual resumed callback.
+- Remaining work — Review PR #12 and verify its refreshed hosted checks. No merge or Phase 8 implementation is authorized in this task.
+- Relevant files — .agents/skills/human-atlas-efficient/SKILL.md, CLAUDE.md and HANDOFF.md are the only net changes in PR #12. Follow AGENTS.md and the skill's task map for task-specific documentation.
+- Test results — PR #13 passed hosted CI before merge. Its complete corrected native browser contract also passed three consecutive local runs during diagnosis. Current documentation metadata, links, whitespace and exact three-file scope are checked separately. Refreshed PR #12 CI is triggered by this update; inspect its current status rather than assuming the earlier failing run applies.
+- Known blockers and concurrent work — Claude independently owns the Allen dictionary rebuild from the historical 1899 edition. Leave its branch and implementation files untouched. Content clearance and release status come from current provenance records and gates. Physical Android verification remains separate from browser bridge evidence.
+- Next action — Check PR #12's current CI and review its three documentation files. Preserve Claude's independent work and wait for explicit authorization before beginning Phase 8 or merging.
 
-- Root cause — The test captured an unsettled isolation camera before closing the inspector. Panel closure changes inspectorOpen in the isolation layout key and schedules a camera refit. That refit can finish before suspension or on the first resumed frame. Traces showed no hidden camera movement. PR #13 captures the settled closed-inspector baseline, retains exact position equality, adds target equality and checks an actual resumed callback. No timeout was increased.
-
-Update this file in place at meaningful checkpoints. Preserve security, licensing, integrity and regression requirements through AGENTS.md. Record failures, limitations and the first unfinished action instead of appending conversation history.
+Replace stale entries at meaningful checkpoints instead of appending conversation history. Preserve security, licensing, integrity and regression requirements through AGENTS.md. Record failures, limitations and the first unfinished action.
