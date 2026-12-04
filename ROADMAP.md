@@ -101,3 +101,9 @@ Mobile graphics preferences, bounded adaptive resolution, demand-driven scene sc
 ## Phase 7 Android implementation
 
 The Android project, Gradle wrapper, native lifecycle/Back handling, durable Preferences storage, offline compressed bundle and document export are implemented on feat/native-android-app. Public commands and Gradle release tasks use the strict provenance gate. Integration pushes and scheduled security audits are configured. See ANDROID-BUILD.md and ANDROID-VALIDATION.md for reproducible commands and current evidence. Device certification, content clearance, signing and distribution remain separate completion gates.
+
+## Phase 8 · Personalized onboarding and local profiles
+
+Implemented optional display-name onboarding, persistent guests, profile editing/switching and stable local IDs. Favorites, bookmarks, revision history, results and persistent exam drafts are profile-scoped. Legacy migration verifies copies and retains source records; Android Preferences hydrates the same versioned namespaces. Device-level theme/graphics settings and native/offline lifecycle behavior are preserved. See [LOCAL-PROFILES.md](LOCAL-PROFILES.md).
+
+Acceptance: real onboarding, restart persistence, interrupted migration/retry, profile isolation, backup recovery, cross-tab ownership and native bridge recovery pass alongside the existing regression suite. Physical Android certification remains open. Local profiles do not implement authentication, synchronization or payments; a future account identity must remain distinct from the local ID.

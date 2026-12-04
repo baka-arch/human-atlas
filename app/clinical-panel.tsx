@@ -1,3 +1,4 @@
+import {useProfile} from './profile-context';
 import {useMemo,useState} from 'react';
 import {BookOpen,Pill,Stethoscope,Star,Brain,Check,X,Eye} from 'lucide-react';
 import {Accordion,AccordionContent,AccordionItem,AccordionTrigger} from '@/components/ui/accordion';
@@ -19,8 +20,9 @@ function Relationships({remedy}:{remedy:Remedy}){
 
 function StarButton({organ,pathology}:{organ:string;pathology?:string}){
  const key=`${organ}::${pathology??''}`;
- const active=isFavorite(key);
- return <button type="button" className={`fav-star ${active?'active':''}`} aria-label={`Favorite ${pathology??organ}`} aria-pressed={active} onClick={()=>toggleFavorite({key,organ,pathology})}><Star size={14} fill={active?'currentColor':'none'}/></button>;
+ const profile=useProfile();
+ const active=isFavorite(key,profile.id);
+ return <button type="button" className={`fav-star ${active?'active':''}`} aria-label={`Favorite ${pathology??organ}`} aria-pressed={active} onClick={()=>toggleFavorite({key,organ,pathology},profile.id)}><Star size={14} fill={active?'currentColor':'none'}/></button>;
 }
 
 function QuizMode({pathologies}:{pathologies:Pathology[]}){

@@ -29,6 +29,7 @@ jobs:
       - run: node scripts/test-atlas-integrity.mjs
       - run: node scripts/validate-graphics.mjs
       - run: node scripts/validate-learning.mjs
+      - run: node scripts/validate-profiles.mjs
       - run: node scripts/validate-atlas.mjs
       - run: node scripts/validate-interactions.mjs
       - run: node scripts/validate-clinical-navigation.mjs
@@ -51,7 +52,7 @@ jobs:
           native_server=$!
           trap 'kill "$server" "$native_server"' EXIT
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
-          for suite in clinical accessibility rendering dissection study mobile; do
+          for suite in clinical accessibility rendering dissection study mobile profiles; do
             echo "::group::$suite browser regression"
             log="$RUNNER_TEMP/$suite-browser.log"
             if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
@@ -65,6 +66,7 @@ jobs:
             fi
             echo "::endgroup::"
           done
+          python -u scripts/test-storage-browser.py http://127.0.0.1:4173 http://127.0.0.1:4174
           python -u scripts/test-native-browser.py http://127.0.0.1:4174
 
       - name: Check offline downloads and release updates

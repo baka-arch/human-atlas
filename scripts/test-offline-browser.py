@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding
 """Run after npm run build. Uses the same Playwright/Chromium setup as the clinical smoke test."""
 import hashlib
 import json
@@ -57,6 +58,7 @@ READY_MS = 90000
 def open_atlas(page, origin, *, reload=False, controlled=True):
     options = dict(wait_until='domcontentloaded', timeout=NAVIGATION_MS)
     response = page.reload(**options) if reload else page.goto(origin, **options)
+    complete_onboarding(page)
     assert response and response.ok, f'Atlas navigation returned {response}'
     if controlled:
         assert response.from_service_worker, 'Expected a worker-served navigation'

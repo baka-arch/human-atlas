@@ -469,3 +469,48 @@ html.night .desktop-tools button.active{background:#8fd3cd1a;color:#8fd3cd}
 html.night .historical-notice,html.night .provenance-badge{background:#3a3326;color:#e6d6b5}
 html.night .provenance-badge.reviewed-medical{background:#20403d;color:#b8e3de}
 html.night .provenance-page{color:#9aa6b2}
+
+/* Local profile entry uses the studio's existing glass, slate and teal palette. */
+.profile-app{width:100%;height:100%}
+.profile-greeting{max-width:min(420px,65vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-welcome{height:100dvh;overflow:auto;display:grid;grid-template-rows:1fr auto;place-items:center;padding:max(28px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(54px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));background:radial-gradient(ellipse at 12% 30%,#dcece7 0,transparent 55%),#f2f3f3;color:#263b48}
+.welcome-layout{display:grid;grid-template-columns:1fr 1fr;gap:clamp(32px,7vw,110px);align-items:center;width:min(1040px,100%)}
+.welcome-brand{display:inline-flex;align-items:center;gap:14px;font-size:18px;font-weight:600;color:inherit;text-decoration:none;margin-bottom:40px}
+.welcome-brand img{border-radius:16px}
+.welcome-intro h1{font-size:clamp(34px,4.5vw,58px);line-height:1.08;letter-spacing:-.04em;margin:0 0 24px;max-width:520px;font-weight:500}
+.welcome-intro p{font-size:16px;line-height:1.65;max-width:380px;color:#526672;margin:12px 0}
+.welcome-intro .welcome-lead{font-size:22px;color:inherit}
+.welcome-form{border:1px solid #fff9;border-radius:22px;padding:clamp(22px,4vw,40px);box-shadow:0 20px 80px #263b480b;background:#ffffffb8}
+.welcome-form>svg{color:#458a85;margin-bottom:16px}
+.welcome-form h2{font-size:25px;letter-spacing:-.03em;margin:0 0 12px;font-weight:500}
+.welcome-form p{font-size:14px;line-height:1.65;color:#526672;margin:0 0 25px}
+.welcome-form label,.profile-sheet label{display:block;font-size:14px;font-weight:500;margin:12px 0 8px}
+.welcome-form label span{font-weight:400;color:#526672}
+.welcome-form input,.profile-sheet input{width:100%;min-width:0;min-height:48px;padding:12px 14px;border-radius:9px;background:#ffffffa8;border:1px solid #82999955;color:inherit;font:inherit;font-size:16px}
+.welcome-form input:focus-visible,.profile-sheet input:focus-visible{outline:2px solid #458a85;outline-offset:3px}
+.welcome-form .profile-primary{width:100%;margin-top:24px;min-height:48px;border-radius:9px;background:#315f60;color:#fff;display:flex;justify-content:space-between;padding:12px 18px}
+.welcome-form .profile-guest{width:100%;min-height:48px;margin-top:8px}
+.welcome-theme{justify-self:end;align-self:end;font-size:13px;min-height:44px;padding:8px 12px;border-radius:8px;color:inherit;background:transparent}
+.profile-sheet{width:min(420px,100vw)!important;max-width:none!important;padding:28px!important;overflow-y:auto;overscroll-behavior:contain;gap:20px!important}
+.profile-sheet form button{min-height:44px;margin-top:12px}
+.profile-list{display:grid;gap:8px;margin:20px 0}
+.profile-list button{min-height:48px;justify-content:flex-start;gap:10px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.profile-list button[aria-pressed=true]{border:1px solid #458a85;background:#458a8510;opacity:1}
+.profile-current{margin-left:auto;font-size:12px;color:#315f60}
+.profile-error{color:#923a33!important;margin-top:12px!important}
+.profile-storage-warning{position:fixed;z-index:70;bottom:0;left:0;right:0;padding:8px 16px;font-size:13px;background:#fff4df;color:#5f4722;text-align:center}
+html.night .profile-welcome{background:radial-gradient(ellipse at 12% 30%,#253f3d 0,transparent 55%),#151a21;color:#e4ecee}
+html.night .welcome-form{background:#202a33c9;border-color:#53676c55}
+html.night .welcome-intro p,html.night .welcome-form p,html.night .welcome-form label span{color:#acbec7}
+html.night .welcome-form input,html.night .profile-sheet input{background:#151e27;color:#e4ecee;border-color:#53676c}
+html.night .profile-error{color:#f4b8ad!important}
+@media(max-width:767px){.welcome-layout{grid-template-columns:1fr;gap:28px;max-width:450px}.welcome-brand{margin-bottom:24px}.welcome-intro h1{font-size:36px;margin-bottom:16px}.welcome-intro .welcome-lead{font-size:20px}.welcome-intro p{font-size:14px}.welcome-form{border-radius:16px}.welcome-form>svg{display:none}.profile-sheet{padding:22px max(22px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left))!important}.profile-greeting{max-width:calc(100vw - 120px)}}
+@media(max-height:600px) and (orientation:landscape){.welcome-layout{grid-template-columns:1fr 1fr;max-width:1000px;gap:24px}.welcome-brand{margin-bottom:16px}.welcome-intro h1{font-size:32px}.welcome-form{padding:22px}.profile-sheet{height:100dvh!important}}
+.desktop-tools .profile-trigger span{display:none}
+.tools-menu .profile-trigger span{white-space:normal;overflow-wrap:anywhere}
+.profile-welcome{height:calc(100dvh - var(--keyboard-inset,0px));align-items:safe center}
+.profile-sheet{height:calc(100dvh - var(--keyboard-inset,0px))!important;max-height:calc(100dvh - var(--keyboard-inset,0px))}
+.profile-sheet [data-slot=sheet-title]{color:inherit}
+html.night .profile-sheet,html.night .profile-sheet button{color:#e4ecee}
+html.night .profile-sheet [data-slot=sheet-description]{color:#acbec7}
+html.night .profile-current{color:#8fc4be}

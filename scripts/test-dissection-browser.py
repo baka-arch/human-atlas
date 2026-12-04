@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding
 """Exercise labels, removal history and clipped rendering on the production renderer."""
 import base64
 import os
@@ -34,6 +35,7 @@ with sync_playwright() as pw:
         delayed=[]
         page.route("**/body-14.bin.gz",lambda route:delayed.append(route))
         page.goto(sys.argv[1]+"/?atlasDiagnostics",wait_until="domcontentloaded")
+        complete_onboarding(page)
         page.wait_for_function("window.atlasRendering?.().chunks.filter(s=>s==='resident').length===14",timeout=90000)
         def system_switches():
             return page.locator('.system-row [role="switch"]').evaluate_all("els=>els.map(e=>e.getAttribute('aria-checked'))")
