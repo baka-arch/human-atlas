@@ -1,7 +1,5 @@
 # Human Atlas
 
-Read and follow [AGENTS.md](AGENTS.md) for engineering rules, architecture, validation and release requirements.
+Follow [AGENTS.md](AGENTS.md) as the shared engineering authority and use [.agents/skills/human-atlas-efficient/SKILL.md](.agents/skills/human-atlas-efficient/SKILL.md) for focused inspection, implementation and verification. Its task map selects relevant documentation.
 
-Use [.agents/skills/human-atlas-efficient/SKILL.md](.agents/skills/human-atlas-efficient/SKILL.md) as the development workflow. Its lookup table identifies task-specific documentation.
-
-Resume from [HANDOFF.md](HANDOFF.md), verify its branch and evidence against the checkout, and keep it current at meaningful checkpoints. Preserve existing uncommitted work. Keep searches and reports focused, save verbose logs outside version control, and run the required full checks at final integration.
+Resume through [HANDOFF.md](HANDOFF.md), checking its branch, revision and evidence against Git and current PR status. Preserve concurrent work and update the checkpoint before stopping. Reuse valid test evidence, save verbose logs outside Git and report results concisely. Security, provenance and required regressions follow the existing project instructions.

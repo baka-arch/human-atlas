@@ -1,17 +1,14 @@
-# Current project handoff
+# Human Atlas handoff
 
-Update this checkpoint in place after meaningful work, before long checks and before stopping. Verify every entry against the checkout on resume. Use command outcomes and log paths instead of copying logs.
+Maintain one current checkpoint. Verify it with Git and PR status before resuming. Record the tested revision and exact outcomes; keep verbose logs outside Git. A checkpoint commit identifies its own saved state through `git log -1 -- HANDOFF.md`.
 
-- Current milestone — Phase 7 Android integration in progress. Complete Android implementation and final verification.
-- Branch and commit — feat/native-android-app. Tested application implementation is 164a73a; subsequent changes through f882aee update documentation and mobile test readiness/state isolation. Resolve the latest checkpoint commit with git rev-parse HEAD.
-- Completed work — Android platform, bundled compressed geometry with APK hash validation, native Back/lifecycle, durable Preferences migration and recovery journal, document-picker export, public release gates, CI, native bridge tests and Android documentation. PR #10 is open against docs/human-atlas-technical-audit and ready for review.
-- Remaining work — Review and physical-device acceptance. Hosted reruns are triggered by final test/documentation commits; verify current checks before acting on the PR. Ten content permissions remain unresolved.
-- Relevant files — ANDROID-BUILD.md and ANDROID-VALIDATION.md are the primary continuation guides. Native implementation is under android/ and app/native-*.ts. Packaging/tests are scripts/package-native.mjs, validate-native-assets.mjs, validate-apk.py and test-native-browser.py.
-- Test results — Implementation CI 47288580597 passed all browser/native/offline suites and validators; Android build/archive validation 47288580529 passed. Final local suites all passed across the sequential run and targeted mobile rerun (/tmp/p7-final-browser-results and /tmp/p7-mobile-unobstructed.result). Mobile's earlier pinch failure was test-state interference from the label step; the corrected matrix passed DPR 1/2/3. Both audits show zero vulnerabilities and all 17 malformed fixtures were rejected. App and instrumentation APKs compiled. Release packaging failed at the strict provenance gate as intended.
-- APK — android/app/build/outputs/apk/debug/app-debug.apk, 38,466,993 bytes, SHA-256 2e8ca473950466b2b282b40dc92a1992e62ea892bdd71246904fe31a62cbb0b5. Archive integrity passed. Private workspace only; excluded from Git and CI artifacts.
-- Known blockers — No phone, emulator or KVM. ADB's default user directory is read-only here. Root dependency-library instrumentation aggregate has an upstream Kotlin conflict; the application-specific instrumentation APK compiles. Vercel intentionally fails strict provenance. Branch protections are documented but unverified.
-- Next recommended action — Check PR #10 status, review the changes, and use ANDROID-BUILD.md to privately install on a phone. Follow the physical acceptance checklist in ANDROID-VALIDATION.md. No merge or publication has been performed by this task.
+- Current milestone — Reusable, concise agent workflow documentation. Phase 7 Android integration is merged in PR #10.
+- Branch and commit — docs/efficient-agent-workflow, based on integration commit 39d66a3ba877e483fc73dcd4cf368391d5687ae5. Resolve the current branch tip with `git rev-parse HEAD` before continuing.
+- Completed work — Updated the shared development skill and Claude entry point; replaced the stale Android implementation checkpoint with current project and ownership information.
+- Remaining work — Review this documentation PR. Application or provenance implementation requires its own task and scope.
+- Relevant files — .agents/skills/human-atlas-efficient/SKILL.md, CLAUDE.md and HANDOFF.md. Start from AGENTS.md for engineering requirements and the skill's task map for further reading.
+- Test results — Documentation metadata, local links, checkpoint fields, whitespace and the three-file diff scope checked. Application builds and browser suites are not rerun for this documentation-only change. Prior Phase 7 evidence remains in ANDROID-VALIDATION.md; it does not verify later application changes.
+- Known blockers and concurrent work — Claude owns open PR #11 on fix/content-provenance-foundation. Leave that branch and its implementation files to its owner. Check PR #11 status before starting overlapping work. Content clearance and distribution status must come from current provenance records and gates, never from an assumed permission count.
+- Next action — Review this branch's three-file diff and PR status. For a new development task, verify the latest integration state and use the shared workflow before implementing.
 
-## Phase 7 constraints to retain
-
-Bundle validated existing compressed assets for offline first launch without duplicate geometry. Preserve all identifiers, existing browser behavior and local learning formats. Keep development APKs private. Gate public web, Android and future iOS distribution with provenance validation. Never commit SDKs, APKs, secrets or machine configuration. Report actual build limitations and preserve temporary-background camera/dissection state. Full native task acceptance remains in the user's Phase 7 request.
+When updating this file, replace stale entries instead of appending a transcript. Include unfinished edits, failed checks, durable evidence links and the first concrete continuation step. Never record secrets or claim checks that were not run.
