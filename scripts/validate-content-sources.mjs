@@ -120,6 +120,23 @@ assert.deepEqual(footnotes,['Calendula Officinalis p. 76','Lyssin p. 172'],'Alle
 assert.equal(allenRemedy('pulsatilla')?.name,'Pulsatilla Nigricans');assert.equal(allenRemedy('Arterias Rubens')?.name,'Asterias Rubens');
 assert.equal(allenRemedy('X-Ray'),undefined,'modern-edition-only remedy reintroduced');
 
+// 7. Pathology remedies and relationships: rebuilt only from Boericke's 1927 materia medica,
+// every keynote, modality and relationship list with its printed page.
+execFileSync(process.execPath,['scripts/build-boericke-1927.mjs','--check'],{stdio:'inherit'});
+const boericke=src=>src?.work==='Pocket Manual of Homoeopathic Materia Medica'&&src.edition==='9th ed., 1927'&&/^\d{1,3}(–\d{1,3})?$/.test(src.page??'')&&src.page.split('–').every(n=>+n>=1&&+n<=688);
+assert.equal(BHMS_PATHOLOGY.length,28,'organ list changed');
+assert.equal(BHMS_PATHOLOGY.reduce((n,o)=>n+o.pathologies.length,0),40,'pathology list changed');
+for(const o of BHMS_PATHOLOGY)for(const p of o.pathologies)for(const r of p.remedies){
+ assert.equal(r.kind,'historical-homeopathy',r.name);assert.ok(boericke(r.source),r.name+' section source');
+ assert.ok(r.keynotes.length>0,r.name+' has no keynotes');
+ assert.equal(r.keynoteSources?.length,r.keynotes.length,r.name+' keynote pages');
+ for(const s of r.keynoteSources)assert.ok(boericke(s),r.name+' keynote page');
+ if(r.modalities)assert.ok(boericke(r.modalitiesSource),r.name+' modalities page');
+ assert.ok(!r.reviewedBy,'no reviewer is recorded for the 1927 rebuild yet');
+}
+for(const [name,rel] of Object.entries(REMEDY_RELATIONSHIPS))assert.ok(boericke(rel.source),name+' relationship page');
+assert.equal(REMEDY_RELATIONSHIPS['Nux Vomica'].inimical?.join(),'Zinc.','Nux Vomica inimical per Boericke 1927, p. 478');
+
 const records=[
  ...ALLEN_REMEDIES.flatMap(r=>[r,...r.symptoms]),
  ...BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>[p,...p.remedies])),
