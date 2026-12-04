@@ -1,6 +1,6 @@
 {
-  "name": "Dr. Riya's BHMS 3D Atlas",
-  "short_name": "BHMS Atlas",
+  "name": "Human Atlas",
+  "short_name": "Human Atlas",
   "description": "Interactive 3D anatomy with homeopathic pathology, remedies and materia medica — a BHMS clinical study companion.",
   "start_url": "/",
   "display": "standalone",

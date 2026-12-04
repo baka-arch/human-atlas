@@ -1,12 +1,13 @@
+import {useProfile} from './profile-context';
+import {readProfileData,writeProfileData} from './profile-store';
+import type {ProfileDataKey} from './profile-model';
 import {appInactive} from './app-state';
 import {exportProgress} from './native-export';
-import {readStored,writeStored} from './native-storage';
 import {useEffect,useMemo,useState} from 'react';
 import type {Atlas,Part} from './anatomy';
 import {available,catalogue,correct,empty,missed,questions,readProgress,readSession,score,source,type Card,type Mode,type Progress,type Question,type Session} from './learning-model';
 
 const progressKey='human-atlas.learning.v1',sessionKey='human-atlas.spotter.v1';
-function stored(key:string,temporary=false){return readStored(key,temporary);}
 function StudyCard({card,parts}:{card:Card;parts:Map<string,Part>}){
  const members=card.elements.map(id=>parts.get(id)!);
  const bounds=[0,1,2].map(axis=>[Math.min(...members.map(p=>p.bounds[0][axis])),Math.max(...members.map(p=>p.bounds[1][axis]))]);
@@ -22,6 +23,8 @@ function StudyCard({card,parts}:{card:Card;parts:Map<string,Part>}){
 interface Props {atlas:Atlas;parts:Map<string,Part>;chunks:readonly string[];visible:string[];removed:Set<string>;isolated:string[]|null;clipped:boolean;
  initialId?:string;onTarget:(ids:string[]|null)=>void;close:()=>void}
 export default function Learning({atlas,parts,chunks,visible,removed,isolated,clipped,initialId,onTarget,close}:Props){
+ const profile=useProfile();
+ function stored(key:ProfileDataKey,_temporary=false){return readProfileData(profile.id,key);}
  const cards=useMemo(()=>catalogue(atlas),[atlas]);
  const byId=useMemo(()=>new Map(cards.map(c=>[c.id,c])),[cards]);
  const concepts=useMemo(()=>new Map(atlas.concepts.map(c=>[c.id,c])),[atlas]);
@@ -48,11 +51,11 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
  const canAnswer=!!target&&eligible.includes(target);
  const displayed=session&&!session.finished&&canAnswer?target:tab==='Study cards'&&preview?card:null;
  useEffect(()=>{onTarget(displayed?.elements??null);},[displayed?.id,onTarget]);
- useEffect(()=>{try{writeStored(sessionKey,session?JSON.stringify({version:1,session}):null,true);}catch{setNotice('Session recovery is unavailable on this device.');}},[session]);
+ useEffect(()=>{try{writeProfileData(profile.id,sessionKey,session?JSON.stringify({version:1,session}):null);}catch{setNotice('Session recovery is unavailable on this device.');}},[session]);
  function write(transform:(p:Progress)=>Progress){
   const raw=stored(progressKey);
   const next=transform(raw?readProgress(raw,cards,libraryIds):progress);
-  save(next);try{writeStored(progressKey,JSON.stringify(next));}catch{setNotice('Progress is available for this visit. Device storage is unavailable.');}
+  save(next);try{writeProfileData(profile.id,progressKey,JSON.stringify(next));}catch{setNotice('Progress is available for this visit. Device storage is unavailable.');}
  }
  function finish(s:Session){
   if(s.finished)return;

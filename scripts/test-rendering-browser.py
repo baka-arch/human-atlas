@@ -1,3 +1,4 @@
+from browser_profile import complete_onboarding
 """Production resident picking, recovery, submission and context lifecycle regression."""
 import os
 import sys
@@ -22,6 +23,7 @@ with sync_playwright() as pw:
 
     page.route("**/body-*.bin.gz",chunk)
     page.goto(sys.argv[1]+"/?atlasDiagnostics",wait_until="domcontentloaded")
+    complete_onboarding(page)
     page.wait_for_function("window.atlasRendering?.().chunks.filter(s=>s==='resident').length===14",timeout=90000)
     def inspect(concept):
         page.evaluate("id=>tools.get('inspect_anatomical_structure').execute({id})",concept)
@@ -48,7 +50,7 @@ with sync_playwright() as pw:
     output=page.locator(".explode-label output")
     page.evaluate("""() => {
       window.sliderEvents=[];
-      for(const type of ['focusin','keydown','input','pointerdown']){
+      for(const type of ['focusin','keydown','input','pointerdown','pointerup','click']){
         document.addEventListener(type,e=>{
           sliderEvents.push([type,e.key,e.target.tagName,e.target.getAttribute('aria-label'),e.target.value]);
           if(sliderEvents.length>30)sliderEvents.shift();
@@ -57,8 +59,9 @@ with sync_playwright() as pw:
     }""")
     try:
         page.get_by_label("Assemble and reset").click()
-        slider.focus()
+        # Complete inspector teardown before transferring keyboard focus.
         expect(sheet).to_have_count(0)
+        slider.focus()
         expect(slider).to_be_focused()
         for key,value in [('ArrowRight',1),('ArrowLeft',0),('End',100)]:
             page.keyboard.press(key)
@@ -81,7 +84,12 @@ with sync_playwright() as pw:
     except Exception:
         print(page.evaluate("""()=>({focus:document.activeElement.outerHTML.slice(0,500),
           output:document.querySelector('.explode-label output').textContent,
-          events:sliderEvents,scene:atlasRendering()})"""),flush=True)
+          events:sliderEvents,scene:atlasRendering(),
+          dialogs:[...document.querySelectorAll('.detail-sheet')].map(e=>({
+            attributes:[...e.attributes].map(a=>[a.name,a.value]),text:e.textContent.slice(0,250),
+            style:{display:getComputedStyle(e).display,opacity:getComputedStyle(e).opacity},
+            animations:e.getAnimations().map(a=>({state:a.playState,time:a.currentTime}))})),
+          documentState:{visibility:document.visibilityState,ready:document.readyState}})"""),flush=True)
         raise
     before=page.evaluate("atlasRendering().triangles")
     page.get_by_text("Hide all",exact=True).click()

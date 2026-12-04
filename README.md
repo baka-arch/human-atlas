@@ -12,6 +12,7 @@ An interactive 3D anatomy explorer built with React, Three.js, and shadcn/ui. Ta
 - Search anatomical names and source identifiers.
 - Isolate a selected structure and read its details.
 - Use compact controls and detail panels on mobile.
+- Create a named or guest local profile; keep favorites, study history and exam drafts separate on this device. Edit or switch profiles from the study tools menu. See [local profiles](LOCAL-PROFILES.md) for migration and storage behavior.
 
 ## Run locally
 
