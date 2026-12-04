@@ -1,14 +1,14 @@
-# Current project handoff
+# Human Atlas handoff
 
-Update this checkpoint in place after meaningful work, before long checks and before stopping. Verify every entry against the checkout on resume. Use command outcomes and log paths instead of copying logs.
+Verify this checkpoint against Git and current PR status before resuming. Keep verbose logs outside Git and record tested revisions explicitly. Resolve the current tip with git rev-parse HEAD.
 
-- Current milestone — Content replacement phases 1 and 2 (generated ambient audio, optional record source fields) in PR #11, updated on top of the merged Android work (PR #10, 39d66a3). Phase 3 (Allen 1899 rebuild) must not start until PR #11 merges.
-- Branch and commit — fix/content-provenance-foundation, merged with docs/human-atlas-technical-audit at 39d66a3. Resolve the latest checkpoint with git rev-parse HEAD.
-- Completed work — app/ambient-synth.ts generates rain, drone and Lofi on device (no streams or recordings); ambient-audio.tsx keeps one AudioContext per selection and stops on Android backgrounding. Optional source/kind/reviewedBy/reviewedOn fields and badges (app/content-provenance.ts, app/provenance-badge.tsx); no data records changed. Floating labels ignore pointers while a canvas gesture is pending (PointerTap.pending), cleared on up, cancel, lost capture and cancelAll (background, orientation, blur). validate-content-sources.mjs runs before and, with --built, after the build.
-- Provenance — Ambient audio is documented (Atul, 2026-12-04; AI-assisted, Anthropic Consumer Terms, MIT, no exclusive-copyright claim). Listening review pending until physical-device testing. Nine rows remain unresolved; the strict release gate is unchanged.
-- Remaining work — Hosted CI on the merge commit, Atul's review and merge. Then Phase 3 per the replacement plan.
-- Known blockers — No Android SDK or device in the cloud session; Android builds are verified by the hosted android-development workflow. Physical-device acceptance per ANDROID-VALIDATION.md is still outstanding.
+- Current milestone — Review documentation-only PR #12 after integrating merged PR #13. Phase 7 Android and the provenance foundation are merged. Phase 8 has not started.
+- Branch and commit — docs/efficient-agent-workflow includes integration commit 7bf114c6c7f092feb2688f9a0b1c6ddefc2c9299, the PR #13 merge. This checkpoint's commit can be found with git log -1 -- HANDOFF.md.
+- Completed work — Shared development skill and concise Claude entry point are updated. PR #12 inherits the native camera test readiness correction through integration. The test now captures the settled closed-inspector camera and checks exact position/target equality after an actual resumed callback.
+- Remaining work — Review PR #12 and verify its refreshed hosted checks. No merge or Phase 8 implementation is authorized in this task.
+- Relevant files — .agents/skills/human-atlas-efficient/SKILL.md, CLAUDE.md and HANDOFF.md are the only net changes in PR #12. Follow AGENTS.md and the skill's task map for task-specific documentation.
+- Test results — PR #13 passed hosted CI before merge. Its complete corrected native browser contract also passed three consecutive local runs during diagnosis. Current documentation metadata, links, whitespace and exact three-file scope are checked separately. Refreshed PR #12 CI is triggered by this update; inspect its current status rather than assuming the earlier failing run applies.
+- Known blockers and concurrent work — Claude independently owns the Allen dictionary rebuild from the historical 1899 edition. Leave its branch and implementation files untouched. Content clearance and release status come from current provenance records and gates. Physical Android verification remains separate from browser bridge evidence.
+- Next action — Check PR #12's current CI and review its three documentation files. Preserve Claude's independent work and wait for explicit authorization before beginning Phase 8 or merging.
 
-## Phase 7 constraints to retain
-
-Bundle validated existing compressed assets for offline first launch without duplicate geometry. Preserve all identifiers, existing browser behavior and local learning formats. Keep development APKs private. Gate public web, Android and future iOS distribution with provenance validation. Never commit SDKs, APKs, secrets or machine configuration. Report actual build limitations and preserve temporary-background camera/dissection state.
+Replace stale entries at meaningful checkpoints instead of appending conversation history. Preserve security, licensing, integrity and regression requirements through AGENTS.md. Record failures, limitations and the first unfinished action.

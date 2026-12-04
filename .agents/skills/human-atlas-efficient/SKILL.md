@@ -1,41 +1,33 @@
 ---
 name: human-atlas-efficient
-description: Resume, implement and validate focused Human Atlas changes with bounded context and concise handoffs. Use for Human Atlas development, debugging and review.
+description: Use for Human Atlas implementation, debugging, review and resumption with focused context, targeted verification and a shared handoff.
 ---
 
-# Efficient Human Atlas development
+# Human Atlas development workflow
 
-1. Read root AGENTS.md and applicable nested instructions. Read HANDOFF.md for continuity, then verify it against git and available test logs. Read only documentation needed for the task. Explicit task requirements still apply.
-2. Before edits run `git status --short --branch`, `git log -5 --oneline` and a targeted diff. Preserve existing changes and identify their ownership. Confirm the requested base and branch before switching.
-3. Search with `rg --files` restricted to likely directories, then `rg -n` for specific symbols and bounded file excerpts. Reuse discoveries within the session. Expand the search when evidence requires it.
-4. Keep generated files, binary geometry, large anatomy catalogues, full lockfiles and node_modules out of model context unless the task explicitly requires their contents. Inspect package declarations, selected lockfile entries, validator output or small scripted metadata summaries first. Never regenerate assets as incidental setup.
-5. Treat prior audits as historical evidence. Recheck affected findings against current code. Repeat an audit only when requested or when changed inputs invalidate it.
-6. Make minimal changes using existing components, utilities, representations and architecture. Avoid unrelated cleanup and dependency additions.
-7. Choose targeted tests for the affected behavior during implementation. Record each command, tested revision or working-tree state, outcome and log location. Reuse a successful result while its relevant inputs and environment are unchanged. Investigate failures before changing assertions or timeouts.
-8. At final integration run the complete required regression suite from AGENTS.md, the current CI workflow and the user's task. Include the engineering build, validators, malformed fixtures, browser suites and audits where required. Run browser suites sequentially. Preserve requested repetition counts and release checks. Report blocked or omitted checks.
-9. Redirect verbose output to a unique log directory outside version control, such as `mktemp -d /tmp/human-atlas-checks.XXXXXX`. Inspect exit status, summaries and targeted failure excerpts. Retain full logs for diagnosis. Never discard an exit code through a logging pipeline.
-10. Handle routine tasks directly. Use subagents, parallel investigations and broad explorations only when explicitly requested or required by applicable instructions. Keep explanations proportional to the decision.
-11. Preserve security remediations, licensing, anatomical identifiers, dataset integrity, regression coverage and the strict public content-provenance gate. Use AGENTS.md as the engineering authority. Report engineering, emulator and physical-device evidence accurately.
-12. Update HANDOFF.md after meaningful edits, before long-running checks and before stopping. Keep a single current checkpoint with exact branches, commits, uncommitted files, test evidence, blockers and the next concrete action. Include enough task constraints for another agent to resume. Keep secrets and verbose logs out.
-13. Finish with a concise report of behavior changed, verification, limitations and review location or commit when applicable. Verify deliverables before claiming completion.
+1. Read AGENTS.md, applicable nested instructions and HANDOFF.md. Verify the checkpoint with `git status --short --branch`, `git log -5 --oneline` and a scoped diff. Confirm the requested base and branch before editing. Preserve existing changes and respect concurrent agents' branch/file ownership.
+2. Use the task map below to select documentation. Read relevant sections once, then follow references only as needed. Treat audits as historical evidence; repeat them only when requested or changed inputs invalidate their findings.
+3. Start with `rg --files <likely-directory>` and `rg -n <symbol> <scoped-path>`, then bounded excerpts. Reuse findings. Expand searches when evidence requires it. Keep large catalogues, full datasets, binary geometry, generated assets, full lockfiles and node_modules out of context unless necessary. Prefer small scripted summaries and existing validators.
+4. Make minimal changes using existing components, utilities and architecture. Handle routine work directly; avoid unnecessary delegation, parallel investigations and lengthy reports. Follow the user's authorized scope and applicable agent instructions.
+5. Run targeted checks during implementation. Record the command, revision or working-tree inputs, result and log path. Reuse passing evidence while relevant inputs and the environment remain unchanged. Diagnose failures before changing assertions or timeouts.
+6. At final integration, use AGENTS.md and the task's requirements to select the required full regression suite. Consult current package scripts and CI only for exact commands. Preserve every required security check, provenance gate, dataset validator, regression and repetition count. Run browser suites sequentially. For documentation-only changes, validate links, metadata and diff scope; application checks remain governed by AGENTS.md and explicit task requirements.
+7. Save verbose output outside Git, for example in `mktemp -d /tmp/human-atlas-checks.XXXXXX`. Inspect exit codes, summaries and relevant failures. Preserve pipeline failures when logging. Keep secrets and large logs out of handoffs.
+8. Update HANDOFF.md after meaningful work, before long checks and before stopping. Record exact evidence and the next unfinished action. On resume, reconcile stale entries against Git, PR status and available logs before continuing. Temporary logs may disappear after environment replacement; retain concise outcomes and durable CI links.
+9. Finish with the result, changed files, actual checks, limitations and commit/PR when applicable. Distinguish browser contracts, emulator execution and physical-device evidence. AGENTS.md remains the shared engineering authority.
 
-## Documentation lookup
+## Task map
 
-| Task | Start with |
+| Task | Relevant documents |
 |---|---|
-| Scope and priorities | ROADMAP.md, relevant AUDIT.md finding |
-| Identity or clinical navigation | CLINICAL-MAPPINGS.md |
-| Rendering, loading or graphics | RENDERING-PERFORMANCE.md, MOBILE-PERFORMANCE.md |
-| Labels, clipping or dissection | LABELS-DISSECTION.md |
-| Cards, examinations or progress | STUDY-SPOTTER.md |
+| Priorities or existing findings | ROADMAP.md; affected AUDIT.md section |
+| Anatomical identity and clinical navigation | CLINICAL-MAPPINGS.md |
+| Rendering and mobile graphics | RENDERING-PERFORMANCE.md; MOBILE-PERFORMANCE.md |
+| Labels and dissection | LABELS-DISSECTION.md |
+| Learning and progress | STUDY-SPOTTER.md |
 | Accessibility | ACCESSIBILITY-VALIDATION.md |
-| Offline or service worker | OFFLINE-PERFORMANCE.md |
-| Dependencies or security | SECURITY-AUDIT.md |
-| Native integration | NATIVE-APP-READINESS.md, ANDROID-BUILD.md and ANDROID-VALIDATION.md when present |
-| Content, attribution or distribution | CONTENT-PROVENANCE.md, LICENSE, relevant attribution |
+| Offline loading | OFFLINE-PERFORMANCE.md |
+| Dependencies | SECURITY-AUDIT.md |
+| Android | ANDROID-BUILD.md; ANDROID-VALIDATION.md; NATIVE-APP-READINESS.md |
+| Content and distribution | CONTENT-PROVENANCE.md; relevant attribution and license |
 
-Follow references only when they affect the current task. A missing planned document is pending work, not evidence that its instructions were followed.
-
-## Resuming
-
-Read HANDOFF.md, AGENTS.md and this skill. Verify status, branch and recent commits. Inspect the listed files and relevant failures. Continue the first unfinished action without repeating verified work. Reconcile stale checkpoint entries before proceeding.
+A missing document is pending work, not verification. Use current project scripts and instructions instead of copying validation commands into this skill.
