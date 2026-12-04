@@ -41,3 +41,9 @@ Record phone model, Android and System WebView versions. Use the private debug b
 ## Packaging check
 
 Android AAPT expands assets ending in .gz and removes the suffix. Native copy assigns those unchanged bytes a .gz.atlas alias and records original-to-packaged names in the native manifest. The original catalogue and SHA-256 values remain unchanged. The native loader resolves this alias before fetching. validate-apk.py opens the generated archive and checks every bundled file against the manifest to catch packaging transformations.
+
+## Repository protection
+
+The validation workflow runs on pull requests and pushes to docs/human-atlas-technical-audit. The security job also runs weekly. Android CI builds both the application and instrumentation APK and validates the application archive. It uploads neither APK. The Vercel configuration now invokes strict release validation.
+
+Configure branch protection or a ruleset for the integration branch and main with required reviews, required validate/security/android checks, stale-review dismissal and restricted direct pushes. These repository settings have not been verified or enabled by this change. Content-provenance failure is a distribution block, and should remain separate from the private engineering validation checks.

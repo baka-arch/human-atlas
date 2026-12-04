@@ -30,7 +30,7 @@ jobs:
       - run: node scripts/validate-native-assets.mjs
       - name: Compile private engineering APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon
       - run: python scripts/validate-apk.py android/app/build/outputs/apk/debug/app-debug.apk
       - name: Ensure release packaging remains blocked by unresolved provenance
         run: |

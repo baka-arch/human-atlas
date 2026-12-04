@@ -36,3 +36,7 @@ npm run build and npm run android:debug are private engineering commands. Public
 Android CI compiles a debug APK without uploading it as an artifact. Use access-controlled storage for private device testing. Public stores and APK hosting require content clearance and signing review.
 
 Gradle requires a complete JDK. Verify javac and JAVA_HOME when compilation cannot start. The SDK must contain its platforms and build tools with accepted licenses. On restricted machines use writable GRADLE_USER_HOME and ANDROID_USER_HOME directories. Java may need proxy and trusted-CA configuration separately from curl. See ANDROID-VALIDATION.md for actual evidence and hardware checks.
+
+The Vercel configuration also uses build:release. Its deployment check is expected to fail while the ten provenance entries remain unresolved. Engineering validation and Android compilation remain available independently.
+
+On an attached device, run `cd android && ./gradlew connectedDebugAndroidTest` to verify every bundled asset hash through Android AssetManager without networking. The instrumentation APK can be compiled with `./gradlew assembleDebugAndroidTest` even when a device is unavailable.
