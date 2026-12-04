@@ -86,7 +86,11 @@ export function sectionLines(lines,heading){
  let i=s+1,dose=false;
  for(;i<lines.length&&i<s+900;i++){
   const t=lines[i].text.trim();
-  if(dose&&(CAPS_LINE.test(t)&&/[A-Z]{3}/.test(t)&&!/^\(/.test(t)))break;
+  const isCaps=CAPS_LINE.test(t)&&/[A-Z]{3}/.test(t)&&!/^\(/.test(t);
+  if(dose&&isCaps)break;
+  // A section without a Dose paragraph ends where the next heading and its common name begin.
+  const next=lines[i+1]?.text.trim()??'';
+  if(isCaps&&i>s+2&&!t.startsWith(heading)&&/^\([^)]{2,60}\)\s*\d*$/.test(next))break;
   if(/^Dose\b/.test(t))dose=true;
  }
  return lines.slice(s,i);

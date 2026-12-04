@@ -76,21 +76,20 @@ No 1927 line matched any of the entry's old keynotes closely enough, or the reme
 
 None.
 
-## Suspected OCR slips (10)
+## Suspected OCR slips (0)
 
 Shown as printed in the OCR. Check each against the scan before adding a correction.
 
-- `.J`: Nux Vomica modalities p. 478
-- `aZc.]`: Lachesis Mutus modalities p. 390
-- `mentsrual`: Argentum Nitricum modalities p. 75
-- `(Edema`: Apis Mellifica p. 63
-- `Dysmenorrhcea`: Apis Mellifica p. 63
-- `Hydrsemia`: Natrum Muriaticum p. 462
-- `lod.`: Lycopodium relationships p. 412
-- `Aeon.`: Bryonia Alba relationships p. 135; Belladonna relationships p. 115; Sulphur relationships p. 623
-- `Calc, f`: Rhus Toxicodendron relationships p. 555
-- `Acet, a`: Lachesis Mutus relationships p. 390
-
-## OCR corrections (0)
-
 None.
+
+## OCR corrections (9)
+
+- `[Coust.J` → `[Caust.]`
+- `[CaZc.]` → `[Calc.]`
+- `(Edema of labia` → `Œdema of labia`
+- `Dysmenorrhcea` → `Dysmenorrhœa`
+- `Hydrsemia` → `Hydræmia`
+- `Calcar, and Sulphur. lod.` → `Calcar. and Sulphur. Iod.`
+- `Aeon.` → `Acon.`
+- `Calc, fluor.` → `Calc. fluor.`
+- `Acet, ac.` → `Acet. ac.`

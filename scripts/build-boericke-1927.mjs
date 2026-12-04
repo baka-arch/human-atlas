@@ -20,10 +20,21 @@ const REPORT='sources/boericke-1927/BUILD-REPORT.md';
 
 // Mechanical OCR corrections, each checked against the scan. [OCR reading, printed reading].
 export const OCR_FIXES=[
+ ['[Coust.J','[Caust.]'],          // Nux vomica Modalities, p. 478
+ ['[CaZc.]','[Calc.]'],            // Lachesis Modalities, p. 390
+ ['(Edema of labia','Œdema of labia'], // Apis Female, p. 63
+ ['Dysmenorrhcea','Dysmenorrhœa'], // Apis Female, p. 63
+ ['Hydrsemia','Hydræmia'],         // Natrum muriaticum Fever, p. 462
+ ['Calcar, and Sulphur. lod.','Calcar. and Sulphur. Iod.'], // Lycopodium Relationship, p. 412
+ ['Aeon.','Acon.'],                // Bryonia p. 135, Belladonna p. 115, Sulphur p. 623 Relationship
+ ['Calc, fluor.','Calc. fluor.'],  // Rhus toxicodendron Relationship, p. 555
+ ['Acet, ac.','Acet. ac.'],        // Lachesis Relationship, p. 390
 ];
+// Checked and kept as printed: "mentsrual" (Argentum nitricum Modalities, p. 75) and "[Mure.]"
+// (Lachesis Relationship, p. 390) are misprints in the 1927 book itself.
 // Readings that look like OCR slips (ligatures, misread brackets and abbreviations). Listed in
 // the report for proofreading against the scan; not changed until checked.
-const SUSPECT=/\(Edema|[A-Za-z]*(?:sem|hce|scea)[a-z]*|\bAeon\.|\blod\.|\b(?:Calc|Acet), [a-z]|\.J\b|[a-z][A-Z][a-z]*\.\]|mentsrual/g;
+const SUSPECT=/\(Edema|[A-Za-z]*(?:sem|hce|scea)[a-z]*|\bAeon\.|\blod\.|\b(?:Calc|Acet), [a-z]|\.J\b|[a-z][A-Z][a-z]*\.\]/g;
 // Relationship rows of the replaced file, kept as keys (they are the remedies the panel shows).
 const RELATIONSHIP_KEYS=['Nux Vomica','Arsenicum Album','Antimonium Tartaricum','Pulsatilla','Lycopodium','Bryonia Alba','Belladonna',
  'Hepar Sulphuris','Sulphur','Ipecacuanha','Sepia Officinalis','Phosphorus','China Officinalis','Rhus Toxicodendron','Mercurius Solubilis',
@@ -52,7 +63,7 @@ function modalities(sec){
  const rest=sec.text.slice(a);
  const end=rest.search(/\s(?:(?:Relationship|Dose)\.\s?-|(?:Compare|Complementary|Antidotes?|Inimical|Incompatible)\s*:)/);
  const b=a+(end<0?rest.length:end);
- return {text:fix(sec.text.slice(a,b).trim()),page:pageOf(sec.pages,a,b)};
+ return {text:fix(sec.text.slice(a,b).trim()),raw:sec.text.slice(a,b).trim(),page:pageOf(sec.pages,a,b)};
 }
 
 // Complementary, inimical/incompatible and antidote lists from the Relationship paragraph.
@@ -102,10 +113,10 @@ export function build(){
    const lines_=r.keynotes.map(k=>{
     const i=body.indexOf(k);
     if(i<0)throw new Error(`${r.name}: selected keynote not found verbatim in its 1927 section: ${k}`);
-    return {text:fix(k),page:pageOf(sec.pages,i,i+k.length)};
+    return {text:fix(k),raw:k,page:pageOf(sec.pages,i,i+k.length)};
    });
    const mod=modalities(sec);
-   remedies.push({name:r.name,keynotes:lines_,modalities:mod,first:sec.first,last:sec.last});
+   remedies.push({name:r.name,heading:sec.heading,keynotes:lines_,modalities:mod,first:sec.first,last:sec.last});
    keynotes+=lines_.length;entries++;
   }
   return {name:p.name,summary:p.summary,remedies};
@@ -115,12 +126,16 @@ export function build(){
   const sec=get(name);
   const r=sec&&relationships(sec);
   if(!r||!(r.complementary||r.inimical||r.antidotes)){warnings.push(`${name}: no complementary, inimical or antidote list in the 1927 Relationship paragraph`);continue;}
-  rels[name]=r;
+  const [a,b=a]=r.page.split('–').map(Number);
+  if(a<sec.first||b>sec.last)throw new Error(`${name}: relationship page ${r.page} outside its section ${sec.first}–${sec.last}`);
+  rels[name]={...r,heading:sec.heading};
  }
  const suspects=new Map();
  const scan=(t,where)=>{for(const m of t.matchAll(SUSPECT)){if(/^(?:semi|basement)$|resembl/.test(m[0]))continue;const k=m[0];suspects.set(k,[...new Set([...(suspects.get(k)??[]),where])]);}};
  for(const o of organs)for(const p of o.pathologies)for(const r of p.remedies){r.keynotes.forEach(k=>scan(k.text,`${r.name} p. ${k.page}`));if(r.modalities)scan(r.modalities.text,`${r.name} modalities p. ${r.modalities.page}`);}
  for(const [n,r] of Object.entries(rels))for(const k of ['complementary','inimical','antidotes'])(r[k]??[]).forEach(t=>scan(t,`${n} relationships p. ${r.page}`));
+ const used=OCR_FIXES.filter(([a])=>[...organs.flatMap(o=>o.pathologies.flatMap(p=>p.remedies.flatMap(r=>[...r.keynotes.map(k=>k.raw),r.modalities?.raw??'']))),...Object.values(rels).map(r=>r.raw)].some(t=>t.includes(a)));
+ if(used.length!==OCR_FIXES.length)throw new Error('OCR correction no longer matches: '+OCR_FIXES.filter(f=>!used.includes(f)).map(f=>f[0]).join(', '));
  return {hash,organs,rels,keynotes,entries,dropped,warnings,suspects};
 }
 
