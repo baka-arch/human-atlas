@@ -5,5 +5,5 @@
 - Completed — Compared hosted providers, estimated costs and specified optional accounts, migration, offline sync, access controls, privacy and future entitlements.
 - Relevant files — [Architecture proposal](PHASE-9-ARCHITECTURE.md), [local storage contracts](LOCAL-PROFILES.md), app/profile-store.ts and app/learning-model.ts.
 - Validation — Documentation scope and relative links checked. Phase 8 storage fault and regression evidence remains in LOCAL-PROFILES.md. Application tests inapplicable to this proposal.
-- Remaining decisions — Provider approval, pilot region and budget, retention policy, draft conflict UX and shared-device session policy. Direct vendor price pages were restricted; verify current quotes before provisioning.
+- Remaining decisions — Supabase Free approved in principle. Review region, retention, recovery and shared-device policy. Only favorites, bookmarks and completed results enter pilot sync. Drafts stay local. Direct vendor price pages were restricted; verify current quotes before provisioning.
 - Next action — Review the proposal before implementation. Preserve the independent Boericke work and strict release gate.
