@@ -40,3 +40,5 @@ Gradle requires a complete JDK. Verify javac and JAVA_HOME when compilation cann
 The Vercel configuration also uses build:release. Its deployment check is expected to fail while the ten provenance entries remain unresolved. Engineering validation and Android compilation remain available independently.
 
 On an attached device, run `cd android && ./gradlew :app:connectedDebugAndroidTest` to verify every bundled asset hash through Android AssetManager without networking. The instrumentation APK can be compiled with `./gradlew :app:assembleDebugAndroidTest` even when a device is unavailable.
+
+The verified local development APK was 38,466,993 bytes. Its SHA-256 is recorded in ANDROID-VALIDATION.md. A fresh build can have a different checksum because debug signing and archive timestamps are machine-dependent. Always validate the actual generated archive with `python scripts/validate-apk.py android/app/build/outputs/apk/debug/app-debug.apk`.

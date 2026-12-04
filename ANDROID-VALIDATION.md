@@ -47,3 +47,19 @@ Android AAPT expands assets ending in .gz and removes the suffix. Native copy as
 The validation workflow runs on pull requests and pushes to docs/human-atlas-technical-audit. The security job also runs weekly. Android CI builds both the application and instrumentation APK and validates the application archive. It uploads neither APK. The Vercel configuration now invokes strict release validation.
 
 Configure branch protection or a ruleset for the integration branch and main with required reviews, required validate/security/android checks, stale-review dismissal and restricted direct pushes. These repository settings have not been verified or enabled by this change. Content-provenance failure is a distribution block, and should remain separate from the private engineering validation checks.
+
+## Local Android build result
+
+Both `:app:assembleDebug` and `:app:assembleDebugAndroidTest` succeeded using a complete JDK 21, SDK platform 36, build tools 35/36 and the checked-in wrapper. `validate-apk.py` verified every packaged asset against native release `87d30ff6e97a74d5862f4cb5`, including unchanged compressed geometry bytes. The private debug APK is 38,466,993 bytes with SHA-256 `2e8ca473950466b2b282b40dc92a1992e62ea892bdd71246904fe31a62cbb0b5`. It is stored at the standard output location in ANDROID-BUILD.md and excluded from Git and CI uploads.
+
+The unrestricted root instrumentation aggregate also tried building dependency libraries' test APKs and encountered a legacy Kotlin duplicate-class conflict in the generated Cordova shim. The documented and CI command targets the application instrumentation APK explicitly; that application APK compiled successfully. This dependency-test aggregate limitation remains documented for anyone developing tests inside those libraries.
+
+`assembleRelease` failed at `:app:validateContentProvenance` with the ten expected unresolved corpora. No release APK was generated. The complete JDK and SDK were provisioned under temporary workspace directories after resolving the environment's missing compiler and Java networking settings. ADB could not start its daemon because its default user directory is read-only. No emulator, KVM device or physical phone was available, so compiled instrumentation has not been executed on Android.
+
+## Integration validation
+
+Implementation commit 164a73a passed hosted engineering validation in run 47288580597 and Android compilation/archive validation in run 47288580529. Validation ran TypeScript, atlas/clinical/interaction/graphics/learning/provenance validators, all 17 malformed geometry fixtures, the engineering build and release-model checks. Clinical, accessibility, rendering, dissection, study, mobile, native bridge and offline suites ran sequentially. The native bridge suite included corrupted compressed-chunk rejection/retry, migration fallback, a pending-write recovery record, Back confirmation, foreground recovery, durable examinations and picker cancellation. Both dependency audits reported zero vulnerabilities.
+
+The local legacy suites also passed across the final reruns. One earlier clinical click stability timeout passed on rerun with its original assertions and timeout. Chromium contract and browser tests used software WebGL. No native WebView or physical GPU performance result is claimed. The Android instrumentation APK compiled and remains ready for execution on a phone.
+
+Vercel's deployment failure is expected because strict release validation rejects the ten unresolved content records. The private engineering validate, security and android jobs pass independently.
