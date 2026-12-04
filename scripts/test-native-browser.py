@@ -10,6 +10,12 @@ with sync_playwright() as pw:
         args=["--use-angle=swiftshader","--enable-unsafe-swiftshader"])
     context=browser.new_context(viewport={"width":390,"height":844},reduced_motion="reduce")
     context.add_init_script("""
+    if(!localStorage.getItem('mockSeeded')){
+      localStorage.setItem('mockSeeded','true');
+      localStorage.setItem('bhms-theme','night');
+      localStorage.setItem('mockNative.bhms-theme','corrupt');
+      localStorage.setItem('human-atlas.learning.v1','{broken');
+    }
     window.androidBridge={};
     window.nativeEvents={};
     window.nativeCalls=[];
@@ -56,6 +62,8 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Retry chunk 15",exact=True).click()
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
     assert page.evaluate("navigator.serviceWorker.controller===null")
+    assert page.evaluate("localStorage.getItem('mockNative.bhms-theme')==='night'")
+    assert page.evaluate("localStorage.getItem('bhms-theme')==='night'")
     assert page.evaluate("atlasRendering().chunks.every(c=>c==='resident')")
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
     page.get_by_role("button",name="Isolate structure",exact=True).click()
