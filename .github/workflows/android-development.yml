@@ -1,0 +1,41 @@
+name: Android development build
+on:
+  pull_request:
+  push:
+    branches: [docs/human-atlas-technical-audit]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      # ubuntu-24.04 includes JDK 21 and the Android SDK. Require them explicitly.
+      - name: Select Android toolchain
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+      - run: npm ci
+      - run: npm run check
+      - run: npm run android:sync
+      - run: node scripts/validate-native-assets.mjs
+      - name: Compile private engineering APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - run: python scripts/validate-apk.py android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Ensure release packaging remains blocked by unresolved provenance
+        run: |
+          if node scripts/validate-provenance.mjs --release; then
+            echo "Content cleared; review the expected release policy before updating this assertion."
+            exit 1
+          fi
+      # Engineering APKs contain unresolved content. Never upload them as public artifacts.

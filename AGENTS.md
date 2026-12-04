@@ -54,3 +54,9 @@ For section-plane, dissection and label changes, run `python scripts/test-dissec
 For anatomical cards or spotter changes, run `node scripts/validate-learning.mjs` and the production Chromium `scripts/test-study-browser.py <origin>` suite. Keep eligibility and scoring keyed to verified catalogue identities. Keep the live viewer and release-scoped offline pack shared across learning modes.
 
 For mobile graphics changes, run `node scripts/validate-graphics.mjs` and the production `scripts/test-mobile-browser.py <origin>` suite. Measure actual draws, distinguish idle callbacks from rendered frames and keep adaptive resolution independent of anatomical identity. Recheck manual presets, keyboard space, history restoration and permanent departure. See MOBILE-PERFORMANCE.md and NATIVE-APP-READINESS.md.
+
+## Efficient agent sessions
+
+Use [.agents/skills/human-atlas-efficient/SKILL.md](.agents/skills/human-atlas-efficient/SKILL.md) for focused context, implementation and validation. Verify and update [HANDOFF.md](HANDOFF.md) at meaningful checkpoints so another agent can resume. Preserve all requirements above.
+
+For Android work, read ANDROID-BUILD.md and ANDROID-VALIDATION.md. Use npm run android:sync, node scripts/validate-native-assets.mjs and python scripts/validate-apk.py <apk> to verify the native payload. Exercise scripts/test-native-browser.py against the packaged native assets as bridge contract coverage. Keep physical WebView claims separate. Never upload engineering APKs to public CI artifacts. Release tasks must retain strict provenance validation. Keep the application ID stable and original migration records until writes succeed.

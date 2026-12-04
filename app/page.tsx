@@ -1,3 +1,5 @@
+import {verifyNativeResponse} from './native-integrity';
+import {readStored,writeStored} from './native-storage';
 import {qualityModes,readQuality,type Quality} from './graphics';
 import {flushSync} from 'react-dom';
 import {registerAtlasTools} from './agent-tools';
@@ -32,7 +34,7 @@ const initial:SceneState={explode:0,visible:DEFAULT_VISIBLE,selected:[],isolate:
 const MODEL_URL=import.meta.env.VITE_ATLAS_URL || '/models/atlas.json';
 export default function Home(){
  const [quality,setQuality]=useState<Quality>(readQuality);
- useEffect(()=>{try{localStorage.setItem('atlas-quality',quality);}catch{/* Storage can be unavailable in a WebView. */}},[quality]);
+ useEffect(()=>{try{writeStored('atlas-quality',quality);}catch{/* Storage can be unavailable in a WebView. */}},[quality]);
  useEffect(()=>{
   const viewport=window.visualViewport;
   const update=()=>document.documentElement.style.setProperty('--keyboard-inset',
@@ -44,8 +46,8 @@ export default function Home(){
  const retryChunk=useRef<(index:number)=>void>(()=>{});
  const [history,dispatch]=useDissection();
  const [plane,setPlane]=useState(initialPlane);
- const [labels,setLabels]=useState(()=>{try{return localStorage.getItem('atlas-labels')==='true';}catch{return false;}});
- useEffect(()=>{try{localStorage.setItem('atlas-labels',String(labels));}catch{}},[labels]);
+ const [labels,setLabels]=useState(()=>{try{return readStored('atlas-labels')==='true';}catch{return false;}});
+ useEffect(()=>{try{writeStored('atlas-labels',String(labels));}catch{}},[labels]);
  const [learning,setLearning]=useState(false);
  const [studyTarget,setStudyTarget]=useState<string[]|null>(null);
  const learningActive=useRef(false),learningOpener=useRef<HTMLElement|null>(null);
@@ -54,7 +56,7 @@ export default function Home(){
  const detailTitle=useRef<HTMLHeadingElement>(null);
  const [atlas,setAtlas]=useState<Atlas|null>(null),[state,setState]=useState(initial),[progress,setProgress]=useState(0),[error,setError]=useState(''),[panel,setPanel]=useState<'layers'|'search'|'diseases'|'repertory'|'remedies'|'favorites'|'dissection'|null>(null),[detailTab,setDetailTab]=useState<'anatomy'|'clinical'>('anatomy'),[details,setDetails]=useState(false),[about,setAbout]=useState(false),[query,setQuery]=useState(''),[chosen,setChosen]=useState<Inspection|null>(null);
  useEffect(()=>{const abort=new AbortController();setProgress(0);setError('');setAtlas(null);setChosen(null);setDetails(false);setState({...initial,visible:DEFAULT_VISIBLE});
-  offlineStartup.then(()=>fetch(MODEL_URL,{signal:abort.signal})).then(r=>{if(!r.ok)throw new Error('The anatomy catalogue could not be loaded.');return r.json();}).then(data=>setAtlas(data as Atlas)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
+  offlineStartup.then(()=>fetch(MODEL_URL,{signal:abort.signal})).then(async r=>{if(!r.ok)throw new Error('The anatomy catalogue could not be loaded.');await verifyNativeResponse(MODEL_URL,r);return r.json();}).then(data=>setAtlas(data as Atlas)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
   return()=>abort.abort();},[]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!learningActive.current&&e.key==='/'&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)){e.preventDefault();rememberOpener();setPanel('search');setDetails(false);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
  const parts=useMemo(()=>new Map(atlas?.parts.map(p=>[p.id,p])),[atlas]);
@@ -120,6 +122,20 @@ export default function Home(){
  },[panel]);
  const [menu,setMenu]=useState(false),[viewsOpen,setViewsOpen]=useState(false);
  const toolButton=(id:'diseases'|'repertory'|'remedies'|'favorites'|'search',label:string,icon:React.ReactNode,extra?:React.ReactNode)=><Button variant="ghost" className={panel===id?'active':''} onClick={e=>openPanel(id,e.currentTarget)}>{icon}<span>{label}</span>{extra}</Button>;
+ useEffect(()=>{
+  const back=(event:Event)=>{
+   if(learningActive.current)return;
+   if(about){setAbout(false);}
+   else if(menu){setMenu(false);}
+   else if(viewsOpen){setViewsOpen(false);}
+   else if(panel){closePanel();}
+   else if(details){setDetails(false);focusTarget()?.focus();}
+   else return;
+   event.preventDefault();
+  };
+  document.addEventListener('atlas-back',back);
+  return ()=>document.removeEventListener('atlas-back',back);
+ },[about,menu,viewsOpen,panel,details]);
  const closeOverlays=()=>{setMenu(false);setViewsOpen(false);};
  const favorites=useFavorites();
  const theme=useNightTheme();

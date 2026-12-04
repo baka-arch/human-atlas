@@ -1,9 +1,12 @@
+import {appInactive} from './app-state';
+import {exportProgress} from './native-export';
+import {readStored,writeStored} from './native-storage';
 import {useEffect,useMemo,useState} from 'react';
 import type {Atlas,Part} from './anatomy';
 import {available,catalogue,correct,empty,missed,questions,readProgress,readSession,score,source,type Card,type Mode,type Progress,type Question,type Session} from './learning-model';
 
 const progressKey='human-atlas.learning.v1',sessionKey='human-atlas.spotter.v1';
-function stored(key:string,temporary=false){try{return (temporary?sessionStorage:localStorage).getItem(key);}catch{return null;}}
+function stored(key:string,temporary=false){return readStored(key,temporary);}
 function StudyCard({card,parts}:{card:Card;parts:Map<string,Part>}){
  const members=card.elements.map(id=>parts.get(id)!);
  const bounds=[0,1,2].map(axis=>[Math.min(...members.map(p=>p.bounds[0][axis])),Math.max(...members.map(p=>p.bounds[1][axis]))]);
@@ -45,11 +48,11 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
  const canAnswer=!!target&&eligible.includes(target);
  const displayed=session&&!session.finished&&canAnswer?target:tab==='Study cards'&&preview?card:null;
  useEffect(()=>{onTarget(displayed?.elements??null);},[displayed?.id,onTarget]);
- useEffect(()=>{try{if(session)sessionStorage.setItem(sessionKey,JSON.stringify({version:1,session}));else sessionStorage.removeItem(sessionKey);}catch{setNotice('Session recovery is unavailable on this device.');}},[session]);
+ useEffect(()=>{try{writeStored(sessionKey,session?JSON.stringify({version:1,session}):null,true);}catch{setNotice('Session recovery is unavailable on this device.');}},[session]);
  function write(transform:(p:Progress)=>Progress){
   const raw=stored(progressKey);
   const next=transform(raw?readProgress(raw,cards,libraryIds):progress);
-  save(next);try{localStorage.setItem(progressKey,JSON.stringify(next));}catch{setNotice('Progress is available for this visit. Device storage is unavailable.');}
+  save(next);try{writeStored(progressKey,JSON.stringify(next));}catch{setNotice('Progress is available for this visit. Device storage is unavailable.');}
  }
  function finish(s:Session){
   if(s.finished)return;
@@ -63,10 +66,19 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
   if(!session?.deadline||session.finished)return;
   const tick=()=>{const t=Date.now();setNow(t);if(t>=session.deadline!)finish(session);};
   let timer:ReturnType<typeof setInterval>|undefined;
-  const resume=()=>{clearInterval(timer);if(document.hidden)return;tick();timer=setInterval(tick,500);};
-  resume();document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',resume);
-  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',resume);};
+  const resume=()=>{clearInterval(timer);if(appInactive())return;tick();timer=setInterval(tick,500);};
+  resume();document.addEventListener('visibilitychange',resume);document.addEventListener('atlas-app-state',resume);window.addEventListener('pageshow',resume);
+  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',resume);document.removeEventListener('atlas-app-state',resume);window.removeEventListener('pageshow',resume);};
  },[session]);
+ useEffect(()=>{
+  const back=(event:Event)=>{
+   event.preventDefault();event.stopImmediatePropagation();
+   if(session&&!session.finished&&!window.confirm('Pause this examination and return to anatomy? Your answers and deadline will be saved.'))return;
+   close();
+  };
+  document.addEventListener('atlas-back',back,true);
+  return ()=>document.removeEventListener('atlas-back',back,true);
+ },[session,close]);
  function start(){
   const list=questions(cards,eligible,count,system,progress,mode,typed);
   if(!list.length){setNotice('No eligible targets. Check systems, dissection, plane, loading, or missed-question history.');return;}
@@ -83,7 +95,7 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
  function move(i:number){if(session)setSession({...session,index:i});setHint(false);setShowCard(false);}
  const totals=progress.history.flatMap(r=>r.items);
  const breakdown=(items:typeof totals)=>systems.map(s=>{const group=items.filter(i=>byId.get(i.target)?.system===s);const attempted=group.filter(i=>i.outcome!=='unanswered');return group.length?<li key={s}>{s}: {group.filter(i=>i.outcome==='correct').length}/{attempted.length} attempted correct ({attempted.length?Math.round(100*attempted.filter(i=>i.outcome==='correct').length/attempted.length)+'%':'—'}) · {group.length-attempted.length} unanswered</li>:null;});
- function exportFile(){const url=URL.createObjectURL(new Blob([JSON.stringify(progress,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='human-atlas-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+ async function exportFile(){try{await exportProgress(progress);}catch{setNotice('Progress could not be exported. Please retry.');}}
 
  return <section className="learning-panel glass" aria-label="Anatomy learning">
  <header className="panel-heading"><strong>{session&&!session.finished?session.mode:'Anatomy learning'}</strong><button autoFocus onClick={close}>{session&&!session.finished?'Pause and exit':'Close learning'}</button></header>

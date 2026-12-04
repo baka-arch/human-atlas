@@ -1,3 +1,5 @@
+import {nativePlatform} from './platform';
+import {appInactive} from './app-state';
 import {useEffect,useRef,useState} from 'react';
 import {CloudRain,BookOpen,Music,X} from 'lucide-react';
 
@@ -22,8 +24,10 @@ export default function AmbientAudio(){
   let current=true;
   player.volume=.6;
   player.preload='none';
+  const background=()=>{if(appInactive()){player.pause();setActive(null);}};
+  if(nativePlatform()==='android')document.addEventListener('atlas-app-state',background);
   player.play().catch(()=>{if(current)setFailed(active);});
-  return ()=>{current=false;player.pause();player.removeAttribute('src');player.load();};
+  return ()=>{document.removeEventListener('atlas-app-state',background);current=false;player.pause();player.removeAttribute('src');player.load();};
  },[active]);
  const ActiveIcon=STREAMS.find(s=>s.id===active)?.icon??Music;
  const pick=(id:StreamId)=>{setFailed(null);setActive(cur=>cur===id?null:id);};
