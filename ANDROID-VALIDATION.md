@@ -63,3 +63,5 @@ Implementation commit 164a73a passed hosted engineering validation in run 472885
 The local legacy suites also passed across the final reruns. One earlier clinical click stability timeout passed on rerun with its original assertions and timeout. Chromium contract and browser tests used software WebGL. No native WebView or physical GPU performance result is claimed. The Android instrumentation APK compiled and remains ready for execution on a phone.
 
 Vercel's deployment failure is expected because strict release validation rejects the ten unresolved content records. The private engineering validate, security and android jobs pass independently.
+
+The final local sequential runs passed clinical, accessibility, rendering, dissection, study, mobile, offline and native bridge checks. A mobile repeat exposed test-state interference from the earlier label-selection step. That step now restores the label preference, and the pinch test verifies both contacts hit the canvas before waiting for the existing distance threshold. The corrected matrix passed at DPR 1, 2 and 3. The geometry and camera behavior were not changed for this test correction.
