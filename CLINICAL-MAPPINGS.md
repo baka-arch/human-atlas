@@ -47,7 +47,7 @@ These checks establish anatomical identity and catalogue coverage. Pathology-spe
 
 The pinned ontology is Uberon, `src/ontology/uberon-edit.obo` at commit `af7f6b2146f2c138d7b2ef9e84f630a11adc1ec5` (sha256 a3b1cef4…ea22), licensed CC BY 3.0 Unported per the `dcterms-license` header in that file and the repository LICENSE at that commit. Credit: Uberon multi-species anatomy ontology, Mungall et al. (2012), Genome Biology 13:R5, https://doi.org/10.1186/gb-2012-13-1-r5. On 2026-12-04 every Uberon term in the table above was confirmed in the pinned file to carry an `xref:` to the exact FMA ID listed; UBERON:0001756 (middle ear) cross-references FMA:56513, which has no target in this atlas. Only identifiers are cited here; no ontology content ships in the application.
 
-BodyParts3D 4.0 is CC BY 4.0 (provider licence page last updated 2025-02-27); its credit is in public/ATTRIBUTION.md. The category-to-concept selection was made by the maintainer with AI assistance and is project work under the repository MIT license. It has a technical cross-check, not educator or clinical review. See the clinical mappings record in CONTENT-PROVENANCE.md.
+BodyParts3D 4.0 is CC BY 4.0 (provider licence page last updated 2025-02-27); its credit is in public/ATTRIBUTION.md. The category-to-concept selection was first made by the maintainer with AI assistance (tool unconfirmed), then audited and corrected with OpenAI Codex on 2026-11-28 in commit f0e1552. It is project work under the repository MIT license. It has a technical cross-check, not educator or clinical review. See the clinical mappings record in CONTENT-PROVENANCE.md.
 
 ## Regression checks
 
