@@ -15,6 +15,7 @@ with sync_playwright() as pw:
       localStorage.setItem('bhms-theme','night');
       localStorage.setItem('mockNative.bhms-theme','corrupt');
       localStorage.setItem('human-atlas.learning.v1','{broken');
+      localStorage.setItem('atlas.pending.atlas-quality',JSON.stringify({value:'Balanced',revision:'recovery-fixture'}));
     }
     window.androidBridge={};
     window.nativeEvents={};
@@ -62,6 +63,7 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Retry chunk 15",exact=True).click()
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
     assert page.evaluate("navigator.serviceWorker.controller===null")
+    assert page.evaluate("localStorage.getItem('mockNative.atlas-quality')==='Balanced'")
     assert page.evaluate("localStorage.getItem('mockNative.bhms-theme')==='night'")
     assert page.evaluate("localStorage.getItem('bhms-theme')==='night'")
     assert page.evaluate("atlasRendering().chunks.every(c=>c==='resident')")

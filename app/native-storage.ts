@@ -24,7 +24,12 @@ export async function restoreNativeStorage(){
  const {Preferences}=await import('@capacitor/preferences');
  for(const key of keys){
   // A pending journal entry wins over an older native value after process eviction.
-  const pending=webValue('atlas.pending.'+key,false);
+  const journal=webValue('atlas.pending.'+key,false);
+  let pending=journal;
+  try{
+   const record=JSON.parse(journal??'null');
+   if(record&&typeof record.revision==='string')pending=record.value===null?'-':record.value;
+  }catch{/* Accept recovery records from an earlier development build. */}
   const local=webValue(key,false)??webValue(key,key===sessionKey);
   try{
    const native=(await Preferences.get({key})).value;
@@ -49,7 +54,7 @@ export function writeStored(key:string,value:string|null,temporary=false){
   return;
  }
  if(value===null)values.delete(key);else values.set(key,value);
- const journal='atlas.pending.'+key,entry=value??'-';
+ const journal='atlas.pending.'+key,entry=JSON.stringify({value,revision:crypto.randomUUID()});
  try{
   localStorage.setItem(journal,entry);
   if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);
