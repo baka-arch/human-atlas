@@ -3,5 +3,10 @@
   "framework": "vite",
   "buildCommand": "npm run build:release",
   "outputDirectory": "dist",
-  "installCommand": "npm ci"
+  "installCommand": "npm ci",
+  "git": {
+    "deploymentEnabled": {
+      "claude/*": false
+    }
+  }
 }
