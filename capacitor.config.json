@@ -1,6 +1,8 @@
 {
   "appId": "com.drriya.bhmsatlas",
   "appName": "Human Atlas",
+  "android": { "webContentsDebuggingEnabled": false },
+  "loggingBehavior": "none",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"
