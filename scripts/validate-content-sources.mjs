@@ -6,6 +6,8 @@ import {HISTORICAL_NOTICE,citation,contentKind,pageLabel,provenanceLabel,without
 import {ALLEN_ALIASES,ALLEN_REMEDIES,allenRemedy} from '../app/allen-remedies.ts';
 import {execFileSync} from 'node:child_process';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS} from '../app/bhms-pathology-data.ts';
+import {REPERTORY_SUGGESTIONS} from '../app/repertory-suggestions.ts';
+import {MASK,buildQuiz,maskName} from '../app/clinical-quiz.ts';
 
 // 1. No restricted streams or remote audio anywhere in shipped source.
 const shipped=[...readdirSync('app').map(f=>'app/'+f),...readdirSync('public').map(f=>'public/'+f)].filter(f=>/\.(tsx?|js|json|html)$/.test(f));
@@ -153,6 +155,43 @@ for(const s of Object.values(summaryData.sources))assert.ok(FEDERAL.test(s.url)&
 assert.ok(!/statpearls|openstax|wikipedia|ncbi\.nlm\.nih\.gov\/books|\/ency\//i.test(JSON.stringify(summaryData)),'non-commercial or licensed source in pathology summaries');
 assert.equal(provenanceLabel({kind:'modern-medical'},'reviewed-medical'),'Modern medicine · not medically reviewed');
 
+// 9. Repertory suggestions and clinical quiz: only traced phrases and cited clues and hints.
+const boerickeEntries=name=>BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>p.remedies.filter(r=>r.name===name)));
+assert.equal(REPERTORY_SUGGESTIONS.length,15,'suggestion count changed');
+assert.equal(new Set(REPERTORY_SUGGESTIONS.map(s=>s.phrase)).size,15,'duplicate suggestion');
+for(const s of REPERTORY_SUGGESTIONS){
+ const entries=boerickeEntries(s.remedy);assert.ok(entries.length,s.phrase+': unknown remedy '+s.remedy);
+ assert.ok(boericke(s.source),s.phrase+' citation');
+ const lines=entries.flatMap(r=>s.field==='keynote'?r.keynotes.map((k,i)=>[k,r.keynoteSources[i]]):[[r.modalities,r.modalitiesSource]]);
+ assert.ok(lines.some(([t,src])=>t.toLowerCase().includes(s.phrase.toLowerCase())&&src?.page===s.source.page),`${s.phrase} not printed in ${s.remedy} ${s.field}, p. ${s.source.page}`);
+ assert.ok(s.phrase.split(/[^a-z0-9']+/i).some(w=>w.length>2),s.phrase+' has no searchable word');
+}
+const repertorySource=readFileSync('app/repertory.tsx','utf8');
+assert.ok(!/thirst for small sips|sticky discharge|bloating after eating|craves sugar|const SUGGESTIONS/.test(repertorySource),'untraced repertory suggestion phrase');
+assert.ok(!/Oscar|REPERTORY_1927/i.test(repertorySource),"Oscar E. Boericke's repertory stays excluded");
+assert.ok(!/Which remedy fits these keynotes\?/.test(readFileSync('app/clinical-panel.tsx','utf8')),'former quiz prompt of unknown authorship');
+const ALLEN_WORK=ALLEN_REMEDIES[0].source.work;
+let quizCount=0,allenHints=0,modalityHints=0;
+for(const o of BHMS_PATHOLOGY){
+ const items=buildQuiz(o.pathologies,allenRemedy);quizCount+=items.length;
+ for(const q of items){
+  assert.ok(q.prompt.includes(q.pathology),q.id+' prompt names its pathology');
+  assert.ok(q.clues.length>0&&q.clues.every(c=>c.kind==='historical-homeopathy'&&boericke(c.source)),q.id+' clue citations');
+  q.clues.forEach((c,i)=>assert.equal(c.text,maskName(q.answer.keynotes[i],q.answer.name),q.id+' clue is the cited 1927 line'));
+  const nameWords=q.answer.name.replace(/\(.*?\)/g,' ').split(/\s+/).filter(w=>w.length>=4);
+  for(const w of nameWords){
+   assert.ok(!q.clues.some(c=>new RegExp(`\\b${w}\\b`,'i').test(c.text)),q.id+' clue reveals the answer');
+   assert.ok(!new RegExp(`\\b${w}\\b`,'i').test(q.hint.text),q.id+' hint reveals the answer');
+  }
+  if(q.hint.source?.work===ALLEN_WORK){allenHints++;assert.equal(q.hint.source.edition,'2nd ed., 1899');assert.match(q.hint.source.page,/^\d{1,3}$/);}
+  else if(q.hint.source){modalityHints++;assert.deepEqual(q.hint.source,q.answer.modalitiesSource,q.id+' hint cites the Modalities page');}
+  else assert.match(q.hint.text,/^The answer has \d+ words? and begins with/,q.id+' uncited hint must be the project letter clue');
+  assert.ok(!q.answer.reviewedBy&&!q.hint.reviewedBy,'no reviewer is recorded for quiz items');
+ }
+}
+assert.equal(quizCount,BHMS_PATHOLOGY.reduce((n,o)=>n+o.pathologies.reduce((m,p)=>m+p.remedies.length,0),0),'one quiz item per pathology remedy');
+assert.equal(maskName('The acidity of Robinia is marked.','Robinia Pseudacacia'),`The acidity of ${MASK} is marked.`);
+
 const records=[
  ...ALLEN_REMEDIES.flatMap(r=>[r,...r.symptoms]),
  ...BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>[p,...p.remedies])),
@@ -171,4 +210,5 @@ if(built){
  assert.ok(!/New Allen|B\. ?Jain|Pabst Malt/.test(bundle),'modern-edition Allen text in built bundle');
 }
 const sourced=records.filter(r=>r.source||r.reviewedBy).length;
+console.log(`Repertory: ${REPERTORY_SUGGESTIONS.length} traced suggestions. Quiz: ${quizCount} items, ${allenHints} Allen 1899 hints, ${modalityHints} Boericke 1927 hints.`);
 console.log(`${built?'Built output checked. ':''}Ambient audio: ${SOUNDSCAPES.length} generated soundscapes, no remote audio. Provenance: ${records.length} records checked, ${sourced} carry source or review fields.`);
