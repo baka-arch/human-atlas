@@ -31,13 +31,13 @@ Enable airplane mode before the first launch. Anatomy, metadata, study modules a
 
 ## Release protection and troubleshooting
 
-npm run build and npm run android:debug are private engineering commands. Public commands build:release, build:vercel and android:release invoke strict content provenance validation. Gradle tasks containing Release depend on the same gate. iOS copy hooks also check provenance before copying assets. Since the application artwork and repository screenshot rows were documented on 2026-12-04, no content permission row is unresolved; medical, editorial and design review and physical-device testing remain separate release requirements.
+npm run build and npm run android:debug are private engineering commands. Public commands build:release, build:vercel and android:release invoke strict content provenance validation and the separate maintainer release authorization (RELEASE-AUTHORIZATION.json, blocked by default; see RELEASE-AUTHORIZATION.md). Gradle tasks containing Release depend on both gates (validateContentProvenance and validateReleaseAuthorization). iOS copy hooks check both before copying assets. Since the application artwork and repository screenshot rows were documented on 2026-12-04, no content permission row is unresolved; medical, editorial and design review and physical-device testing remain separate release requirements.
 
 Android CI compiles a debug APK without uploading it as an artifact. Use access-controlled storage for private device testing. Public stores and APK hosting require content clearance and signing review.
 
 Gradle requires a complete JDK. Verify javac and JAVA_HOME when compilation cannot start. The SDK must contain its platforms and build tools with accepted licenses. On restricted machines use writable GRADLE_USER_HOME and ANDROID_USER_HOME directories. Java may need proxy and trusted-CA configuration separately from curl. See ANDROID-VALIDATION.md for actual evidence and hardware checks.
 
-The Vercel configuration also uses build:release, so its strict provenance check now passes and Vercel can produce a deployment. vercel.json disables Vercel Git deployments for `claude/*` task branches so agent pushes do not publish previews; deploying any other branch remains a maintainer decision. Engineering validation and Android compilation remain available independently.
+The Vercel configuration also uses build:release, so Vercel builds fail at the release authorization gate until the maintainer authorizes the web target, and vercel.json disables Vercel Git deployments on every branch. Dashboard settings that keep branches without this file from deploying are listed in RELEASE-AUTHORIZATION.md. Engineering validation and Android compilation remain available independently.
 
 On an attached device, run `cd android && ./gradlew :app:connectedDebugAndroidTest` to verify every bundled asset hash through Android AssetManager without networking. The instrumentation APK can be compiled with `./gradlew :app:assembleDebugAndroidTest` even when a device is unavailable.
 
