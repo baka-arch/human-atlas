@@ -43,3 +43,7 @@ next-env.d.ts
 
 # historical source scans (commit OCR text only, never the PDF)
 /sources/**/*.pdf
+
+# python bytecode from agent skill scripts
+__pycache__/
+*.pyc

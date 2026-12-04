@@ -10,3 +10,11 @@ Verify this checkpoint against Git and current PR status before resuming. Keep v
 - Next action — Maintainer review of the PR.
 
 Replace stale entries at meaningful checkpoints instead of appending conversation history. Preserve security, licensing, integrity and regression requirements through AGENTS.md. Record failures, limitations and the first unfinished action.
+
+## Parallel checkpoint: UI/UX design tooling
+
+Kept separate so concurrent content and release checkpoints above are not overwritten.
+
+- Branch chore/ui-ux-design-skills from integration da44ce9. Development tooling and documentation only, plus two Tailwind `@source not` lines in app/globals.css that keep skill text out of the production CSS (built CSS hash identical to integration).
+- Added: human-atlas-design skill; vendored ui-ux-pro-max, impeccable (instructions only, no engine) and web-design-guidelines in .agents/skills with .claude/skills symlinks; optional Emil (4 skills) and Sakuga VFX reference in .agents/optional-skills; PRODUCT.md; DESIGN.md (Current vs Proposed); .agents/THIRD-PARTY-SKILLS.md; .agents/skills-lock.json; scripts/validate-agent-skills.mjs.
+- Next action — Maintainer review of the PR and of DESIGN.md Proposed items before the redesign milestone starts.
