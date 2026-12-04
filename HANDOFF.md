@@ -8,3 +8,11 @@ Verify the current revision and PR status before resuming. Keep verbose test log
 - Release controls — Strict provenance passes. Separate [release authorization](RELEASE-AUTHORIZATION.md) blocks web, Android and iOS distribution, and integration disables Vercel Git deployments. Both CI workflows retain the release-gate checks and private engineering builds. Follow the release doc for dashboard settings and older branches.
 - Validation — Prior integration logs are in /tmp/ha9-integration and sign-out logs in /tmp/ha9-logout. This reconciliation records local logs in /tmp/ha9-pr22 and hosted results in PR #17. Runtime auth tests use isolated GoTrue or synthetic Chromium responses and a simulated Android vault.
 - Remaining — Review PR #17. Before enrolling private pilot users, verify live Google, SMTP, Android App Links and on-device Keystore behavior using [AUTH-PILOT.md](AUTH-PILOT.md). Keep account import and cloud sync outside this milestone.
+
+## Parallel checkpoint: UI/UX design tooling
+
+Kept separate so concurrent checkpoints above are not overwritten.
+
+- Branch chore/ui-ux-design-skills (PR #23) from integration da44ce9, reconciled with eff2fa0 (PR #17 merge). Development tooling and documentation only, plus two Tailwind `@source not` lines in app/globals.css that keep skill text out of the production CSS (approved by the maintainer 2026-12-04 as a narrow scope exception; dist byte-identical to integration when built at the same path).
+- Added: human-atlas-design skill; vendored ui-ux-pro-max, impeccable (instructions only, no engine) and web-design-guidelines in .agents/skills with .claude/skills symlinks; optional Emil (4 skills) and Sakuga VFX reference in .agents/optional-skills; PRODUCT.md; DESIGN.md (Current vs Proposed); .agents/THIRD-PARTY-SKILLS.md; .agents/skills-lock.json; scripts/validate-agent-skills.mjs.
+- Next action — Maintainer review of PR #23 and of DESIGN.md Proposed items before the redesign milestone starts. The redesign itself has not begun.

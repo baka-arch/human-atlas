@@ -44,3 +44,4 @@ next-env.d.ts
 # historical source scans (commit OCR text only, never the PDF)
 /sources/**/*.pdf
 __pycache__/
+*.pyc
