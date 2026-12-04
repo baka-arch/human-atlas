@@ -60,8 +60,14 @@ def provenanceGate = tasks.register('validateContentProvenance', Exec) {
     workingDir rootProject.projectDir.parentFile
     commandLine 'node', 'scripts/validate-provenance.mjs', '--release'
 }
+// Public release also needs the maintainer's explicit authorization, separate from content clearance.
+def releaseAuthorizationGate = tasks.register('validateReleaseAuthorization', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/validate-release-authorization.mjs', 'android'
+}
+def releaseGates = ['validateContentProvenance', 'validateReleaseAuthorization']
 tasks.configureEach { task ->
-    if (task.name.toLowerCase().contains('release') && task.name != 'validateContentProvenance') {
-        task.dependsOn(provenanceGate)
+    if (task.name.toLowerCase().contains('release') && !releaseGates.contains(task.name)) {
+        task.dependsOn(provenanceGate, releaseAuthorizationGate)
     }
 }

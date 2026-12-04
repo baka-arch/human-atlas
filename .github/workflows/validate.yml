@@ -24,10 +24,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: node scripts/validate-provenance.mjs --release
+      - run: node scripts/test-release-gates.mjs
+      - run: node scripts/validate-release-authorization.mjs
       - run: node scripts/test-auth-config.mjs
       - run: scripts/test-account-ownership.sh
       - run: python3 scripts/test-local-auth.py
-      - run: node scripts/validate-provenance.mjs
       - run: node scripts/validate-content-sources.mjs
       - run: node scripts/test-atlas-integrity.mjs
       - run: node scripts/validate-graphics.mjs

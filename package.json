@@ -10,11 +10,11 @@
     "build": "vite build",
     "build:vercel": "npm run build:release",
     "check": "tsc --noEmit",
-    "build:release": "node scripts/validate-provenance.mjs --release && vite build",
+    "build:release": "node scripts/validate-provenance.mjs --release && node scripts/validate-release-authorization.mjs web && vite build",
     "capacitor:copy:after": "node scripts/package-native.mjs",
     "android:sync": "npm run build && node scripts/validate-release-models.mjs && cap sync android",
     "android:debug": "npm run android:sync && cd android && ./gradlew assembleDebug",
-    "android:release": "npm run build:release && cap sync android && cd android && ./gradlew assembleRelease",
+    "android:release": "node scripts/validate-provenance.mjs --release && node scripts/validate-release-authorization.mjs android && vite build && cap sync android && cd android && ./gradlew assembleRelease",
     "capacitor:copy:before": "node scripts/native-copy-before.mjs"
   },
   "dependencies": {
