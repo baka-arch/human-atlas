@@ -61,7 +61,7 @@ Shared design record for Claude, Codex and reviewers. Read [PRODUCT.md](PRODUCT.
 
 This file has two parts. **Current** describes what ships on the integration branch and is binding. **Proposed** lists changes awaiting the maintainer's visual approval and is not binding. Frontmatter tokens describe Current only. Source of truth for values is `app/globals.css`; if this file and the code disagree, the code wins and this file gets corrected.
 
-Current was recorded from `app/globals.css`, `components/ui` and `web/index.html` at integration commit `da44ce9` (2026-12-04). It has not been re-measured in a browser for this document.
+Current was recorded from `app/globals.css`, `components/ui` and `web/index.html` at integration commit `da44ce9` and rechecked against `eff2fa0` (PR #17 merge, 2026-12-04): those merges added the brand mark and an unstyled pilot account section, and changed no shared styles. It has not been re-measured in a browser for this document.
 
 # Current
 
@@ -104,6 +104,8 @@ Base radius 0.75rem. Surfaces 16px (14px on phones), controls 9 to 10px, segment
 - Primary action: filled slate, white text, 9px radius, 44px minimum height. Secondary: quiet text button.
 - Segmented presets, switches per system row, slider for explode with a 16px thumb, tabs inside the detail sheet, combobox search, sheets for detail and about, remedy cards with a teal left border.
 - Provenance badges, source links and content notices appear in the detail sheet, clinical panels and about sheet.
+- Pilot account section (`app/auth/account.tsx`): lazy-loaded inside the local profile manager only when a pilot is configured. It uses shadcn `Button` and native labels and inputs, with no custom styles yet.
+- Brand mark: slate rounded-square icon with a globe-like line figure (`public/favicon.svg`). It is used for the favicon, the PWA and Android launcher icons, and the splash screen.
 
 ## Motion
 
@@ -128,6 +130,7 @@ Nothing here is approved. Each entry needs: problem, proposal, screenshots or mo
 | P-2 | Verify and fix night-theme token application (see Colors) and check AA contrast in both themes | Idea, needs browser verification |
 | P-3 | Decide whether to bundle a local copy of Inter (licence and offline cache impact) or formally adopt the system font stack | Idea |
 | P-4 | Native interaction pass for Android (system back for sheets, predictive back, haptics) and an iOS plan | Idea, depends on Android validation |
+| P-5 | Style the pilot account section (email code, Google, sign-out) to match the local profile manager, including focus, error and busy states | Idea, after pilot verification |
 
 # Decision log
 

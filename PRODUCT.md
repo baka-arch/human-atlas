@@ -31,14 +31,15 @@ A real, selectable anatomy model (BodyParts3D 4.0, 2,234 meshes, 3,432 named con
 
 ## Capabilities and Constraints
 
-- Confirmed features: orbit, zoom and select anatomy; system layers and presets; explode and isolate; search; detail sheet with cited explanations; labels and section-plane dissection; clinical tab, disease index, remedy index and compare, repertory matcher; study cards, spotter exams and favorites; local profiles; day and night themes; optional generated ambient audio; optional WebMCP tools.
+- Confirmed features: orbit, zoom and select anatomy; system layers and presets; explode and isolate; search; detail sheet with cited explanations; labels and section-plane dissection; clinical tab, disease index, remedy index and compare, repertory matcher; study cards, spotter exams and favorites; local profiles; optional pilot account sign-in (email one-time code, Google), shown only when a pilot is configured, with study records kept on the device; day and night themes; optional generated ambient audio; optional WebMCP tools.
 - Stack: React 19, Vite, Three.js, Tailwind CSS 4 with shadcn/Base UI components, lucide-react icons, Capacitor 8 for Android. Preserve this architecture.
-- Planned, not built: authentication, synced personalized profiles, premium subscriptions, iOS app. Design for them only through approved proposals.
-- Constraints: no runtime design dependencies, remote fonts or CDNs; renderer performance and native lifecycle behavior are protected by regression suites; the content provenance release gate is never bypassed.
+- Planned, not built: account import and cloud sync, personalized profiles across devices, premium subscriptions, iOS app. The authentication foundation exists but is unverified with live services (AUTH-PILOT.md). Design for these only through approved proposals.
+- Constraints: no runtime design dependencies, remote fonts or CDNs; renderer performance and native lifecycle behavior are protected by regression suites; the content provenance gate and the separate release authorization (RELEASE-AUTHORIZATION.md) are never bypassed.
 
 ## Brand Commitments
 
-- Name: Human Atlas. Android packaging uses the application ID `com.drriya.bhmsatlas`; keep it stable.
+- Name: Human Atlas. Mark: the original Human Atlas logo from `scripts/build-brand-assets.mjs` (CONTENT-PROVENANCE.md, Application artwork); do not redraw it without approval.
+- Name and packaging: Android packaging uses the application ID `com.drriya.bhmsatlas`; keep it stable.
 - Voice: calm, precise, educational. Historical homeopathic texts are labeled as historical, separate from modern medical summaries.
 - Attribution is part of the product: BodyParts3D (CC BY 4.0), upstream ashemag/human-atlas (MIT), and per-record content sources stay visible.
 
