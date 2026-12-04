@@ -15,6 +15,14 @@ Source OBJ comments mention an older CC BY-SA 2.1 Japan license. The official cu
 
 BodyParts3D represents an adult male reference anatomy based on TARO MRI and anatomical illustration refinements. It is not a complete model of every possible human anatomical structure or variation. This interface is educational and is not a clinical tool.
 
+## Ontology cross-references
+
+Clinical navigation targets were cross-checked against Uberon (CC BY 3.0 Unported), revision af7f6b2146f2c138d7b2ef9e84f630a11adc1ec5. Mungall et al. (2012), Uberon, an integrative multi-species anatomy ontology. Genome Biology 13:R5. https://doi.org/10.1186/gb-2012-13-1-r5. No ontology content is redistributed; see CLINICAL-MAPPINGS.md in the repository.
+
+## Anatomy text sources
+
+System overviews and structure explanations are original wording based on US federal educational pages, cited with each text in the app: SEER Training Modules, originally published by the National Cancer Institute (https://www.training.seer.cancer.gov/); courtesy: National Eye Institute, National Institutes of Health (NEI/NIH); National Institute on Deafness and Other Communication Disorders; and National Institute of Neurological Disorders and Stroke. These agencies have not reviewed or endorsed this application. The texts have not been medically reviewed.
+
 ## Historical assets (not included in the current release)
 
 Earlier repository revisions included female reference anatomy: Kristen Browne and Heidi Schlehlein, Human Reference Atlas / HuBMAP, *3D Reference Organ Set for Female v1.5* (2023). CC BY 4.0. Geometry adapted for this viewer.

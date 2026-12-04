@@ -531,3 +531,4 @@ html.night .profile-error{color:#f4b8ad!important}
 html.night .profile-sheet,html.night .profile-sheet button{color:#e4ecee}
 html.night .profile-sheet [data-slot=sheet-description]{color:#acbec7}
 html.night .profile-current{color:#8fc4be}
+.anatomy-sources a{text-decoration:underline;text-underline-offset:2px}

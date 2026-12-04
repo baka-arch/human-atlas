@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS} from '../app/bhms-pathology-data.ts';
 import {REPERTORY_SUGGESTIONS} from '../app/repertory-suggestions.ts';
 import {MASK,buildQuiz,maskName} from '../app/clinical-quiz.ts';
+import {ANATOMY_NOTICE,EXPLANATIONS,EXPLANATION_SOURCES,SYSTEMS,explanationRecord} from '../app/anatomy.ts';
 
 // 1. No restricted streams or remote audio anywhere in shipped source.
 const shipped=[...readdirSync('app').map(f=>'app/'+f),...readdirSync('public').map(f=>'public/'+f)].filter(f=>/\.(tsx?|js|json|html)$/.test(f));
@@ -209,6 +210,30 @@ if(built){
  assert.ok(!/somafm|relaxfm|streamafrica/i.test(bundle),'restricted stream host in built bundle');
  assert.ok(!/New Allen|B\. ?Jain|Pabst Malt/.test(bundle),'modern-edition Allen text in built bundle');
 }
+// 10. Anatomy explanations: original wording from cited US federal pages (or the shipped model
+// catalogue for statements about this atlas), never marked reviewed, none of the untraced inherited text.
+const ANATOMY_HOSTS=/^https:\/\/(www\.training\.seer\.cancer\.gov|www\.nei\.nih\.gov|www\.nidcd\.nih\.gov|www\.ninds\.nih\.gov)\//;
+const INHERITED=/supporting framework of the body|generate movement by pulling|muscular pump with four chambers|contribute to special senses|heart drives blood through|Superficial and deep networks|carry and process signals|airways conduct air|absorbs nutrients and water, and moves|filter blood and regulate fluid|return excess tissue fluid|coordinate processes such as|structures represented here contribute|outer anatomical reference|Cartilage, ligaments, and other connective|concentrated intracranially|large organ beneath the right side|interconnected regions|stores and mixes food|lymphoid organ in the upper left|abdominal organ with digestive and endocrine|muscular reservoir in the pelvis|main airway connecting the larynx|broad muscle separating|A muscular pump in the chest\./;
+assert.deepEqual(Object.keys(EXPLANATIONS).sort(),['brain','diaphragm','heart','liver','nervous system','pancreas','spleen','stomach','trachea','urinary bladder'],'explanation keys changed');
+assert.deepEqual(Object.keys(EXPLANATION_SOURCES).sort(),Object.keys(EXPLANATIONS).sort(),'every explanation needs sources');
+assert.equal(SYSTEMS.length,15,'system count changed');
+assert.ok(/Not medically reviewed; not diagnosis or treatment advice\.$/.test(ANATOMY_NOTICE));
+const anatomyTexts=[...SYSTEMS.map(s=>[s.id,s.description,s.sources]),...Object.entries(EXPLANATIONS).map(([k,t])=>[k,t,EXPLANATION_SOURCES[k]])];
+for(const [id,text,sources] of anatomyTexts){
+ assert.ok(text.length>=100&&!INHERITED.test(text),id+': untraced inherited anatomy wording');
+ assert.ok(sources?.length,id+' anatomy sources');
+ assert.ok(sources.some(s=>s.url),id+': at least one cited public page');
+ for(const s of sources){
+  assert.ok(s.work&&s.edition,id+' anatomy source fields');
+  assert.ok(s.url?ANATOMY_HOSTS.test(s.url)&&/accessed \d{4}-\d{2}-\d{2}$/.test(s.edition):/atlas\.json/.test(s.work)&&/CC BY 4\.0/.test(s.edition),id+' anatomy source '+s.work);
+ }
+}
+assert.ok(!/openstax|wikipedia|statpearls|\/ency\/|ncbi\.nlm\.nih\.gov\/books/i.test(readFileSync('app/anatomy.ts','utf8')),'non-commercial or licensed source in anatomy texts');
+assert.equal(explanationRecord('Heart','cardiac')?.sources,EXPLANATION_SOURCES.heart);
+assert.equal(explanationRecord('femur','skeletal')?.sources,SYSTEMS[0].sources);
+const pageSource=readFileSync('app/page.tsx','utf8');
+assert.ok(pageSource.includes('explanationRecord(chosen.name,selected.system)')&&pageSource.includes('{ANATOMY_NOTICE}'),'detail sheet must show anatomy sources and the notice');
+console.log(`Anatomy: ${anatomyTexts.length} explanations, each cited, none marked reviewed.`);
 const sourced=records.filter(r=>r.source||r.reviewedBy).length;
 console.log(`Repertory: ${REPERTORY_SUGGESTIONS.length} traced suggestions. Quiz: ${quizCount} items, ${allenHints} Allen 1899 hints, ${modalityHints} Boericke 1927 hints.`);
 console.log(`${built?'Built output checked. ':''}Ambient audio: ${SOUNDSCAPES.length} generated soundscapes, no remote audio. Provenance: ${records.length} records checked, ${sourced} carry source or review fields.`);
