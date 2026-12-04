@@ -40,3 +40,6 @@ next-env.d.ts
 /outputs/
 /work/
 *.tsbuildinfo
+
+# historical source scans (commit OCR text only, never the PDF)
+/sources/**/*.pdf
