@@ -72,6 +72,16 @@ public class AtlasAuthPlugin extends Plugin {
         } catch (Exception e) { call.reject("Device credential storage unavailable"); }
     }
     @PluginMethod
+    public void clear(PluginCall call) {
+        try {
+            String project = call.getString("project", "");
+            if (!project.matches("[a-z0-9]+")) throw new IllegalArgumentException();
+            if (!records().edit().remove(project + ".session").remove(project + ".pending")
+                .remove(project + ".verifier").commit()) throw new java.io.IOException();
+            call.resolve();
+        } catch (Exception e) { call.reject("Device credentials could not be cleared"); }
+    }
+    @PluginMethod
     public void browse(PluginCall call) {
         try {
             Uri url = Uri.parse(call.getString("url",""));

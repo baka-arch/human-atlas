@@ -15,14 +15,20 @@ export interface AccountProvider {
 export function createProvider(config:Pilot):AccountProvider {
   const native=nativePlatform()==='android';
   const redirect='https://'+config.host+(native?'/auth/android':'/');
-  const sdkKey='atlas-'+crypto.randomUUID();
-  const store=authStorage(config.project,native,sdkKey);
   const authUrl=config.project+'/auth/v1';
   const request:typeof fetch=(input,init)=>fetch(input,{
     ...init,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'
   });
-  const client=new AuthClient({url:authUrl,headers:{apikey:config.key},fetch:request,
-    experimental:{appendPkceFlowIdToRedirects:true},flowType:'pkce',detectSessionInUrl:false,storageKey:sdkKey,storage:store.adapter});
+  function openClient() {
+    const storageKey = 'atlas-'+crypto.randomUUID();
+    const store = authStorage(config.project,native,storageKey);
+    const client = new AuthClient({url:authUrl,headers:{apikey:config.key},fetch:request,
+      experimental:{appendPkceFlowIdToRedirects:true},flowType:'pkce',detectSessionInUrl:false,storageKey,storage:store.adapter});
+    const {data:{subscription}} = client.onAuthStateChange((event,session)=>{
+      if(event!=='INITIAL_SESSION'||session) changed(session);
+    });
+    return {client,store,subscription};
+  }
   const listeners=new Set<()=>void>();
   let view={email:'',message:'',hasSession:false},generation=0,expiry=0;
   let operation=false;
@@ -47,8 +53,10 @@ export function createProvider(config:Pilot):AccountProvider {
       expiry=window.setTimeout(()=>{if(ticket===generation)publish('','Session expired. Sign in again.');},remaining);
     }).catch(()=>{if(ticket===generation)publish('','Account verification unavailable.');});
   }
-  client.onAuthStateChange((_event,session)=>{changed(session);});
+  let {client,store,subscription} = openClient();
+  let clearing = false;
   function revalidate(){
+    if(clearing) return;
     const ticket=generation;
     void client.getSession().then(({data})=>{if(ticket===generation)changed(data.session);})
       .catch(()=>{if(ticket===generation)changed(null);});
@@ -103,11 +111,33 @@ export function createProvider(config:Pilot):AccountProvider {
       if(native)await vault.browse({url:data.url});else location.assign(data.url);
     }),
     signOut:()=>run(async()=>{
-      ++generation;clearTimeout(expiry);publish('');
-      await store.write('pending',null);
-      await store.write('verifier',null);
-      const {error}=await client.signOut({scope:'local'});
-      if(error)throw error;
+      const ticket = ++generation;
+      clearTimeout(expiry);
+      clearing = true;
+      subscription.unsubscribe();
+      void client.dispose();
+      let session: string|null;
+      try {
+        session = await store.clear();
+      } catch {
+        publish('','Device credentials could not be cleared. Retry sign-out.',true);
+        throw new Error('Credential storage unavailable');
+      }
+      ({client,store,subscription} = openClient());
+      clearing = false;
+      publish('','',false);
+      // Use the last access token directly. The SDK's signOut can wait for an
+      // expired session to refresh before touching local storage.
+      let token: unknown;
+      try {token = session && JSON.parse(session)?.access_token;} catch {return;}
+      if(typeof token !== 'string') return;
+      const unconfirmed = ()=>{
+        if(generation===ticket)publish('','Signed out on this device. Server revocation could not be confirmed.',false);
+      };
+      void request(authUrl+'/logout?scope=local',{
+        method:'POST',headers:{apikey:config.key,Authorization:'Bearer '+token},
+        signal:AbortSignal.timeout(8000)
+      }).then(response=>{if(!response.ok)unconfirmed();}).catch(unconfirmed);
     })
   };
 }

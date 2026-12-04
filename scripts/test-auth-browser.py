@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
-from browser_profile import complete_onboarding
+from browser_profile import complete_onboarding, profile_key
 
 root = Path(sys.argv[1]).resolve()
 origin = 'https://pilot.example.org'
@@ -126,6 +126,10 @@ with sync_playwright() as pw:
             return {}
         if method=='getLaunchUrl':
             return {'url':launch_url.pop()} if launch_url else {}
+        if method=='clear':
+            for name in ('session','pending','verifier'):
+                records.pop(options['project']+'.'+name,None)
+            return {}
         key=options['key']
         if method=='read': return {'value':records.get(key)}
         if options.get('value') is None: records.pop(key,None)
@@ -134,7 +138,7 @@ with sync_playwright() as pw:
     context.expose_function('testVault',bridge)
     context.add_init_script("""window.androidBridge={};window.Capacitor={
       getPlatform:()=> 'android',
-      PluginHeaders:[{name:'AtlasAuth',methods:['read','write','browse'].map(name=>({name,rtype:'promise'}))},
+      PluginHeaders:[{name:'AtlasAuth',methods:['read','write','clear','browse'].map(name=>({name,rtype:'promise'}))},
         {name:'Preferences',methods:['get','set','remove'].map(name=>({name,rtype:'promise'}))},
         {name:'App',methods:['getLaunchUrl','getState'].map(name=>({name,rtype:'promise'})).concat([{name:'addListener',rtype:'callback'}])}],
       nativeCallback:(plugin,method,options,cb)=>{if(options.eventName==='appUrlOpen')window.deliverLink=cb;return 'test-listener';},
@@ -181,5 +185,88 @@ with sync_playwright() as pw:
     signed()
     assert calls.count('token')==2
     assert 'atlasfixture.verifier' not in records and 'atlasfixture.pending' not in records
+    learning = {
+        profile_key(page,'bhms-exam-favorites'):'[{"organ":"Ear","key":"Ear::"}]',
+        profile_key(page,'human-atlas.learning.v1'):'{"version":1,"bookmarks":["FMA15900"],"favorites":[],"history":[]}',
+        profile_key(page,'human-atlas.spotter.v1'):'{"version":1,"session":{"id":"offline-fixture","deadline":1900000000000}}'
+    }
+    page.evaluate("values=>Object.entries(values).forEach(([key,value])=>localStorage.setItem(key,value))",learning)
+    logout = page.get_by_role('button',name='Sign out or switch account')
+    sign_in = page.get_by_role('button',name='Send email code')
+
+    def seed_handshake():
+        records['atlasfixture.pending']=json.dumps({'flow':parse_qs(urlsplit(good).query)['sb_flow_id'][0],'deadline':int(time.time()*1000)+60000})
+        records['atlasfixture.verifier']='fixture-verifier'
+
+    def cleared():
+        expect(sign_in).to_be_enabled()
+        assert not records, 'Native vault still holds session or handshake records'
+        assert page.evaluate("keys=>Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]))",list(learning))==learning
+
+    def restart_signed_out():
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        cleared()
+        launch_url.append(good)
+        page.reload()
+        manage()
+        cleared()
+        expect(logout).to_have_count(0)
+
+    def sign_in_again():
+        page.get_by_label('Email address').fill(user['email'])
+        sign_in.click()
+        page.get_by_label('One-time code').fill('654321')
+        page.get_by_role('button',name='Verify code').click()
+        signed()
+
+    failures=[]
+    def fail_logout(route):
+        failures.append(503)
+        route.fulfill(status=503,json={'message':'Fixture outage'})
+
+    seed_handshake()
+    page.route(api+'/auth/v1/logout*',fail_logout)
+    logout.click()
+    cleared()
+    expect(page.get_by_text('Server revocation could not be confirmed.',exact=False)).to_be_visible()
+    assert failures==[503]
+    restart_signed_out()
+    page.unroute(api+'/auth/v1/logout*',fail_logout)
+
+    sign_in_again()
+    seed_handshake()
+    def offline_logout(route):
+        failures.append('offline')
+        route.abort('internetdisconnected')
+    page.route(api+'/auth/v1/logout*',offline_logout)
+    context.set_offline(True)
+    logout.click()
+    cleared()
+    expect(page.get_by_text('Server revocation could not be confirmed.',exact=False)).to_be_visible()
+    assert failures==[503,'offline']
+    context.set_offline(False)
+    page.unroute(api+'/auth/v1/logout*',offline_logout)
+    restart_signed_out()
+
+    sign_in_again()
+    seed_handshake()
+    refresh=[]
+    page.route(api+'/auth/v1/token?grant_type=refresh_token',lambda route:refresh.append(route))
+    stale=json.loads(records['atlasfixture.session'])
+    stale['expires_at']=int(time.time())-1
+    records['atlasfixture.session']=json.dumps(stale)
+    with page.expect_request(lambda req:'grant_type=refresh_token' in req.url):
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+    logout.click()
+    cleared()  # Must complete with the refresh response still blocked.
+    assert len(refresh)==1
+    stale.update(access_token='late-access',refresh_token='late-refresh',expires_at=int(time.time())+3600)
+    with page.expect_response(lambda response:'grant_type=refresh_token' in response.url) as late:
+        refresh[0].fulfill(json=stale)
+    assert late.value.ok
+    page.unroute(api+'/auth/v1/token?grant_type=refresh_token')
+    restart_signed_out()
+    assert calls.count('token')==2, 'Cleared OAuth callback was exchanged again'
+    print('Native bridge sign-out passed offline, after HTTP 503 and during a held refresh. Learning data preserved.')
     browser.close()
 print('Mock OTP, Google S256 exchange, account switch, memory-only session, late identity response, rejected callbacks, replay and Android bridge restart passed.')
