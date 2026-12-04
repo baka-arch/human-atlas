@@ -3,9 +3,9 @@ import {Check,X,Plus,Search,SlidersHorizontal} from 'lucide-react';
 import {Badge} from '@/components/ui/badge';
 import {BHMS_PATHOLOGY,type Remedy} from './bhms-pathology-data';
 import {ALLEN_REMEDIES} from './allen-remedies';
+import {REPERTORY_SUGGESTIONS,suggestionCitation} from './repertory-suggestions';
 import {HistoricalNotice,KeynoteList,ProvenanceBadge} from './provenance-badge';
 
-const SUGGESTIONS=['burning pain','worse at night','thirst for small sips','worse from motion','better from warmth','craves sugar','sour eructations','after midnight','sticky discharge','red sand in urine','left-sided','stitching pains','better from cold applications','bloating after eating','never-get-done feeling'];
 
 interface Hit{organ:string;pathology:string;remedy:Remedy;score:number}
 
@@ -80,8 +80,8 @@ export default function RepertoryMatcher(){
    <button type="button" className={mode==='keywords'?'active':''} onClick={()=>setMode('keywords')}><Search size={13}/>Keywords</button>
   </div>
   {mode==='keywords'?<div className="repertory-panel">
-   <div className="repertory-input-wrap"><Search size={16}/><input autoFocus className="repertory-input" value={query} placeholder='e.g. "burning pain worse at night"…' onChange={e=>setQuery(e.target.value)} aria-label="Repertory keywords"/></div>
-   <div className="repertory-chips">{SUGGESTIONS.map(s=><button key={s} type="button" className={query===s?'active':''} onClick={()=>setQuery(query===s?'':s)}>{s}</button>)}</div>
+   <div className="repertory-input-wrap"><Search size={16}/><input autoFocus className="repertory-input" value={query} placeholder='e.g. "burning relieved by heat"…' onChange={e=>setQuery(e.target.value)} aria-label="Repertory keywords"/></div>
+   <div className="repertory-chips">{REPERTORY_SUGGESTIONS.map(({phrase},n)=><button key={phrase} type="button" title={suggestionCitation(REPERTORY_SUGGESTIONS[n])} className={query===phrase?'active':''} onClick={()=>setQuery(query===phrase?'':phrase)}>{phrase}</button>)}</div>
    {query&&<p className="repertory-count">{hits.length?`${hits.length} matching remed${hits.length===1?'y':'ies'}`:'No remedies match those keywords — try fewer or broader terms.'}</p>}
    <div className="repertory-results">
     {hits.map(h=><div className="remedy-card" key={`${h.organ}-${h.pathology}-${h.remedy.name}`}>
@@ -105,7 +105,7 @@ export default function RepertoryMatcher(){
      <ProvenanceBadge record={h.remedy} kind="historical-homeopathy"/>
      <KeynoteList remedy={h.remedy}/>
     </div>)}
-    {symptoms.length>0&&multiHits.length===0&&<p className="favorites-empty">Try a broader phrasing — e.g. “burning pain” instead of “burning epigastric pain at 3 a.m.”. The Keywords tab ranks by best partial match if nothing covers every symptom.</p>}
+    {symptoms.length>0&&multiHits.length===0&&<p className="favorites-empty">Try a broader phrasing — e.g. “stitching pains” instead of a long phrase with location and time. The Keywords tab ranks by best partial match if nothing covers every symptom.</p>}
    </div>
   </div>}
  </div>;

@@ -1,10 +1,11 @@
 import {useProfile} from './profile-context';
 import {useMemo,useState} from 'react';
-import {BookOpen,Pill,Stethoscope,Star,Brain,Check,X,Eye} from 'lucide-react';
+import {BookOpen,Pill,Stethoscope,Star,Brain,Check,X,Eye,Lightbulb} from 'lucide-react';
 import {Accordion,AccordionContent,AccordionItem,AccordionTrigger} from '@/components/ui/accordion';
 import {Badge} from '@/components/ui/badge';
 import {REMEDY_RELATIONSHIPS,type OrganClinical,type Pathology,type Remedy} from './bhms-pathology-data';
 import {allenRemedy} from './allen-remedies';
+import {MASK,buildQuiz} from './clinical-quiz';
 import {isFavorite,toggleFavorite} from './favorites';
 import {HistoricalNotice,KeynoteList,PageMark,ProvenanceBadge,SummarySources} from './provenance-badge';
 
@@ -26,27 +27,30 @@ function StarButton({organ,pathology}:{organ:string;pathology?:string}){
 }
 
 function QuizMode({pathologies}:{pathologies:Pathology[]}){
- const questions=useMemo(()=>pathologies.flatMap(p=>p.remedies.map(r=>({pathology:p.name,remedy:r}))),[pathologies]);
- const [i,setI]=useState(0),[revealed,setRevealed]=useState(false),[score,setScore]=useState({right:0,wrong:0});
+ const questions=useMemo(()=>buildQuiz(pathologies,allenRemedy),[pathologies]);
+ const [i,setI]=useState(0),[revealed,setRevealed]=useState(false),[hint,setHint]=useState(false),[score,setScore]=useState({right:0,wrong:0});
  const q=questions[i];
- const answer=(ok:boolean)=>{setScore(s=>({right:s.right+ +ok,wrong:s.wrong+ +!ok}));setRevealed(false);setI(n=>(n+1)%questions.length);};
+ const answer=(ok:boolean)=>{setScore(s=>({right:s.right+ +ok,wrong:s.wrong+ +!ok}));setRevealed(false);setHint(false);setI(n=>(n+1)%questions.length);};
  if(!q)return null;
  const total=score.right+score.wrong;
  return <div className="quiz-mode">
   <div className="quiz-score"><Brain size={15}/><span>Score {score.right}/{total||0}</span>{total>0&&<em>{Math.round(score.right/total*100)}% · {total}/{questions.length} done</em>}</div>
   <div className="quiz-card">
    <p className="quiz-pathology">{q.pathology}</p>
-   <h4 className="quiz-question">Which remedy fits these keynotes?</h4>
-   <ul className="remedy-keynotes">{q.remedy.keynotes.slice(0,3).map((k,n)=><li key={k}>{k}<PageMark record={{source:q.remedy.keynoteSources?.[n]}}/></li>)}</ul>
+   <h4 className="quiz-question">{q.prompt}</h4>
+   <ul className="remedy-keynotes">{q.clues.map(c=><li key={c.text}>{c.text}<PageMark record={c}/></li>)}</ul>
+   {q.clues.some(c=>c.text.includes(MASK))&&<p className="quiz-mask-note">{MASK} replaces the remedy's name where the 1927 text prints it.</p>}
+   {hint?<p className="quiz-hint"><span>Hint</span>{q.hint.text}<PageMark record={q.hint}/></p>:!revealed&&<button type="button" className="quiz-reveal quiz-hint-toggle" onClick={()=>setHint(true)}><Lightbulb size={14}/>Show hint</button>}
    {revealed?<div className="remedy-card quiz-answer">
-    <div className="remedy-head"><Pill size={14}/><h4>{q.remedy.name}</h4></div>
-    {q.remedy.modalities&&<p className="remedy-modalities"><span>Modalities</span>{q.remedy.modalities}<PageMark record={{source:q.remedy.modalitiesSource}}/></p>}
+    <div className="remedy-head"><Pill size={14}/><h4>{q.answer.name}</h4></div>
+    <ProvenanceBadge record={q.answer} kind="historical-homeopathy"/>
+    {q.answer.modalities&&<p className="remedy-modalities"><span>Modalities</span>{q.answer.modalities}<PageMark record={{source:q.answer.modalitiesSource}}/></p>}
    </div>:<button type="button" className="quiz-reveal" onClick={()=>setRevealed(true)}><Eye size={14}/>Reveal answer</button>}
    {revealed&&<div className="quiz-actions">
     <button type="button" className="got-it" onClick={()=>answer(true)}><Check size={14}/>Got it</button>
     <button type="button" className="missed-it" onClick={()=>answer(false)}><X size={14}/>Missed it</button>
    </div>}
-   <p className="quiz-progress">Question {i+1} of {questions.length}</p>
+   <p className="quiz-progress">Question {i+1} of {questions.length} · self-scored recall practice from the historical text, not an assessment</p>
   </div>
  </div>;
 }

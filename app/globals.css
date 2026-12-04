@@ -154,6 +154,11 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:10px;letter-spacing:.0
 .got-it{background:#3d7a5c;color:#fff}
 .missed-it{background:#a25b5b;color:#fff}
 .quiz-progress{font-size:10px;color:#5a6572;margin:10px 0 0;text-align:center}
+.quiz-hint{font-size:11.5px;line-height:1.55;color:#5a6572;margin:8px 0 4px;padding:8px 10px;border-radius:6px;background:#458a850d}
+.quiz-hint span{font-weight:600;color:#458a85;text-transform:uppercase;letter-spacing:.06em;font-size:9.5px;display:block;margin-bottom:3px}
+.quiz-mask-note{font-size:10px;color:#5a6572;margin:0 0 6px}
+html.night .quiz-hint,html.night .quiz-mask-note{color:#c3ccd5}
+html.night .quiz-hint span{color:#8fd3cd}
 
 /* Favorites */
 .fav-star{display:inline-flex;padding:6px;color:#5a6572}
