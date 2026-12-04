@@ -293,20 +293,21 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    if(!activeLastFrame)adaptive.interrupt();
   }
   invalidate.current=wake;
-  const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();tap.reset();};
+  const cancelGesture=()=>tap.cancelAll(renderer.domElement);
+  const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();cancelGesture();};
   const visibility=()=>{if(appInactive())suspend();else wake();};
   const hide=()=>{cachedPage=true;suspend();};
   const show=()=>{cachedPage=false;wake();};
   document.addEventListener('visibilitychange',visibility);document.addEventListener('atlas-app-state',visibility);
   window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show);
-  window.addEventListener('orientationchange',tap.reset);window.addEventListener('blur',tap.reset);
+  window.addEventListener('orientationchange',cancelGesture);window.addEventListener('blur',cancelGesture);
   wake();
   const contextLost=(e:Event)=>{e.preventDefault();paused=true;label.hide();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
   const restored=()=>{if(!disposed){onError('');restart(n=>n+1);}};
   renderer.domElement.addEventListener('webglcontextrestored',restored);
   return()=>{disposed=true;invalidate.current=()=>{};
    document.removeEventListener('visibilitychange',visibility);document.removeEventListener('atlas-app-state',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
-   window.removeEventListener('orientationchange',tap.reset);window.removeEventListener('blur',tap.reset);
+   window.removeEventListener('orientationchange',cancelGesture);window.removeEventListener('blur',cancelGesture);
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);
    if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
