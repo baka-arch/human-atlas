@@ -32,7 +32,7 @@ export default function useOfflineControl(){
     worker.postMessage({type,entry:new URL(import.meta.url).pathname,gzip:typeof DecompressionStream!=='undefined'},[channel.port2]);
   }
   useEffect(()=>{
-    if(nativePlatform()){setStatus('Native offline downloads unavailable');return;}
+    if(nativePlatform()){setStatus('Bundled anatomy · available offline');return;}
     if(!import.meta.env.PROD)return;
     const refresh=()=>request('status');
     const network=()=>setOnline(navigator.onLine);

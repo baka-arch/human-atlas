@@ -66,6 +66,7 @@ with sync_playwright() as pw:
     assert page.evaluate("localStorage.getItem('mockNative.atlas-quality')==='Balanced'")
     assert page.evaluate("localStorage.getItem('mockNative.bhms-theme')==='night'")
     assert page.evaluate("localStorage.getItem('bhms-theme')==='night'")
+    assert page.evaluate("localStorage.getItem('atlas.migration.source.bhms-theme')==='night'")
     assert page.evaluate("atlasRendering().chunks.every(c=>c==='resident')")
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
     page.get_by_role("button",name="Isolate structure",exact=True).click()

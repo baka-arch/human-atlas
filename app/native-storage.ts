@@ -31,6 +31,8 @@ export async function restoreNativeStorage(){
    if(record&&typeof record.revision==='string')pending=record.value===null?'-':record.value;
   }catch{/* Accept recovery records from an earlier development build. */}
   const local=webValue(key,false)??webValue(key,key===sessionKey);
+  // Retain the original migration record even if a later UI write replaces it.
+  try{if(local!==null&&localStorage.getItem('atlas.migration.source.'+key)===null)localStorage.setItem('atlas.migration.source.'+key,local);}catch{/* WebView storage can be unavailable. */}
   try{
    const native=(await Preferences.get({key})).value;
    if(pending==='-'){await Preferences.remove({key});localStorage.removeItem(key);localStorage.removeItem('atlas.pending.'+key);continue;}
