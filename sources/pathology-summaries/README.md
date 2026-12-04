@@ -23,7 +23,11 @@ The summaries restate facts in original wording and are not copies, so the CDC c
 
 ## Creation record
 
-The summary text was drafted with Claude Code (Anthropic) in a session requested and directed by the maintainer on 2026-12-04, from notes taken on each cited page, and committed on branch feat/pathology-summary-rewrite. No textbook, lecture notes or the replaced summaries were used as wording. Which Anthropic terms govern the output depends on the maintainer's plan; this record makes no exclusive-copyright claim. It is a project record, not a legal opinion.
+The summary text was drafted with Claude Code (Anthropic) in a session requested and directed by the maintainer on 2026-12-04, from notes taken on each cited page, and committed on branch feat/pathology-summary-rewrite. No textbook, lecture notes or the replaced summaries were used as wording. The rights record, redistribution terms and third-party check are in CONTENT-PROVENANCE.md under "Pathology summaries record". No exclusive copyright is claimed. It is a project record, not a legal opinion.
+
+## Third-party check (2026-12-04)
+
+The six NIDDK, CDC and OWH pages carry no copyright, co-sponsor or licence notice beyond their publishers' own; two NIDDK pages thank a named clinical reviewer. The CDC amebiasis page shows Getty Images photographs, which were not used. From MedlinePlus only the federally written health topic summaries were used. No images, logos, tables or quotations are included.
 
 ## Pathology to source map
 
@@ -142,4 +146,4 @@ Dates are as printed on each page when accessed on 2026-12-04 (MedlinePlus "Last
 
 ## Still pending
 
-Medical review by a qualified, named reviewer (accuracy, completeness for the BHMS syllabus, the gaps listed above), editorial review, and re-checking the source dates before each release. The permission status of this corpus is a maintainer decision recorded in CONTENT-PROVENANCE.md.
+Medical review by a qualified, named reviewer (accuracy, completeness for the BHMS syllabus, the gaps listed above), editorial review, and re-checking the source dates before each release. Redistribution rights are documented in CONTENT-PROVENANCE.md (maintainer authorization, 2026-12-04); that status is not medical approval.
