@@ -2,7 +2,12 @@
 // Every field is optional: records gain values only when evidence exists (a scan
 // page, a named reviewer and date). Never fill these with guesses.
 
-export type ContentKind='historical-homeopathy'|'reviewed-medical';
+/**
+ * historical-homeopathy: traced historical homeopathic text.
+ * modern-medical: modern medical explanation written from cited sources, not medically reviewed.
+ * reviewed-medical: medical text signed off by a named reviewer.
+ */
+export type ContentKind='historical-homeopathy'|'modern-medical'|'reviewed-medical';
 export interface SourceCitation{
  /** Short work title, e.g. "Keynotes and Characteristics". */
  work:string;
@@ -10,6 +15,8 @@ export interface SourceCitation{
  edition:string;
  /** Page, section or paragraph in that edition, e.g. "42" or "§153". */
  page?:string;
+ /** Web address of an online source, https only. */
+ url?:string;
 }
 export interface ContentProvenance{
  source?:SourceCitation;
@@ -20,6 +27,7 @@ export interface ContentProvenance{
 }
 
 export const HISTORICAL_NOTICE='Historical homeopathic teaching for BHMS study. Not medical evidence or treatment advice.';
+export const MODERN_NOTICE='Modern medical summary from the cited public sources. Not yet medically reviewed; not diagnosis or treatment advice.';
 
 export function contentKind(record:ContentProvenance|undefined,fallback:ContentKind):ContentKind{
  return record?.kind??fallback;
@@ -37,6 +45,7 @@ export function citation(source:SourceCitation):string{
 export function provenanceLabel(record:ContentProvenance|undefined,fallback:ContentKind):string|null{
  const kind=contentKind(record,fallback);
  if(kind==='historical-homeopathy')return record?.source?`Historical text · ${citation(record.source)}`:null;
+ if(kind==='modern-medical')return 'Modern medicine · not medically reviewed';
  if(!record?.reviewedBy)return null;
  return `Reviewed by ${record.reviewedBy}${record.reviewedOn?`, ${record.reviewedOn}`:''}`;
 }

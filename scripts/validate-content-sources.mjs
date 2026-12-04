@@ -6,6 +6,9 @@ import {HISTORICAL_NOTICE,citation,contentKind,pageLabel,provenanceLabel,without
 import {ALLEN_ALIASES,ALLEN_REMEDIES,allenRemedy} from '../app/allen-remedies.ts';
 import {execFileSync} from 'node:child_process';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS} from '../app/bhms-pathology-data.ts';
+import {REPERTORY_SUGGESTIONS} from '../app/repertory-suggestions.ts';
+import {MASK,buildQuiz,maskName} from '../app/clinical-quiz.ts';
+import {ANATOMY_NOTICE,EXPLANATIONS,EXPLANATION_SOURCES,SYSTEMS,explanationRecord} from '../app/anatomy.ts';
 
 // 1. No restricted streams or remote audio anywhere in shipped source.
 const shipped=[...readdirSync('app').map(f=>'app/'+f),...readdirSync('public').map(f=>'public/'+f)].filter(f=>/\.(tsx?|js|json|html)$/.test(f));
@@ -120,13 +123,84 @@ assert.deepEqual(footnotes,['Calendula Officinalis p. 76','Lyssin p. 172'],'Alle
 assert.equal(allenRemedy('pulsatilla')?.name,'Pulsatilla Nigricans');assert.equal(allenRemedy('Arterias Rubens')?.name,'Asterias Rubens');
 assert.equal(allenRemedy('X-Ray'),undefined,'modern-edition-only remedy reintroduced');
 
+// 7. Pathology remedies and relationships: rebuilt only from Boericke's 1927 materia medica,
+// every keynote, modality and relationship list with its printed page.
+execFileSync(process.execPath,['scripts/build-boericke-1927.mjs','--check'],{stdio:'inherit'});
+const boericke=src=>src?.work==='Pocket Manual of Homoeopathic Materia Medica'&&src.edition==='9th ed., 1927'&&/^\d{1,3}(–\d{1,3})?$/.test(src.page??'')&&src.page.split('–').every(n=>+n>=1&&+n<=688);
+assert.equal(BHMS_PATHOLOGY.length,28,'organ list changed');
+assert.equal(BHMS_PATHOLOGY.reduce((n,o)=>n+o.pathologies.length,0),40,'pathology list changed');
+for(const o of BHMS_PATHOLOGY)for(const p of o.pathologies)for(const r of p.remedies){
+ assert.equal(r.kind,'historical-homeopathy',r.name);assert.ok(boericke(r.source),r.name+' section source');
+ assert.ok(r.keynotes.length>0,r.name+' has no keynotes');
+ assert.equal(r.keynoteSources?.length,r.keynotes.length,r.name+' keynote pages');
+ for(const s of r.keynoteSources)assert.ok(boericke(s),r.name+' keynote page');
+ if(r.modalities)assert.ok(boericke(r.modalitiesSource),r.name+' modalities page');
+ assert.ok(!r.reviewedBy,'no reviewer is recorded for the 1927 rebuild yet');
+}
+for(const [name,rel] of Object.entries(REMEDY_RELATIONSHIPS))assert.ok(boericke(rel.source),name+' relationship page');
+assert.equal(REMEDY_RELATIONSHIPS['Nux Vomica'].inimical?.join(),'Zinc.','Nux Vomica inimical per Boericke 1927, p. 478');
+
+// 8. Pathology summaries (Phase 4b): modern medical wording with cited US federal sources,
+// marked as modern medicine, never as reviewed, and none of the replaced untraced text.
+const FEDERAL=/^https:\/\/(medlineplus\.gov|www\.niddk\.nih\.gov|www\.cdc\.gov|womenshealth\.gov)\//;
+const REPLACED=/2nd-year (pathology|gynaecology)|pathology staple|Murphy positivity|college notes|Guyton|Chaurasia|Dudgeon/i;
+const summaryData=JSON.parse(readFileSync('sources/pathology-summaries/summaries.json','utf8'));
+for(const o of BHMS_PATHOLOGY)for(const p of o.pathologies){
+ assert.equal(p.kind,'modern-medical',p.name+' summary kind');
+ assert.ok(!p.reviewedBy&&!p.reviewedOn,p.name+': no medical reviewer is recorded for the Phase 4b summaries');
+ assert.ok(p.summary.length>=120&&!REPLACED.test(p.summary),p.name+' summary');
+ assert.ok(p.summarySources?.length,p.name+' summary sources');
+ for(const s of p.summarySources)assert.ok(s.work&&/(updated|last reviewed) \d{4}-\d{2}(-\d{2})?$/.test(s.edition)&&FEDERAL.test(s.url??''),p.name+' summary source '+s.work);
+}
+for(const s of Object.values(summaryData.sources))assert.ok(FEDERAL.test(s.url)&&summaryData.licences[s.licence],'summary source licence '+s.url);
+assert.ok(!/statpearls|openstax|wikipedia|ncbi\.nlm\.nih\.gov\/books|\/ency\//i.test(JSON.stringify(summaryData)),'non-commercial or licensed source in pathology summaries');
+assert.equal(provenanceLabel({kind:'modern-medical'},'reviewed-medical'),'Modern medicine · not medically reviewed');
+
+// 9. Repertory suggestions and clinical quiz: only traced phrases and cited clues and hints.
+const boerickeEntries=name=>BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>p.remedies.filter(r=>r.name===name)));
+assert.equal(REPERTORY_SUGGESTIONS.length,15,'suggestion count changed');
+assert.equal(new Set(REPERTORY_SUGGESTIONS.map(s=>s.phrase)).size,15,'duplicate suggestion');
+for(const s of REPERTORY_SUGGESTIONS){
+ const entries=boerickeEntries(s.remedy);assert.ok(entries.length,s.phrase+': unknown remedy '+s.remedy);
+ assert.ok(boericke(s.source),s.phrase+' citation');
+ const lines=entries.flatMap(r=>s.field==='keynote'?r.keynotes.map((k,i)=>[k,r.keynoteSources[i]]):[[r.modalities,r.modalitiesSource]]);
+ assert.ok(lines.some(([t,src])=>t.toLowerCase().includes(s.phrase.toLowerCase())&&src?.page===s.source.page),`${s.phrase} not printed in ${s.remedy} ${s.field}, p. ${s.source.page}`);
+ assert.ok(s.phrase.split(/[^a-z0-9']+/i).some(w=>w.length>2),s.phrase+' has no searchable word');
+}
+const repertorySource=readFileSync('app/repertory.tsx','utf8');
+assert.ok(!/thirst for small sips|sticky discharge|bloating after eating|craves sugar|const SUGGESTIONS/.test(repertorySource),'untraced repertory suggestion phrase');
+assert.ok(!/Oscar|REPERTORY_1927/i.test(repertorySource),"Oscar E. Boericke's repertory stays excluded");
+assert.ok(!/Which remedy fits these keynotes\?/.test(readFileSync('app/clinical-panel.tsx','utf8')),'former quiz prompt of unknown authorship');
+const ALLEN_WORK=ALLEN_REMEDIES[0].source.work;
+let quizCount=0,allenHints=0,modalityHints=0;
+for(const o of BHMS_PATHOLOGY){
+ const items=buildQuiz(o.pathologies,allenRemedy);quizCount+=items.length;
+ for(const q of items){
+  assert.ok(q.prompt.includes(q.pathology),q.id+' prompt names its pathology');
+  assert.ok(q.clues.length>0&&q.clues.every(c=>c.kind==='historical-homeopathy'&&boericke(c.source)),q.id+' clue citations');
+  q.clues.forEach((c,i)=>assert.equal(c.text,maskName(q.answer.keynotes[i],q.answer.name),q.id+' clue is the cited 1927 line'));
+  const nameWords=q.answer.name.replace(/\(.*?\)/g,' ').split(/\s+/).filter(w=>w.length>=4);
+  for(const w of nameWords){
+   assert.ok(!q.clues.some(c=>new RegExp(`\\b${w}\\b`,'i').test(c.text)),q.id+' clue reveals the answer');
+   assert.ok(!new RegExp(`\\b${w}\\b`,'i').test(q.hint.text),q.id+' hint reveals the answer');
+  }
+  if(q.hint.source?.work===ALLEN_WORK){allenHints++;assert.equal(q.hint.source.edition,'2nd ed., 1899');assert.match(q.hint.source.page,/^\d{1,3}$/);}
+  else if(q.hint.source){modalityHints++;assert.deepEqual(q.hint.source,q.answer.modalitiesSource,q.id+' hint cites the Modalities page');}
+  else assert.match(q.hint.text,/^The answer has \d+ words? and begins with/,q.id+' uncited hint must be the project letter clue');
+  assert.ok(!q.answer.reviewedBy&&!q.hint.reviewedBy,'no reviewer is recorded for quiz items');
+ }
+}
+assert.equal(quizCount,BHMS_PATHOLOGY.reduce((n,o)=>n+o.pathologies.reduce((m,p)=>m+p.remedies.length,0),0),'one quiz item per pathology remedy');
+assert.equal(maskName('The acidity of Robinia is marked.','Robinia Pseudacacia'),`The acidity of ${MASK} is marked.`);
+
 const records=[
  ...ALLEN_REMEDIES.flatMap(r=>[r,...r.symptoms]),
  ...BHMS_PATHOLOGY.flatMap(o=>o.pathologies.flatMap(p=>[p,...p.remedies])),
 ];
 for(const r of records){
  if(r.source)assert.ok(r.source.work&&r.source.edition,'source needs work and edition');
- if(r.kind)assert.ok(['historical-homeopathy','reviewed-medical'].includes(r.kind));
+ if(r.source?.url)assert.match(r.source.url,/^https:\/\//,'source url must be https');
+ if(r.kind)assert.ok(['historical-homeopathy','modern-medical','reviewed-medical'].includes(r.kind));
  if(r.reviewedBy||r.reviewedOn)assert.ok(r.reviewedBy&&/^\d{4}-\d{2}-\d{2}$/.test(r.reviewedOn??''),'reviewer needs name and ISO date');
  if(r.kind==='reviewed-medical')assert.ok(r.reviewedBy,'reviewed-medical requires a named reviewer');
 }
@@ -136,5 +210,30 @@ if(built){
  assert.ok(!/somafm|relaxfm|streamafrica/i.test(bundle),'restricted stream host in built bundle');
  assert.ok(!/New Allen|B\. ?Jain|Pabst Malt/.test(bundle),'modern-edition Allen text in built bundle');
 }
+// 10. Anatomy explanations: original wording from cited US federal pages (or the shipped model
+// catalogue for statements about this atlas), never marked reviewed, none of the untraced inherited text.
+const ANATOMY_HOSTS=/^https:\/\/(www\.training\.seer\.cancer\.gov|www\.nei\.nih\.gov|www\.nidcd\.nih\.gov|www\.ninds\.nih\.gov)\//;
+const INHERITED=/supporting framework of the body|generate movement by pulling|muscular pump with four chambers|contribute to special senses|heart drives blood through|Superficial and deep networks|carry and process signals|airways conduct air|absorbs nutrients and water, and moves|filter blood and regulate fluid|return excess tissue fluid|coordinate processes such as|structures represented here contribute|outer anatomical reference|Cartilage, ligaments, and other connective|concentrated intracranially|large organ beneath the right side|interconnected regions|stores and mixes food|lymphoid organ in the upper left|abdominal organ with digestive and endocrine|muscular reservoir in the pelvis|main airway connecting the larynx|broad muscle separating|A muscular pump in the chest\./;
+assert.deepEqual(Object.keys(EXPLANATIONS).sort(),['brain','diaphragm','heart','liver','nervous system','pancreas','spleen','stomach','trachea','urinary bladder'],'explanation keys changed');
+assert.deepEqual(Object.keys(EXPLANATION_SOURCES).sort(),Object.keys(EXPLANATIONS).sort(),'every explanation needs sources');
+assert.equal(SYSTEMS.length,15,'system count changed');
+assert.ok(/Not medically reviewed; not diagnosis or treatment advice\.$/.test(ANATOMY_NOTICE));
+const anatomyTexts=[...SYSTEMS.map(s=>[s.id,s.description,s.sources]),...Object.entries(EXPLANATIONS).map(([k,t])=>[k,t,EXPLANATION_SOURCES[k]])];
+for(const [id,text,sources] of anatomyTexts){
+ assert.ok(text.length>=100&&!INHERITED.test(text),id+': untraced inherited anatomy wording');
+ assert.ok(sources?.length,id+' anatomy sources');
+ assert.ok(sources.some(s=>s.url),id+': at least one cited public page');
+ for(const s of sources){
+  assert.ok(s.work&&s.edition,id+' anatomy source fields');
+  assert.ok(s.url?ANATOMY_HOSTS.test(s.url)&&/accessed \d{4}-\d{2}-\d{2}$/.test(s.edition):/atlas\.json/.test(s.work)&&/CC BY 4\.0/.test(s.edition),id+' anatomy source '+s.work);
+ }
+}
+assert.ok(!/openstax|wikipedia|statpearls|\/ency\/|ncbi\.nlm\.nih\.gov\/books/i.test(readFileSync('app/anatomy.ts','utf8')),'non-commercial or licensed source in anatomy texts');
+assert.equal(explanationRecord('Heart','cardiac')?.sources,EXPLANATION_SOURCES.heart);
+assert.equal(explanationRecord('femur','skeletal')?.sources,SYSTEMS[0].sources);
+const pageSource=readFileSync('app/page.tsx','utf8');
+assert.ok(pageSource.includes('explanationRecord(chosen.name,selected.system)')&&pageSource.includes('{ANATOMY_NOTICE}'),'detail sheet must show anatomy sources and the notice');
+console.log(`Anatomy: ${anatomyTexts.length} explanations, each cited, none marked reviewed.`);
 const sourced=records.filter(r=>r.source||r.reviewedBy).length;
+console.log(`Repertory: ${REPERTORY_SUGGESTIONS.length} traced suggestions. Quiz: ${quizCount} items, ${allenHints} Allen 1899 hints, ${modalityHints} Boericke 1927 hints.`);
 console.log(`${built?'Built output checked. ':''}Ambient audio: ${SOUNDSCAPES.length} generated soundscapes, no remote audio. Provenance: ${records.length} records checked, ${sourced} carry source or review fields.`);
