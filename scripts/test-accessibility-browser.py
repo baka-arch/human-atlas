@@ -232,10 +232,14 @@ with sync_playwright() as playwright:
             for(let node = element; node; node = node.parentElement) chain.unshift(node);
             const background = chain.reduce((bg,node) =>
               blend(bg,rgba(getComputedStyle(node).backgroundColor)), [255,255,255]);
-            const light = [luminance(background),luminance(blend(background,rgba(style.color)))];
+            const isThumb = element.matches('[data-slot=switch-thumb]');
+            const track = isThumb ? chain.slice(0,-1).reduce((bg,node) =>
+              blend(bg,rgba(getComputedStyle(node).backgroundColor)), [255,255,255]) : background;
+            const foreground = isThumb ? background : blend(background,rgba(style.color));
+            const light = [luminance(track),luminance(foreground)];
             const ratio = (Math.max(...light)+0.05)/(Math.min(...light)+0.05);
             const size = parseFloat(style.fontSize);
-            const minimum = size>=24 || (size>=18.67 && Number(style.fontWeight)>=700) ? 3 : 4.5;
+            const minimum = isThumb || size>=24 || (size>=18.67 && Number(style.fontWeight)>=700) ? 3 : 4.5;
             if(ratio<minimum) failures.push({text:element.textContent.trim().slice(0,80),ratio,minimum});
             count++;
           }
@@ -259,7 +263,7 @@ with sync_playwright() as playwright:
                 menu.press("Enter")
             else:
                 expect(button("Browse diseases")).to_be_visible()
-            chrome_count = check_contrast(".identity h1,.layer-presets button,.explode-label,.explode-label output,.tools-menu button")
+            chrome_count = check_contrast(".identity h1,.layer-presets button,.system-row [data-slot=switch-thumb],.explode-label,.explode-label output,.tools-menu button")
             opener = button("Browse diseases")
             opener.press("Space")
             first = page.locator(".disease-group button").first
@@ -295,7 +299,7 @@ with sync_playwright() as playwright:
                 })"""),flush=True)
                 raise
             expect(menu if mobile_menu else opener).to_be_focused()
-            print(f"{theme} {width}x{height} keyboard and focus passed; {chrome_count+detail_count} visible text targets met AA", flush=True)
+            print(f"{theme} {width}x{height} keyboard and focus passed; {chrome_count+detail_count} visible text and switch targets met AA", flush=True)
 
     page.set_viewport_size({"width":1440,"height":900})
     button("Ambient study sound").click()
