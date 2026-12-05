@@ -318,8 +318,6 @@ html.night .remedy-card{background:var(--accent);border-color:var(--border)}
 html.night .clinical-grade,html.night .compare-pickers select{background:var(--muted);color:var(--muted-foreground)}
 html.night .repertory-chips button,html.night .quiz-toggle,html.night .remedy-index-mode button,html.night .quiz-reveal,html.night .compare-swap,html.night .ambient-widget>button{color:var(--muted-foreground);border-color:var(--border);background:transparent}
 @media(hover:hover){html.night .repertory-chips button:hover,html.night .quiz-reveal:hover{background:var(--accent);border-color:var(--primary)}}
-html.night .primary-action{background:var(--muted);border-color:var(--input);color:var(--foreground)}
-html.night .primary-action.active{background:var(--muted)}@media(hover:hover){html.night .primary-action:hover{background:var(--muted)}}
 html.night .anatomy-search-results{background:var(--surface)!important;border-color:var(--border)!important;color:var(--foreground)!important}
 html.night .search-panel [data-slot=input-group]{background:var(--hover-fill)}
 html.night .repertory-input,html.night .repertory-input::placeholder{color:var(--foreground)}

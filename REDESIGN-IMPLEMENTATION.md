@@ -118,10 +118,10 @@ The branch uses the approved semantic roles in `app/globals.css` and maps shadcn
 
 | Measured production artifact | Phase 0 integration `4d667e9` | Phase 1 |
 |---|---:|---:|
-| CSS, raw | 233,836 B | 239,295 B |
-| CSS, gzip | 37,806 B | 37,290 B |
-| CSS, Brotli | 31,113 B | 30,687 B |
-| Installed shell payload, raw | 2,646,807 B (10 entries) | 2,725,584 B (12 entries) |
+| CSS, raw | 233,836 B | 239,057 B |
+| CSS, gzip | 37,806 B | 37,262 B |
+| CSS, Brotli | 31,113 B | 30,684 B |
+| Installed shell payload, raw | 2,646,807 B (10 entries) | 2,725,346 B (12 entries) |
 | Inter WOFF2 / full OFL notice | 0 B | 68,504 B / 4,380 B |
 
 CSS compression uses Node zlib defaults. Shell totals sum the files named by the service-worker manifest and exclude browser storage overhead and the optional anatomy download. The same geometry release remains in use. The 68,504-byte subset is 4 bytes smaller than the planning experiment. The actual tool versions and checksums are recorded in [CONTENT-PROVENANCE.md](CONTENT-PROVENANCE.md).
