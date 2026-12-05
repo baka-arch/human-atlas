@@ -80,3 +80,35 @@ Remaining low-priority findings, assigned to later phases:
 | The header no longer names BodyParts3D. Attribution stays reachable through Source & credits, About this atlas and the Study panel; Phase 3 adds the visible credit line, including in full screen | 3 Explorer and inspector |
 
 Next action: maintainer review of PR #30 and a physical-device navigation check. Phase 3 has not started.
+
+## Clinical Immersion Phase 3, checkpoint A (explorer and inspector)
+
+Implemented by Claude on branch `design/clinical-immersion-explorer-p3a` from integration `b0dd36c` (PR #30 merged), authorized by the maintainer while Codex was out of quota. Draft PR into `docs/human-atlas-technical-audit`. Scope: P-6d, P-6g, P-6h and P-6k for the explorer. Original-colour isolation (P-6i), full screen (P-6j) and Phases 4 onward are not started.
+
+What changed
+
+- Layouts. `app/explorer-layout.ts` derives `desktop` (from 1100px), `tablet` (768 to 1099px), `phone` and `landscape` (landscape up to 600px tall, whatever the width) and sets `data-layout`, `data-systems` and `data-inspector` on `.studio`. `app/explorer.css` (imported after shell.css in web/main.tsx) places every explorer surface from those attributes; older rules in globals.css stay underneath and are overridden there.
+- Desktop and tablet. The systems panel floats on the left (264px) and collapses to a 56px rail (`Collapse systems panel` / `Show systems panel`, remembered as `atlas-systems-collapsed`). On tablets and on desktops narrower than 1280px it shows as the rail while the inspector is open. The inspector floats on the right (384px) and collapses to a 56px rail (`Collapse inspector` / `Show inspector`). The model controls are one pill toolbar centred between the panels: views menu, rotate, labels, dissection, explode slider, reset. Words drop below 1280px; every control keeps its name.
+- Phone and tablet inspector. A bottom sheet with peek (one 92px row: name, system, Isolate, expand, close), half and full detents. The sheet is drawn at full height and moved with `transform` only; content below the visible part is `inert`. The grab bar and header follow the finger, can be caught mid-animation and snap by position plus release velocity (last 100ms). The expand button cycles the detents and Arrow Up / Arrow Down step them. Clinical records open at full on phones and half on tablets; anatomy opens at peek. The full detent stops below the credit line.
+- Phone and landscape controls. A stack of 44px round buttons at the right edge (systems, labels, camera views and explode, reset); the camera popover holds the four views, spin, dissection and the explode slider. In landscape the stack sits beside the 300px inspector and the credit sits at the bottom left. Phone tabs now follow the top bar in keyboard order (Phase 2 low-priority item).
+- Safe frame (P-6h). `app/safe-frame.ts` measures the stage less the safe-area insets (`.safe-area-probe`) and every visible surface (largest first). `app/scene.tsx` fits the camera to that frame only on explicit actions (reset, view preset, explode, isolate, study target). When a panel, sheet or detent changes, only the projection moves: a view offset recentres and, if needed, scales the fitted content into the new frame over 240ms (instant under reduced motion). Camera position and orbit target never change for layout. A window resize refits only a camera the user has not moved. The frame freezes while the sheet is at full. When the render loop goes idle, the orbit damping residual is discarded so a later panel change cannot replay it as drift (this also affected the integration build).
+- Isolation fits all eight projected corners of the selection box inside the frame. The fixed `reservedHeight` framing is gone; at 800×360 the assembled body fills at least 80% of the frame height (A4).
+- Diagnostics (`?atlasDiagnostics`): `safeFrame`, `fitFrame`, `fittedContent`, `projection` (with `settled`), `modelBounds` and `selectionBounds`, all in stage pixels.
+- Attribution. "Model: BodyParts3D, CC BY 4.0 · Source & credits" is an opaque credit line at the top of the stage (bottom left in landscape, shortened to "BodyParts3D, CC BY 4.0 · Credits" on phones and landscape). It stays visible with the inspector open at every detent.
+- Shell. The desktop and tablet bar is 56px (was 60px). `SheetContent` accepts a portal `container` so the inspector renders inside `.studio`, under the phone tab bar.
+
+Physical Android evidence (Phase 2 APK, release `ac037a4c689f26dc8dbfe3a2`): the wide landscape panel, clipped tab label and Quiz Mode row, the oversized landscape controls, the sheet over the explode toolbar, the tiny portrait model and the credit under the toolbar are the failures this checkpoint targets. They are addressed in software WebGL only; none is confirmed on a device until the maintainer tests a new APK.
+
+Verification (software WebGL, Chromium with SwiftShader; not physical-device evidence)
+
+- New `scripts/test-explorer-browser.py` (added to CI): at 1440×900, 1366×768, 834×1112, 390×844, 844×390 and 800×360 in day and night, the safe frame never intersects the header, tabs, systems panel, inspector, toolbar or credit; the toolbar never overlaps the inspector, panels or credit; the model and the selected structure stay inside the frame at peek and half, collapsed and expanded panels and after isolation; selection, detent, panel and collapse changes leave camera position and target unchanged; the peek row is 92px with inert hidden content; detents work by button, keyboard and pointer drag; 44px targets on touch layouts; the credit is visible and unobstructed; safe-area overrides on phone and landscape keep surfaces and frame inside the insets; a manual orbit survives panel and detent changes with motion enabled.
+- Adapted existing contracts: foundations (portrait caption must not intersect the control stack instead of sitting above a full-width dock), accessibility (contrast scan includes the credit and tab labels, which are the visible chrome in short landscape), rendering (Isolate is found by its accessible name; its visible word is now "Isolate").
+- Results for the checkpoint revision are in the PR. Local logs in /tmp/p3 (not durable). Review screenshots are private in /mnt/project-files/reviews/phase3a/ and stay out of Git.
+
+Remaining for Phase 3 (next checkpoint and follow-ups)
+
+- P-6i original-colour isolation switch beside an isolation chip; P-6j full screen (Fullscreen API on web, immersive bars on Android, credit kept, Esc and Back exit, toolbar dims after 3s).
+- Android Back could step the sheet down a detent before closing it; today Back closes the sheet (unchanged contract in the native suite).
+- Frame timing on a named phone before and after, and the maintainer's APK check of A2 to A4.
+- The tablet systems panel and desktop collapse animations are instant; a 180ms fade and 12px slide (P-6f) can be added without moving the camera.
+- Phase 2 items still assigned to Phase 4 and 5 are unchanged.

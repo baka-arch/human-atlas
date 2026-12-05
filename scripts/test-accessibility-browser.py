@@ -267,7 +267,7 @@ with sync_playwright() as playwright:
                 expect(menu).to_be_focused()
             else:
                 expect(button("Clinical")).to_be_visible()
-            chrome_count = check_contrast(".identity h1,.layer-presets button,.system-row [data-slot=switch-thumb],.explode-label,.explode-label output,.tools-menu button")
+            chrome_count = check_contrast(".identity h1,.layer-presets button,.system-row [data-slot=switch-thumb],.explode-label,.explode-label output,.tools-menu button,.model-credit span,.shell-nav button span")
             opener = button("Clinical")
             opener.press("Space")
             first = page.locator(".disease-group button").first
