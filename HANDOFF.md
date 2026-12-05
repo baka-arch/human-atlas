@@ -57,3 +57,26 @@ Keyboard order starts with Explore, Clinical, Materia Medica and Study, then the
 The production foundations suite covers all four destinations, target sizes, focus order, responsive fit, and the existing audio, preset, caption, quiz and laptop-status contracts. The native-browser suite exercises sheet → panel → Explore → platform exit, and the study suite checks cancellation of a tab switch during an exam. Software-rendered browser captures stay private and outside Git.
 
 TypeScript, engineering build, model/content/interaction/learning validators, strict provenance, release-gate fixtures, npm audits at the CI threshold, Android asset validation and a clean debug and instrumentation build passed during implementation. A stale incremental Android resource cache failed to link the existing launcher artwork; assembling the tracked Android project with a fresh build directory succeeded. See [PR #30](https://github.com/baka-arch/human-atlas/pull/30) for the final revision and hosted validation. Local evidence is in /tmp/ha-shell. Next action is maintainer review of Phase 2 and a physical-device navigation check.
+
+### PR #30 review corrections
+
+Applied by Claude on the shell branch with the maintainer's authorization while Codex was out of quota. Scope stays inside Phase 2.
+
+- Landscape rail with a detail sheet: a pre-shell rule in app/globals.css hid every `.top-actions` while a detail sheet was open in short landscape, which now matched the rail utilities. The rule keeps hiding only the view controls, so Search, ambient sound and the tools menu stay visible and clickable beside the sheet.
+- Tablet bar: from 768 to 1099px the offline, theme and profile buttons move into the menu when it opens, so the identity absorbed 138px and the tabs jumped right. The utilities row now reserves its closed width (six 44px controls), so tabs and controls stay put.
+- Dissection check at the coronal plane end: a timing issue, not a rendering regression. The hosted failure on `3cdb9bb` ended with the plane at position 100 and the label already hidden, but the draw that applied the plane took 6.2s on SwiftShader against the 5s assertion wait; the whole hosted job ran about 50% slower than the passing `337b21f` run, and no renderer, label or dissection code changed between the two. The diagnostics now expose `drawnSection`, the plane applied by the most recent draw (labels resolve in that draw), and the suite waits for that draw before asserting the label is hidden. The assertion itself is unchanged.
+- Regression: the foundations suite now checks that opening and closing the tools menu leaves every tab and bar control in place at each reference size, and that the short-landscape rail utilities stay visible, hit-testable and usable with a detail sheet open.
+
+Remaining low-priority findings, assigned to later phases:
+
+| Finding | Phase |
+|---|---|
+| Study hides the shell utilities (app/shell.tsx renders them only outside Study); the design keeps them on every tab | 5 Study overview |
+| Back or closing a panel can leave Clinical or Materia Medica selected with no panel open | 4 Clinical and materia medica |
+| Favourites count is no longer shown on the tools button | 4 Clinical and materia medica |
+| Phone keyboard order reaches the bottom tabs before the top bar utilities | 3 Explorer and inspector (phone layout) |
+| Desktop bar is 60px; the approved design uses 56px | 3 Explorer and inspector |
+| In the 300px short-landscape detail sheet the "Clinical & Materia Medica" tab label runs past its tab | 4 Clinical and materia medica |
+| The header no longer names BodyParts3D. Attribution stays reachable through Source & credits, About this atlas and the Study panel; Phase 3 adds the visible credit line, including in full screen | 3 Explorer and inspector |
+
+Next action: maintainer review of PR #30 and a physical-device navigation check. Phase 3 has not started.

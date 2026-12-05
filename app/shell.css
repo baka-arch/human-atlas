@@ -91,6 +91,8 @@
   .studio .app-shell {gap:8px;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));}
   .app-shell .identity {flex:1 0 156px;gap:8px;}
   .app-shell .shell-nav {flex:none;}
+  /* Reserve the closed row (search, sound, menu, offline, theme, profile) so opening the menu never shifts the tabs. */
+  .app-shell .shell-actions {flex:none;min-width:calc(6 * 44px + 5 * 2px);}
   .app-shell .shell-nav svg {display:none;}
   .app-shell .shell-nav span {white-space:nowrap;}
   .app-shell .shell-nav button {gap:4px;padding-inline:8px;}

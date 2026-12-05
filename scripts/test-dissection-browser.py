@@ -31,6 +31,13 @@ with sync_playwright() as pw:
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=90000)
     def frames():
         page.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    def drawn(orientation,position,reverse=False):
+        # Labels resolve in the draw that applies the plane. SwiftShader can spend several
+        # seconds compiling clipped programs, so wait for that draw rather than a wall clock.
+        page.wait_for_function("""([orientation,position,reverse])=>{
+            const s=window.atlasRendering?.().drawnSection;
+            return !!s && s.enabled && s.orientation===orientation && s.position===position && s.reverse===reverse;
+        }""",arg=[orientation,position,reverse],timeout=60000)
     try:
         delayed=[]
         page.route("**/body-14.bin.gz",lambda route:delayed.append(route))
@@ -131,6 +138,7 @@ with sync_playwright() as pw:
         frames()
         retained_difference=difference(pixels(),baseline)
         position.press("End")
+        drawn("coronal",100)
         expect(label).to_be_hidden()
         frames()
         discarded_difference=difference(pixels(),baseline)
@@ -189,6 +197,7 @@ with sync_playwright() as pw:
         plane.check()
         page.get_by_label("Orientation").select_option("coronal")
         position.press("End")
+        drawn("coronal",100)
         expect(label).to_be_hidden()
         page.get_by_label("Reverse clipping direction").check()
         expect(label).to_be_visible(timeout=15000)
