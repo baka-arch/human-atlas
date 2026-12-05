@@ -42,7 +42,9 @@ export default function useOfflineControl(){
     return ()=>{active.current?.();navigator.serviceWorker?.removeEventListener('controllerchange',refresh);
       window.removeEventListener('online',network);window.removeEventListener('offline',network);};
   },[]);
-  return <Button variant="ghost" disabled={!!nativePlatform()||busy||ready||!online} onClick={()=>request('download')} aria-label={status} title={status}>
-    <Wifi size={16}/><span aria-live="polite">{!online?'Offline · ':''}{status}</span>
+  // The visible label can be truncated or collapsed on laptops; the name, tooltip and live region keep the full message.
+  const label=`${online?'':'Offline · '}${status}`;
+  return <Button variant="ghost" className="offline-status" disabled={!!nativePlatform()||busy||ready||!online} onClick={()=>request('download')} aria-label={label} title={label}>
+    <Wifi size={16}/><span aria-live="polite">{label}</span>
   </Button>;
 }

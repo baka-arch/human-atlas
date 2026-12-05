@@ -6,6 +6,8 @@ import zipfile
 
 with zipfile.ZipFile(sys.argv[1]) as apk:
     manifest=json.loads(apk.read('assets/public/native-release.json'))
+    for asset in ('/fonts/InterVariable-latin.woff2','/fonts/Inter-LICENSE.txt'):
+        assert asset in manifest['hashes'],asset
     for path,digest in manifest['hashes'].items():
         physical=manifest.get('aliases',{}).get(path,path)
         data=apk.read('assets/public'+physical)

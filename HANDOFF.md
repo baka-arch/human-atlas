@@ -24,3 +24,26 @@ Kept separate so concurrent checkpoints above are not overwritten.
 - Evidence: production build at 5e17090 captured with Playwright Chromium and SwiftShader at 1440×900, 834×1112, 390×844 and 844×390; contrast and touch-target scans in the page. Not physical-device evidence.
 - 2026-12-05 decisions (Atul): Direction A base with C's study overview and B's callout; bundle Inter locally (verified, see REDESIGN-IMPLEMENTATION.md); Phase 0 approved as four separate PRs. Consolidated hybrid mockups in concepts/hybrid-final.html, superseded the same day by the refined A+B+C mockups in concepts/final-hybrid.html (34 frames; DESIGN.md P-6g to P-6l).
 - Visual design "Clinical Immersion" APPROVED by Atul 2026-12-05 (DESIGN.md P-6, decision log). Next action — Codex implements phases 1 to 8 from REDESIGN-IMPLEMENTATION.md after the Phase 0 PRs merge; Claude does not implement the redesign. Physical Android observations A1 to A6 (2026-12-05, Atul's APK in airplane mode) are in UI-UX-AUDIT.md and mapped to phases in REDESIGN-IMPLEMENTATION.md; screenshots kept privately outside Git; no device fix claimed until Atul tests a new APK. Phases 1 to 8 stay blocked until DESIGN.md records visual approval. Codex handoff: REDESIGN-IMPLEMENTATION.md.
+
+
+## Clinical Immersion Phase 1 checkpoint
+
+- Branch `design/clinical-immersion-foundations` from `4d667e9`, after Phase 0 PRs #25–28. Scope is foundations and Inter only.
+- Applied the approved palette and semantic type, spacing, radius and surface tokens to the existing interface. Browser chrome and the renderer backdrop follow the same theme. Anatomy, navigation, auth and release control paths retain their previous behavior.
+- Inter 4.1 Latin and its OFL licence are release-scoped shell assets, validated in source, offline browser and native packaging. Source and checksum records are in CONTENT-PROVENANCE.md.
+- See the Phase 1 review evidence in REDESIGN-IMPLEMENTATION.md, local logs in /tmp/ha-phase1 and the PR checks for the exact tested revision. Screenshots live outside Git. Review Phase 1 only.
+
+
+### PR #29 independent review
+
+- Applied six Phase 1 corrections after `7736229`. The identity and tools now reserve space together, the presets fit a two-column grid, the clinical action row can wrap as a group while the Quiz label stays whole, and the portrait caption flows above its dock.
+- The audio fallback inherits the active control's on-primary role. A simulated failure measured 7.75:1 day and 9.09:1 night across the four reference sizes. All panel surfaces are opaque and unblurred in the checked states. The original day fallback reproduced at 1.16:1.
+- Verification — `scripts/test-foundations-browser.py` checks rendered bounds, intersections, coarse-pointer targets, Quiz activation and visible height, audio contrast, and computed panel styles. The four reference sizes passed in both themes. TypeScript, atlas/graphics/learning/profile/clinical/interaction validators, malformed fixtures, production and native packaging, APK hash and credential scans, strict provenance, and release-gate checks passed. Additional narrow-phone, native-browser, offline and hosted results are recorded in the PR and in /tmp/ha29-review.
+- Review screenshots remain outside Git. Inter source, licence, and packaged bytes carry forward. Review PR #29 before beginning a later phase.
+
+### PR #29 laptop header correction (R1)
+
+- Re-review of `5ad1eed` found the identity sized from space left beside the labelled toolbar: between 1361 and 1440px "Human Atlas" wrapped, and the real "Offline storage unavailable…" status shrank the title block to 0–52px over the Systems panel.
+- Fix, authorized by the maintainer on this branch: toolbar labels collapse up to 1440px (was 1360px); the visible offline label is capped at 136px with an ellipsis; from 768px the identity keeps at least 200px. The offline button's name, tooltip and live region carry the full message, including the "Offline · " prefix, and the collapsed live region stays in the accessibility tree instead of `display:none`. The duplicate identical `button.glass` rule was removed; the remaining copy still follows `.glass`, so the cascade is unchanged.
+- Regression — `scripts/test-foundations-browser.py` now checks the header at 1360, 1366, 1440 and 1441px, with service workers blocked (real unavailable status) and allowed, online, offline and with the longest worker message, in both themes: title block ≥200px, one-line title, no overlap with the tools or Systems panel, tools inside the viewport, collapsed status ≤46px at ≤1440px and the full message exposed. These assertions failed on the `5ad1eed` build and pass after the fix; the six earlier contracts still pass at the five reference sizes. Logs in /tmp/ha-r1/logs, screenshots outside Git.
+- Scope excludes Phase 2, release authorization, auth and artwork. Next action: Atul's review of PR #29.

@@ -96,6 +96,11 @@ def run(context, origin):
     context.set_offline(True)
     page = context.new_page()
     open_atlas(page, origin)
+    assert page.evaluate("""async () => {
+        const faces = await document.fonts.load('400 14px Inter', 'Human Atlas');
+        return faces.some(face => face.family === 'Inter' && face.status === 'loaded');
+    }"""), 'The bundled Inter face must load in a new offline page'
+    assert page.evaluate("async () => (await fetch('/fonts/Inter-LICENSE.txt')).ok"), 'The font licence must be cached'
     page.get_by_role('button',name='Study & Spotter').click()
     expect(page.get_by_role('article')).to_contain_text('BodyParts3D 4.0')
     page.get_by_role('button',name='Spotter',exact=True).click()
