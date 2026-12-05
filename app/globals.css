@@ -544,6 +544,16 @@ html.night .profile-sheet [data-slot=sheet-description]{color:#acbec7}
 html.night .profile-current{color:#8fc4be}
 .anatomy-sources a{text-decoration:underline;text-underline-offset:2px}
 
+/* Touch targets (UI-UX-AUDIT P1, Phase 0b): controls reach 44px on coarse pointers (phones, tablets) without changing mouse layouts. Inline text links are exempt (WCAG 2.5.8). Switches keep their visual size and gain an invisible 44px hit area. */
+@media(pointer:coarse){
+:is(button,[role=tab],[role=menuitem],[role=option],summary,select,[data-slot=select-trigger],input:is([type=text],[type=search],[type=number],:not([type]))):not([data-slot=switch]){min-height:44px}
+:is(button,[role=tab]):not([data-slot=switch]){min-width:44px}
+[data-slot=switch]{position:relative}
+[data-slot=switch]::after{content:"";position:absolute;left:-8px;right:-8px;top:50%;height:44px;transform:translateY(-50%)}
+[data-slot=slider-thumb]::after{inset:-16px}
+.dissection-controls label{min-height:44px}
+}
+
 /* Touch feel and day contrast (UI-UX-AUDIT P1/P2, Phase 0d). Hover styles above sit inside (hover:hover) so taps do not leave sticky hover states. */
 button,a,[role=tab],[role=switch],[role=menuitem],[role=option],summary,label{-webkit-tap-highlight-color:transparent}
 button,[role=tab],[role=switch],[role=menuitem],[role=option],summary{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
