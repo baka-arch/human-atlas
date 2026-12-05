@@ -210,6 +210,8 @@ with sync_playwright() as playwright:
     for theme in ("day","night"):
         if theme == "night":
             button("Switch to night-study theme").click()
+        # Browser and PWA chrome follow the theme (UI-UX-AUDIT P1-6).
+        expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content","#151a21" if theme=="night" else "#f3f4f4")
         for width,height in [(1440,900),(390,844),(844,390)]:
             page.set_viewport_size({"width":width,"height":height})
             menu = button("Study tools menu")
