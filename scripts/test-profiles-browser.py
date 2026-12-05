@@ -49,7 +49,7 @@ with sync_playwright() as pw:
                 const blend=(under,over)=>under.map((v,i)=>v*(1-over[3]/255)+over[i]*over[3]/255);
                 const luminance=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;})
                     .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
-                return [...document.querySelectorAll('.profile-sheet [data-slot=sheet-title],.profile-sheet [data-slot=sheet-description],.profile-sheet label,.profile-sheet .profile-list span')].map(element=>{
+                return [...document.querySelectorAll('.profile-sheet [data-slot=sheet-title],.profile-sheet [data-slot=sheet-description],.profile-sheet label,.profile-sheet .profile-list span,.profile-sheet form button')].map(element=>{
                     let background=[255,255,255],chain=[];
                     for(let e=element;e;e=e.parentElement)chain.unshift(e);
                     for(const e of chain)background=blend(background,rgba(getComputedStyle(e).backgroundColor));
