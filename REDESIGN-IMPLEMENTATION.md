@@ -7,19 +7,46 @@ Handoff for Codex (or any agent) implementing the Human Atlas premium redesign i
 | Item | Status on 2026-12-05 |
 |---|---|
 | Direction | Maintainer's planning decision (refined 2026-12-05): Direction A "Clinical Precision" structure with Direction B's refined surfaces, rounded controls and spatial labels, and Direction C's study structure, all in one clinical teal (DESIGN.md P-6 to P-6l) |
-| Final visual design | **Not approved.** The refined consolidated mockups in `docs/design/redesign-2026-12/concepts/final-hybrid.html` (34 frames: desktop, tablet portrait, phone portrait, short landscape; day and night; unselected, selected, clinical details, study, full screen; two layout specs) await review. `hybrid-final.html` is superseded |
+| Final visual design | **Approved by Atul (maintainer) 2026-12-05 as "Clinical Immersion"**: `docs/design/redesign-2026-12/concepts/final-hybrid.html` (34 frames) and the review gallery section "Final hybrid" (DESIGN.md P-6, P-6a to P-6l). `hybrid-final.html` is superseded |
 | Typeface | Decided: bundle Inter locally. Verification below |
 | Phase 0 defect fixes | Approved as four separate narrow PRs, being prepared by Claude (see Phase 0) |
-| Phases 1 to 8 | **Blocked** until DESIGN.md records the maintainer's visual approval of the hybrid concept |
+| Phases 1 to 8 | **Ready for Codex**, in order, one PR each. Start Phase 1 once the Phase 0 PRs have merged into integration (they touch the same CSS). The maintainer still approves and merges every PR; no deploys |
 
 Never merge into `main`, deploy, touch `feat/native-android-app`, change `RELEASE-AUTHORIZATION.json`, or weaken a provenance or release validator. Each phase is its own branch from the latest `docs/human-atlas-technical-audit` and its own PR.
+
+## Maintainer's implementation requirements (2026-12-05)
+
+These come with the visual approval and are acceptance criteria for every phase that touches them.
+
+| Requirement | How to meet and test it |
+|---|---|
+| Labels and controls must not obscure important anatomy | Model safe frame (P-6h) for panels, toolbar and sheet. Callouts sit on the free side of the selected structure, never over its projected bounds or over another panel, and hide while orbiting. Test: bounding-box assertions in the mobile and rendering suites at the four sizes; selected structure's projected centre stays inside the safe frame at every detent |
+| Preserve manual camera control, avoid unnecessary camera jumps | Panel open, collapse and sheet detent changes shift the projection centre (`camera.setViewOffset` or equivalent) and never move or re-target the camera. The camera moves only on Reset, a view preset, Isolate, a search result, or a selection the user starts from outside the canvas (search, lists). Tapping a structure in the canvas never moves the camera. Test: record camera position and target after a manual orbit, then open and close every panel and detent; position and target unchanged |
+| Accessible tooltips, focus states and touch targets | Every icon-only control has an `aria-label` and a visible tooltip on hover and keyboard focus (Base UI Tooltip, delay about 500ms, not the only source of meaning). Visible `:focus-visible` ring on every control in both themes. 44px targets on coarse pointers (Phase 0b rules stay). Test: accessibility suite plus a keyboard-only walk through each new surface recorded in the PR |
+| Keep all features, citations, medical notices, auth, offline and release safeguards | PRODUCT.md feature list, every citation and source link, historical and medical notices, BodyParts3D credit (also in full screen), pilot auth gate, offline shell and model cache, `RELEASE-AUTHORIZATION.json` and all provenance validators unchanged. Test: full suite list below on every phase; data files diff to zero |
+| No unnecessary runtime dependencies | Use React, Base UI, shadcn components in `components/ui`, lucide icons, CSS. Any new package (including Capacitor plugins) needs separate written approval before the PR |
+
+## Visual references
+
+All frames are in `docs/design/redesign-2026-12/concepts/final-hybrid.html` (open it with the assets from the review gallery, or view the rendered frames there). Frame ids:
+
+| Phase | Frames |
+|---|---|
+| 1 Foundations | All frames, day and night (tokens, radii, shadows, type) |
+| 2 Shell and navigation | `f-desktop-explore-*`, `f-tablet-selected-*`, `f-phone-explore-*`, `f-land-selected-*` |
+| 3 Explorer and inspector | `f-desktop-selected-*`, `f-desktop-clinical-*` (rail, original colours), `f-desktop-fullscreen-*`, `f-tablet-selected-*`, `f-phone-selected-*` (92px sheet), `f-land-fullscreen-*`, `f-spec-desktop`, `f-spec-phone` |
+| 4 Clinical details | `f-desktop-clinical-*`, `f-tablet-clinical-*`, `f-phone-clinical-*`, `f-land-clinical-*` |
+| 5 Study | `f-desktop-study-*`, `f-tablet-study-*`, `f-phone-study-*`, `f-land-study-*` |
+| 6 Anchored callout | `f-desktop-selected-*`, `f-desktop-fullscreen-*`, `f-phone-selected-*`, `f-land-selected-*` |
+
+Mockup values are guides, not pixel specs: use the token scale. Study figures in the mockups are sample data; production shows only stored profile data and plain empty states.
 
 ## Rules for every phase
 
 - Preserve every feature listed in PRODUCT.md, all citations, notices, provenance badges and attribution, keyboard search on `/`, tap-versus-drag picking, local profiles, the pilot auth gate, offline operation and Android lifecycle and back handling.
 - No new runtime dependencies, remote fonts or CDNs. Base UI and shadcn components in `components/ui`, lucide icons.
-- The 3D viewport stays primary: no panel covers the selected structure by default; no glass blur, decorative gradients, decorative motion, card grids or marketing headings.
-- Motion: CSS `transform` and `opacity` only, 150 to 250 ms, interruptible, none on the idle canvas, removed under `prefers-reduced-motion`.
+- The 3D viewport stays primary: no panel covers the selected structure by default; no glass blur, decorative motion, card grids or marketing headings; the only gradient is the soft stage wash of P-6g.
+- Motion (P-6f, gallery notes): CSS `transform` and `opacity` only, 150 to 250 ms (panels and sheet detents 160 to 240 ms ease-out, callout fade 120 ms after selection, sheet follows the finger and snaps by velocity), interruptible, none on the idle canvas, removed under `prefers-reduced-motion`.
 - Touch targets 44px minimum on `(pointer:coarse)`; hover styles inside `@media (hover:hover)`.
 - After any edit to repository text (Markdown, HTML), rebuild and compare `dist/` hashes: Tailwind 4 scans repository text and can turn ordinary words into utilities (see `docs/design/redesign-2026-12/README.md`).
 - `scripts/validate-content-sources.mjs` rejects any tracked image without a documented origin. Do not commit screenshots; attach them to the PR or the review gallery.
@@ -57,36 +84,38 @@ Four PRs, each from integration, each narrowly scoped. No layout or visual-langu
 | 0c Theme-color sync | Update `<meta name="theme-color">` when the night theme toggles and on startup | Meta matches `#f3f4f4` in day and `#151a21` in night; persists across reload |
 | 0d Touch hover and accessibility | Wrap hover rules in `(hover:hover)`, add tap-highlight reset, prevent long-press text selection on controls | No sticky hover after tap in emulated touch; keyboard focus visible; accessibility suite passes |
 
-### Phase 1 · Foundations (blocked on approval)
+### Phase 1 · Foundations (approved, Codex)
+
+Owner: Codex. Each phase below is approved for implementation; still one PR per phase, never merged or deployed without the maintainer.
 
 - 1a Tokens: replace the three stacked generations in `app/globals.css` with one token layer from DESIGN.md P-6a, P-6b (colour roles for day and night, five type sizes, 4px spacing, radii 4/6/8 to 12). Map shadcn variables to the same roles. Add the P-6g surface tokens (floating panel radius 16px, pill radius, two-layer shadow per theme, stage radial wash). No layout change. Acceptance: contrast scan passes in both themes; every existing browser suite passes; CSS size reported before and after.
 - 1b Inter: as above. Acceptance: font loads offline on a fresh profile after the first visit; Android payload includes font and licence; provenance validators pass.
 
-### Phase 2 · Shell and navigation (blocked)
+### Phase 2 · Shell and navigation (approved, Codex)
 
-Desktop and tablet top bar (mark, Explore, Clinical, Materia medica, Study, search with `/`, offline status, theme, profile). Phone app bar and four-tab bottom bar. Short landscape 72px labelled rail. Files: `app/page.tsx`, `app/globals.css`, possibly a new `app/shell.tsx`. Acceptance: every current panel is reachable within one tap or click; keyboard path and focus order documented; Android back closes sheet, then panel, then returns to Explore, then exits (extend `app/native-events.ts` without changing its lifecycle ownership); clinical, accessibility, native and mobile suites pass.
+Desktop and tablet top bar (mark, Explore, Clinical, Materia medica, Study, search with `/`, ambient sound, offline status, theme, profile). Tooltips on every icon-only control. Phone app bar and four-tab bottom bar. Short landscape 72px labelled rail. Files: `app/page.tsx`, `app/globals.css`, possibly a new `app/shell.tsx`. Acceptance: every current panel is reachable within one tap or click; keyboard path and focus order documented; Android back closes sheet, then panel, then returns to Explore, then exits (extend `app/native-events.ts` without changing its lifecycle ownership); clinical, accessibility, native and mobile suites pass.
 
-### Phase 3 · Explorer and inspector (blocked)
+### Phase 3 · Explorer and inspector (approved, Codex)
 
-Desktop: collapsible 264px systems sidebar and 384px docked inspector. Tablet and phone: inspector as a sheet with peek, half and full detents (CSS and pointer events, no library; follow Emil `gestures`). Desktop panels float (P-6g) and collapse to a 56px rail. Camera fits to the model safe frame (P-6h): the stage minus panels, toolbar and sheet, recomputed on selection, panel collapse and detent change, not only on isolation (extend the existing `inspectorOpen` framing in `app/scene.tsx`). Phone collapsed sheet is one 92px row (P-6k). Isolation shown as a removable chip with the Selection tint / Original colours switch (P-6i): pass a uniform for the tint factor in the existing selection shader (currently `partSelected * 0.75`), zero for original colours; no geometry, id or mapping change. Full-screen mode (P-6j) uses the Fullscreen API on web and immersive system bars on Android, keeps the credit visible and exits with Esc or back. Toolbar order: views, rotate, labels, dissection, explode, reset, full screen. Acceptance: selected structure visible at every detent and breakpoint, and no toolbar or panel pixel inside the safe frame (assert with bounding boxes in the mobile and rendering suites); original-colours switch changes only the tint uniform (pixel test on an isolated structure, geometry hash unchanged); full screen keeps the attribution link reachable; rendering, dissection and mobile suites pass; frame timing measured on a named phone before and after.
+Desktop: collapsible 264px systems sidebar and 384px docked inspector. Tablet and phone: inspector as a sheet with peek, half and full detents (CSS and pointer events, no library; follow Emil `gestures`). Desktop panels float (P-6g) and collapse to a 56px rail. The model stays inside the safe frame (P-6h: the stage minus panels, toolbar and sheet) by shifting the projection centre with a view offset whenever panels or detents change, extending the existing `inspectorOpen` framing in `app/scene.tsx`; the camera itself moves only on the explicit actions listed under the maintainer's requirements. Phone collapsed sheet is one 92px row (P-6k). Isolation shown as a removable chip with the Selection tint / Original colours switch (P-6i): pass a uniform for the tint factor in the existing selection shader (currently `partSelected * 0.75`), zero for original colours; no geometry, id or mapping change. Full-screen mode (P-6j) uses the Fullscreen API on web and immersive system bars on Android, keeps the credit visible and exits with Esc or back. Toolbar order: views, rotate, labels, dissection, explode, reset, full screen. Acceptance: selected structure visible at every detent and breakpoint, and no toolbar or panel pixel inside the safe frame (assert with bounding boxes in the mobile and rendering suites); original-colours switch changes only the tint uniform (pixel test on an isolated structure, geometry hash unchanged); full screen keeps the attribution link reachable; rendering, dissection and mobile suites pass; frame timing measured on a named phone before and after.
 
-### Phase 4 · Clinical details and materia medica (blocked)
+### Phase 4 · Clinical details and materia medica (approved, Codex)
 
 Clinical & Materia Medica tab, disease index, remedy index and compare, repertory in the new system. Historical notice, year badge, quiz mode, favourites and every citation unchanged in content. Acceptance: clinical suite and provenance validators pass; no content text changed (diff the data files: zero changes).
 
-### Phase 5 · Study overview and learning (blocked)
+### Phase 5 · Study overview and learning (approved, Codex)
 
 Study section (P-6l): resume the saved session, then Study cards, Practice, Examination and Revision, then recent results, most-missed structures (`missed()` in `app/learning-model.ts`) and saved counts (bookmarks, favourite cards, clinical exam favourites), built only from existing profile-scoped data. No streaks, goals or time-studied figures. Restyle cards, spotter and exam with shadcn components; plain-language empty states. Acceptance: study and profile suites pass; exam drafts persist; profile isolation unchanged; no new stored data.
 
-### Phase 6 · Anchored callout (blocked)
+### Phase 6 · Anchored callout (approved, Codex)
 
-Selected-structure callout with a leader line, built on the existing single-label `app/viewport-label.ts`. Hidden while orbiting, restored on release; never covers the inspector. B-style label surface (10px radius, soft shadow) and a halo on the anchor dot; the Labels tool may show more labels in the same style. Acceptance: label coordinates match picking in the dissection suite; no extra draw calls per frame; reduced motion respected.
+Selected-structure callout with a leader line, built on the existing single-label `app/viewport-label.ts`. Hidden while orbiting, restored on release; never covers the inspector, another panel or the selected structure's projected bounds (place it on the free side). B-style label surface (10px radius, soft shadow) and a halo on the anchor dot; the Labels tool may show more labels in the same style. Acceptance: label coordinates match picking in the dissection suite; no extra draw calls per frame; reduced motion respected.
 
-### Phase 7 · Onboarding, profiles and pilot account (blocked)
+### Phase 7 · Onboarding, profiles and pilot account (approved, Codex)
 
 Welcome, local profile manager and pilot account section (DESIGN.md P-5) in the new system. Acceptance: profile, auth and storage browser suites pass; no change to auth flows or storage keys.
 
-### Phase 8 · Native polish (blocked)
+### Phase 8 · Native polish (approved, Codex)
 
 Predictive back, status bar colour on Android, sheet gesture tuning. A Capacitor status bar or haptics plugin is a new dependency and needs separate approval. Acceptance: physical Android device evidence recorded separately in ANDROID-VALIDATION.md.
 
