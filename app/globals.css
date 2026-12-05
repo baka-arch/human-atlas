@@ -551,9 +551,11 @@ html.night .desktop-tools button.active{background:var(--accent);color:var(--pri
  .learning-panel input,.search-panel input{font-size:var(--text-input-touch)}
  .explode-control [data-slot=slider]{min-height:44px}
 }
-@media(max-width:767px) and (orientation:portrait),(max-width:767px) and (min-height:601px){
+@media(max-width:767px) and (orientation:portrait){
  .tools-menu{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
  .learning-panel{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
+}
+@media(max-width:767px) and (orientation:portrait),(max-width:767px) and (min-height:601px){
  .search-panel:focus-within{top:calc(60px + env(safe-area-inset-top));max-height:calc(100dvh - var(--keyboard-inset,0px) - 68px - env(safe-area-inset-top))}
 }
 @media(max-width:767px){
