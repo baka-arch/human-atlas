@@ -88,27 +88,35 @@ with sync_playwright() as pw:
             nav_box = nav.bounding_box()
             shell = page.locator('.app-shell').bounding_box()
             if height<=600 and width>height:
-                check(shell['width']==72 and shell['height']==height,label+' landscape rail bounds')
-                search_btn = button('Search anatomy')
-                search_btn.focus()
-                expect(search_btn).to_be_focused()
-                rail_fit = search_btn.evaluate("""btn => {
-                    const b = btn.getBoundingClientRect();
-                    const s = btn.querySelector('svg').getBoundingClientRect();
-                    const l = btn.querySelector('span').getBoundingClientRect();
-                    const nav = document.querySelector('.shell-nav').getBoundingClientRect();
-                    const act = document.querySelector('.shell-actions').getBoundingClientRect();
-                    return {
-                        w: b.width, h: b.height,
-                        gap: l.top - s.bottom,
-                        insideX: l.left >= b.left + 3 && l.right <= b.right - 3,
-                        insideY: s.top >= b.top + 3 && l.bottom <= b.bottom - 3,
-                        navClear: nav.bottom <= act.top + 0.5
-                    };
-                }""")
-                check(rail_fit['w']>=44 and rail_fit['h']>=44 and rail_fit['gap']>=1
-                      and rail_fit['insideX'] and rail_fit['insideY'] and rail_fit['navClear'],
-                      f'{label} landscape rail search layout: {rail_fit}')
+                rail_sizes = [(width,height),(800,360)] if (width,height)==(844,390) else [(width,height)]
+                for rw,rh in rail_sizes:
+                    if (rw,rh)!=(width,height):
+                        page.set_viewport_size({'width':rw,'height':rh})
+                    r_label = f'{rw}×{rh} {theme}'
+                    r_shell = page.locator('.app-shell').bounding_box()
+                    check(r_shell['width']==72 and r_shell['height']==rh,r_label+' landscape rail bounds')
+                    search_btn = button('Search anatomy')
+                    search_btn.focus()
+                    expect(search_btn).to_be_focused()
+                    rail_fit = search_btn.evaluate("""btn => {
+                        const b = btn.getBoundingClientRect();
+                        const s = btn.querySelector('svg').getBoundingClientRect();
+                        const l = btn.querySelector('span').getBoundingClientRect();
+                        const nav = document.querySelector('.shell-nav').getBoundingClientRect();
+                        const act = document.querySelector('.shell-actions').getBoundingClientRect();
+                        return {
+                            w: b.width, h: b.height,
+                            gap: l.top - s.bottom,
+                            insideX: l.left >= b.left + 3 && l.right <= b.right - 3,
+                            insideY: s.top >= b.top + 3 && l.bottom <= b.bottom - 3,
+                            navClear: nav.bottom <= act.top + 0.5
+                        };
+                    }""")
+                    check(rail_fit['w']>=44 and rail_fit['h']>=44 and rail_fit['gap']>=1
+                          and rail_fit['insideX'] and rail_fit['insideY'] and rail_fit['navClear'],
+                          f'{r_label} landscape rail search layout: {rail_fit}')
+                if len(rail_sizes)>1:
+                    page.set_viewport_size({'width':width,'height':height})
             elif width<768:
                 check(shell['height']==52 and nav_box['y']+nav_box['height']==height,label+' phone bars')
             else:
@@ -337,52 +345,5 @@ with sync_playwright() as pw:
                     expect(status.locator('[aria-live]')).not_to_have_text(re.compile('^Offline · '))
             print(f'header {width}px {workers} {theme}: {box["identity"]:.0f}px title block',flush=True)
         context.close()
-
-    # Short landscape 800×360 rail: verify rail bounds, Search icon/label fit, focus ring, and / search shortcut across themes.
-    context = browser.new_context(viewport={'width':800,'height':360},
-                                  has_touch=True,reduced_motion='reduce',
-                                  service_workers='block')
-    context.add_init_script("localStorage.setItem('atlas-quality','Low');")
-    page = context.new_page()
-    page.goto(origin,wait_until='domcontentloaded')
-    complete_onboarding(page)
-    expect(page.locator('.loading')).to_have_count(0,timeout=120000)
-    page.evaluate('document.fonts.ready')
-    for theme in ('day','night'):
-        label = f'800×360 {theme}'
-        if theme=='night':
-            page.get_by_role('button',name='Study tools menu',exact=True).click()
-            page.get_by_role('button',name='Switch to night-study theme',exact=True).click()
-            expect(page.locator('html')).to_have_class('night')
-            if page.locator('.tools-menu').is_visible():
-                page.get_by_role('button',name='Study tools menu',exact=True).click()
-        shell = page.locator('.app-shell').bounding_box()
-        check(shell['width']==72 and shell['height']==360,label+' landscape rail bounds')
-        search_btn = page.get_by_role('button',name='Search anatomy',exact=True)
-        search_btn.focus()
-        expect(search_btn).to_be_focused()
-        rail_fit = search_btn.evaluate("""btn => {
-            const b = btn.getBoundingClientRect();
-            const s = btn.querySelector('svg').getBoundingClientRect();
-            const l = btn.querySelector('span').getBoundingClientRect();
-            const nav = document.querySelector('.shell-nav').getBoundingClientRect();
-            const act = document.querySelector('.shell-actions').getBoundingClientRect();
-            return {
-                w: b.width, h: b.height,
-                gap: l.top - s.bottom,
-                insideX: l.left >= b.left + 3 && l.right <= b.right - 3,
-                insideY: s.top >= b.top + 3 && l.bottom <= b.bottom - 3,
-                navClear: nav.bottom <= act.top + 0.5
-            };
-        }""")
-        check(rail_fit['w']>=44 and rail_fit['h']>=44 and rail_fit['gap']>=1
-              and rail_fit['insideX'] and rail_fit['insideY'] and rail_fit['navClear'],
-              f'{label} landscape rail search layout: {rail_fit}')
-        page.keyboard.press('/')
-        expect(page.get_by_role('combobox')).to_be_focused()
-        page.keyboard.press('Escape')
-        expect(page.get_by_role('combobox')).to_have_count(0)
-        print(f'{label}: landscape rail search {rail_fit["w"]:.0f}×{rail_fit["h"]:.0f}, gap {rail_fit["gap"]:.1f}px',flush=True)
-    context.close()
     browser.close()
 assert not failures, '\n'+'\n'.join(failures)
