@@ -4,7 +4,7 @@ Three directions for the premium UI/UX redesign milestone, a recommendation and 
 
 ## How the mockups were made
 
-- Static HTML prototypes in [docs/design/redesign-2026-12/concepts](docs/design/redesign-2026-12/concepts) (one file per direction, 7 frames each), rendered to images in [renders/](docs/design/redesign-2026-12/concepts/renders) at 2× with Chromium. They are not imported by the app and the production build is unchanged (see the PR's build identity check).
+- Static HTML prototypes in [docs/design/redesign-2026-12/concepts](docs/design/redesign-2026-12/concepts) (one file per direction, 7 frames each), rendered at 2× with Chromium. The rendered frames are in the private [review gallery](https://claude.ai/artifact/9Npy8BX94vyhnMuuFG3KQX); they and the image assets the prototypes load are not committed, because the repository's provenance gate admits only documented images. Frame names below (A1 to C7) match the gallery. They are not imported by the app and the production build is unchanged (see the PR's build identity check).
 - The anatomy in every frame is the app's own BodyParts3D model (CC BY 4.0), rendered by the current production build with software WebGL and cut out from the night background. Nothing was redrawn. The brand mark is the existing `public/favicon.svg`. Icons are lucide paths, the set the app already uses (ISC).
 - All text is real app content: system names and counts, the Heart explanation and its SEER source, FMA7088 and 83 pieces, the historical notice, pathology names, and Boericke 1927 keynotes for Crataegus Oxyacantha with page numbers. Learner progress in the study frames is **illustrative sample data** and is labelled as such in each frame.
 - Mockups use Inter, which is installed in the cloud rendering environment. The app currently ships no font file, so Android shows Roboto. Typography choices depend on decision P-3 below.
@@ -25,14 +25,14 @@ Three directions for the premium UI/UX redesign milestone, a recommendation and 
 
 Professional, minimal and medically credible. A quiet instrument: flush docked panels with hairline dividers, almost no shadow, one deep clinical teal. It evolves the current slate and teal identity rather than replacing it.
 
-Mockups: [HTML](docs/design/redesign-2026-12/concepts/a-clinical-precision.html) ·
-[A1 desktop day](docs/design/redesign-2026-12/concepts/renders/a-desktop-light.webp) ·
-[A2 desktop night](docs/design/redesign-2026-12/concepts/renders/a-desktop-dark.webp) ·
-[A3 study overview](docs/design/redesign-2026-12/concepts/renders/a-desktop-study.webp) ·
-[A4 phone day](docs/design/redesign-2026-12/concepts/renders/a-phone-light.webp) ·
-[A5 phone night](docs/design/redesign-2026-12/concepts/renders/a-phone-dark.webp) ·
-[A6 phone study](docs/design/redesign-2026-12/concepts/renders/a-phone-study.webp) ·
-[A7 phone landscape](docs/design/redesign-2026-12/concepts/renders/a-land-light.webp)
+Mockups (gallery frames): [HTML](docs/design/redesign-2026-12/concepts/a-clinical-precision.html) ·
+A1 desktop day ·
+A2 desktop night ·
+A3 study overview ·
+A4 phone day ·
+A5 phone night ·
+A6 phone study ·
+A7 phone landscape
 
 **Palette**
 
@@ -73,14 +73,14 @@ System colours stay as they are in `app/anatomy.ts`.
 
 Anatomy-first, spatial and visually sophisticated. Night is the default theatre: the model sits on a dark stage with a soft lift behind it, and the interface floats as a few opaque islands. Labels attach to the model with leader lines.
 
-Mockups: [HTML](docs/design/redesign-2026-12/concepts/b-immersive-anatomy.html) ·
-[B1 desktop night](docs/design/redesign-2026-12/concepts/renders/b-desktop-dark.webp) ·
-[B2 desktop day](docs/design/redesign-2026-12/concepts/renders/b-desktop-light.webp) ·
-[B3 study overview](docs/design/redesign-2026-12/concepts/renders/b-desktop-study.webp) ·
-[B4 phone day](docs/design/redesign-2026-12/concepts/renders/b-phone-light.webp) ·
-[B5 phone night](docs/design/redesign-2026-12/concepts/renders/b-phone-dark.webp) ·
-[B6 phone spotter](docs/design/redesign-2026-12/concepts/renders/b-phone-study.webp) ·
-[B7 phone landscape](docs/design/redesign-2026-12/concepts/renders/b-land-dark.webp)
+Mockups (gallery frames): [HTML](docs/design/redesign-2026-12/concepts/b-immersive-anatomy.html) ·
+B1 desktop night ·
+B2 desktop day ·
+B3 study overview ·
+B4 phone day ·
+B5 phone night ·
+B6 phone spotter ·
+B7 phone landscape
 
 **Palette**
 
@@ -119,14 +119,14 @@ The stage lift is the only gradient and stands in for stage lighting; surfaces a
 
 A premium productivity tool optimised for learning. A persistent sidebar organises everything as places (Today, Explore 3D, Disease index, Materia medica, Repertory, Study, Library); content panes sit side by side so the model and the text can be read together.
 
-Mockups: [HTML](docs/design/redesign-2026-12/concepts/c-medical-workspace.html) ·
-[C1 desktop day](docs/design/redesign-2026-12/concepts/renders/c-desktop-light.webp) ·
-[C2 materia medica night](docs/design/redesign-2026-12/concepts/renders/c-desktop-dark.webp) ·
-[C3 Today dashboard](docs/design/redesign-2026-12/concepts/renders/c-desktop-study.webp) ·
-[C4 phone day](docs/design/redesign-2026-12/concepts/renders/c-phone-light.webp) ·
-[C5 phone remedy night](docs/design/redesign-2026-12/concepts/renders/c-phone-dark.webp) ·
-[C6 phone Today](docs/design/redesign-2026-12/concepts/renders/c-phone-study.webp) ·
-[C7 phone landscape](docs/design/redesign-2026-12/concepts/renders/c-land-light.webp)
+Mockups (gallery frames): [HTML](docs/design/redesign-2026-12/concepts/c-medical-workspace.html) ·
+C1 desktop day ·
+C2 materia medica night ·
+C3 Today dashboard ·
+C4 phone day ·
+C5 phone remedy night ·
+C6 phone Today ·
+C7 phone landscape
 
 **Palette**
 

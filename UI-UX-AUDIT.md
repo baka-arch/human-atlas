@@ -6,7 +6,7 @@ Visual and interaction audit for the premium redesign milestone. Evidence comes 
 
 - Build: `npm ci && npm run build` on `5e17090`, `dist/` served with `python3 -m http.server` on loopback so the service worker can register.
 - Viewports: desktop 1440×900, tablet 834×1112 (touch), phone portrait 390×844 (touch), phone landscape 844×390 (touch). Device scale factor 1.
-- Path per viewport: fresh profile → welcome → continue as guest → viewer → layers → search "heart" → detail (Anatomy, then Clinical & Materia Medica) → disease index → repertory → remedy index → favorites → labels and dissection → Study & Spotter (cards, spotter) → local profiles → night theme → night detail. 63 screenshots; 17 representative ones are committed in [docs/design/redesign-2026-12/audit](docs/design/redesign-2026-12/audit).
+- Path per viewport: fresh profile → welcome → continue as guest → viewer → layers → search "heart" → detail (Anatomy, then Clinical & Materia Medica) → disease index → repertory → remedy index → favorites → labels and dissection → Study & Spotter (cards, spotter) → local profiles → night theme → night detail. 63 screenshots. The repository's provenance gate only admits documented images, so screenshots are not committed; the representative ones are in the private [review gallery](https://claude.ai/artifact/9Npy8BX94vyhnMuuFG3KQX) and the screenshot names below refer to captures kept outside Git.
 - Automated scans in the page: WCAG contrast of every visible text node against its composited background, and size of every visible interactive element (buttons, tabs, switches, inputs, links, options).
 - Code review of `app/globals.css`, `app/page.tsx`, `app/learning.tsx`, `web/index.html`, `app/night-theme.ts`, `app/native-events.ts`.
 - Design skills used, within the documented restrictions: Impeccable critique and rubric (instructions only, no engine), UI/UX Pro Max read-only search (no `--persist`), Web Design Guidelines bundled rules, Emil `mobile-native`, Sakuga VFX `HUMAN-ATLAS-NOTES.md` only. UI/UX Pro Max recommended neumorphism and claymorphism for "healthcare" and "education"; those conflict with PRODUCT.md and were rejected.
@@ -31,7 +31,7 @@ The product is functionally rich and already restrained in colour. What keeps it
 
 ### P0-1 Night theme makes key text invisible
 
-Evidence: [desktop-16-night-detail](docs/design/redesign-2026-12/audit/desktop-16-night-detail.webp), [phone-16-night-detail](docs/design/redesign-2026-12/audit/phone-16-night-detail.webp). Contrast scan with "heart" selected at 1440×900, night theme:
+Evidence (screenshots): desktop-16-night-detail, phone-16-night-detail. Contrast scan with "heart" selected at 1440×900, night theme:
 
 | Element | Measured contrast | Required |
 |---|---|---|
@@ -47,7 +47,7 @@ Cause in code: the shared token block is written `html.night :root{…}` (`app/g
 
 ### P0-2 Panels cover the selected structure on touch layouts
 
-Evidence: [phone-05-detail](docs/design/redesign-2026-12/audit/phone-05-detail.webp), [tablet-05-detail](docs/design/redesign-2026-12/audit/tablet-05-detail.webp), [landscape-05-detail](docs/design/redesign-2026-12/audit/landscape-05-detail.webp), [landscape-08-repertory](docs/design/redesign-2026-12/audit/landscape-08-repertory.webp).
+Evidence: phone-05-detail, tablet-05-detail, landscape-05-detail, landscape-08-repertory.
 
 - Phone portrait: selecting Heart opens a sheet 400px tall over the chest; the heart is entirely behind it and only the head is visible. The camera does not refit to the space above the sheet.
 - Tablet portrait (834px): the detail sheet floats over the torso of the full figure, while 40% of the screen below the model is empty.
@@ -57,11 +57,11 @@ This contradicts PRODUCT.md principle 1 and the design skill rule "never covers 
 
 ### P1-1 Learning, study and exam screens are outside the design system
 
-Evidence: [desktop-12-study](docs/design/redesign-2026-12/audit/desktop-12-study.webp), [phone-12-study](docs/design/redesign-2026-12/audit/phone-12-study.webp). The Anatomy learning panel uses native `select` and plain buttons with 4px radius (`.learning-panel` rules), no headings hierarchy, raw catalogue text ("Model location (metres): X -0.036 to 0.079…") as primary content, and actions as unstyled text buttons ("Isolate and highlight", "Favorite card", "Revision bookmark"). There is no study dashboard: progress, due revision, exam history and favorites are spread across the layers panel, a tools-menu panel and a tab inside learning. On phones the panel overlays the model and pushes it to the top 25% of the screen.
+Evidence: desktop-12-study, phone-12-study. The Anatomy learning panel uses native `select` and plain buttons with 4px radius (`.learning-panel` rules), no headings hierarchy, raw catalogue text ("Model location (metres): X -0.036 to 0.079…") as primary content, and actions as unstyled text buttons ("Isolate and highlight", "Favorite card", "Revision bookmark"). There is no study dashboard: progress, due revision, exam history and favorites are spread across the layers panel, a tools-menu panel and a tab inside learning. On phones the panel overlays the model and pushes it to the top 25% of the screen.
 
 ### P1-2 Phone landscape navigation is ten unlabeled icons
 
-Evidence: [landscape-02-viewer](docs/design/redesign-2026-12/audit/landscape-02-viewer.webp). Profile, offline, diseases, repertory, remedies, favorites, search, platform, theme and about sit as a row of ten 44px icon buttons with no labels. Several icons are ambiguous (Sparkles for repertory, a link-like Pill for remedies, CircleOff for platform). They have accessible names, but sighted users must guess.
+Evidence: landscape-02-viewer. Profile, offline, diseases, repertory, remedies, favorites, search, platform, theme and about sit as a row of ten 44px icon buttons with no labels. Several icons are ambiguous (Sparkles for repertory, a link-like Pill for remedies, CircleOff for platform). They have accessible names, but sighted users must guess.
 
 ### P1-3 Type scale sprawl
 

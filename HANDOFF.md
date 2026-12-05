@@ -20,6 +20,6 @@ Kept separate so concurrent checkpoints above are not overwritten.
 ## Parallel checkpoint: premium UI/UX redesign exploration
 
 - Branch claude/project-thread-893d7g from integration 5e17090 (PR #23 merge). Design exploration and documentation only; no production component, dependency, auth, artwork or release-authorization change.
-- Added: UI-UX-AUDIT.md (screenshot and code evidence, 17 committed screenshots in docs/design/redesign-2026-12/audit), DESIGN-CONCEPTS.md (directions A, B, C, recommendation, phased plan), static prototypes and 21 renders in docs/design/redesign-2026-12/concepts, DESIGN.md Proposed rows P-6 to P-8 and a browser-verified note on the night token selector.
+- Added: UI-UX-AUDIT.md (screenshot and code evidence), DESIGN-CONCEPTS.md (directions A, B, C, recommendation, phased plan), static HTML prototypes in docs/design/redesign-2026-12/concepts; screenshots, renders and prototype images are kept out of Git (provenance gate admits only documented images) and published in the private review gallery https://claude.ai/artifact/9Npy8BX94vyhnMuuFG3KQX, DESIGN.md Proposed rows P-6 to P-8 and a browser-verified note on the night token selector.
 - Evidence: production build at 5e17090 captured with Playwright Chromium and SwiftShader at 1440×900, 834×1112, 390×844 and 844×390; contrast and touch-target scans in the page. Not physical-device evidence.
 - Next action — Maintainer visual approval of a direction and decisions on P-3 and Phase 0. Do not implement P-6 before approval is recorded in DESIGN.md.
