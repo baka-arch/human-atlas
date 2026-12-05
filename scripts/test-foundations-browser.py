@@ -88,7 +88,35 @@ with sync_playwright() as pw:
             nav_box = nav.bounding_box()
             shell = page.locator('.app-shell').bounding_box()
             if height<=600 and width>height:
-                check(shell['width']==72 and shell['height']==height,label+' landscape rail bounds')
+                rail_sizes = [(width,height),(800,360)] if (width,height)==(844,390) else [(width,height)]
+                for rw,rh in rail_sizes:
+                    if (rw,rh)!=(width,height):
+                        page.set_viewport_size({'width':rw,'height':rh})
+                    r_label = f'{rw}×{rh} {theme}'
+                    r_shell = page.locator('.app-shell').bounding_box()
+                    check(r_shell['width']==72 and r_shell['height']==rh,r_label+' landscape rail bounds')
+                    search_btn = button('Search anatomy')
+                    search_btn.focus()
+                    expect(search_btn).to_be_focused()
+                    rail_fit = search_btn.evaluate("""btn => {
+                        const b = btn.getBoundingClientRect();
+                        const s = btn.querySelector('svg').getBoundingClientRect();
+                        const l = btn.querySelector('span').getBoundingClientRect();
+                        const nav = document.querySelector('.shell-nav').getBoundingClientRect();
+                        const act = document.querySelector('.shell-actions').getBoundingClientRect();
+                        return {
+                            w: b.width, h: b.height,
+                            gap: l.top - s.bottom,
+                            insideX: l.left >= b.left + 3 && l.right <= b.right - 3,
+                            insideY: s.top >= b.top + 3 && l.bottom <= b.bottom - 3,
+                            navClear: nav.bottom <= act.top + 0.5
+                        };
+                    }""")
+                    check(rail_fit['w']>=44 and rail_fit['h']>=44 and rail_fit['gap']>=1
+                          and rail_fit['insideX'] and rail_fit['insideY'] and rail_fit['navClear'],
+                          f'{r_label} landscape rail search layout: {rail_fit}')
+                if len(rail_sizes)>1:
+                    page.set_viewport_size({'width':width,'height':height})
             elif width<768:
                 check(shell['height']==52 and nav_box['y']+nav_box['height']==height,label+' phone bars')
             else:
@@ -118,6 +146,23 @@ with sync_playwright() as pw:
             expect(button('Clinical')).to_be_focused()
             page.keyboard.press('/')
             expect(page.get_by_role('combobox')).to_be_focused()
+            if width<768 and not (height<=600 and width>height):
+                search_clear = page.locator('.search-panel').evaluate("""panel => {
+                    const p = panel.getBoundingClientRect();
+                    const bar = document.querySelector('.app-shell').getBoundingClientRect();
+                    const close = panel.querySelector('[aria-label="Close search"]');
+                    const c = close.getBoundingClientRect();
+                    const hit = document.elementFromPoint(c.left + c.width/2, c.top + c.height/2);
+                    return {
+                        panelTop: p.top, barBottom: bar.bottom,
+                        closeW: c.width, closeH: c.height,
+                        closeHit: Boolean(hit && close.contains(hit))
+                    };
+                }""")
+                check(search_clear['panelTop'] >= search_clear['barBottom']
+                      and search_clear['closeW']>=44 and search_clear['closeH']>=44
+                      and search_clear['closeHit'],
+                      f'{label} search-panel focus-within header overlap: {search_clear}')
             page.keyboard.press('Escape')
             expect(page.get_by_role('combobox')).to_have_count(0)
             button('Materia Medica').press('Enter')
