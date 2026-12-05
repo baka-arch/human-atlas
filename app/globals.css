@@ -255,7 +255,7 @@ html.night .explode-label output{background:#2a3340;border-color:#3a465666}
 html.night .structure-description{color:#c9d2da!important}
 html.night .structure-meta{color:#b3bec8}
 html.night .panel-heading .small-number{background:#2a3340;color:#c9d2da}html.night .clinical-index,html.night .disease-group h3{color:#a7b2bd}
-html.night button:not([data-slot]):hover{color:#ffffff}html.night .profile-sheet button[class~=bg-primary]{color:var(--primary-foreground)}
+@media(hover:hover){html.night button:not([data-slot]):hover{color:#ffffff}}html.night .profile-sheet button[class~=bg-primary]{color:var(--primary-foreground)}
 
 /* Multi-symptom builder */
 .symptom-builder{display:flex;flex-direction:column;gap:9px}
