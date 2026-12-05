@@ -116,6 +116,7 @@ QA round (independent QA on 114ce1e; fixed in 9f31a07 on the same PR)
 - Tablet systems rail ran behind the sheet and counts stayed hidden: the folded rail is a single button above the sheet, `Show systems panel` now works with the inspector open (sheet drops to peek, panel stops above the toolbar), and the tablet panel shows per-system counts.
 - New explorer checks: 1280×768; orbit then 800×360 (≥80% of frame height, camera unchanged), 834×1112 half and 1280×768; model vs toolbar, credit and systems surfaces; toolbar not clipped; drawers vs credit; tablet rail and counts; wheel zoom kept across an inspector collapse. Waits use the new `loopIdle` diagnostic, which hosted runners need.
 - CI: the explorer suite runs as its own `explorer` job. Added to the main job it pushed that job past its 30 minute limit (hosted SwiftShader is several times slower than the container; foundations alone takes about 18 minutes there).
+- The main `validate` job limit is now 45 minutes: it was at 24 of 30 minutes on the integration branch and ran out on slower runners. Suites that resize the viewport and then use explorer panels must wait for `.studio[data-layout]` to match, because the layout follows a matchMedia listener that can land late on hosted runners (dissection suite updated).
 - Before/after evidence is private in /mnt/project-files/reviews/phase3a-qa/ (before, after, compare-*.png, metrics). Container runs on 9f31a07: all validators and all 12 browser suites pass.
 
 Remaining for Phase 3 (next checkpoint and follow-ups)
