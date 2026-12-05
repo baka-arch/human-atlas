@@ -1,5 +1,7 @@
 # Human Atlas design concepts
 
+> Update 2026-12-05: the maintainer chose Direction A with C's study overview and B's anchored callout as the planning direction. The consolidated hybrid concept is `docs/design/redesign-2026-12/concepts/hybrid-final.html` (24 frames, rendered in the review gallery). The final visual design is not approved yet. Implementation phases and the Inter verification are in [REDESIGN-IMPLEMENTATION.md](REDESIGN-IMPLEMENTATION.md).
+
 Three directions for the premium UI/UX redesign milestone, a recommendation and a phased implementation proposal. **Nothing here is approved.** Implementation waits for the maintainer's visual approval, recorded in [DESIGN.md](DESIGN.md). The problems these directions answer are documented with screenshots in [UI-UX-AUDIT.md](UI-UX-AUDIT.md).
 
 ## How the mockups were made

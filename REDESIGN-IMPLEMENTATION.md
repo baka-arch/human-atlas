@@ -1,0 +1,99 @@
+# Premium redesign implementation handoff
+
+Handoff for Codex (or any agent) implementing the Human Atlas premium redesign in independently testable phases. Read [AGENTS.md](AGENTS.md), the `human-atlas-efficient` and `human-atlas-design` skills, [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md), [UI-UX-AUDIT.md](UI-UX-AUDIT.md) and [DESIGN-CONCEPTS.md](DESIGN-CONCEPTS.md) first.
+
+## Approval status (check DESIGN.md before starting any phase)
+
+| Item | Status on 2026-12-05 |
+|---|---|
+| Direction | Maintainer's planning decision: Direction A "Clinical Precision" base, Direction C's study overview, Direction B's anchored callout |
+| Final visual design | **Not approved.** The consolidated mockups in `docs/design/redesign-2026-12/concepts/hybrid-final.html` (24 frames: desktop, tablet portrait, phone portrait, short landscape; day and night; explorer, clinical details, study) await review |
+| Typeface | Decided: bundle Inter locally. Verification below |
+| Phase 0 defect fixes | Approved as four separate narrow PRs, being prepared by Claude (see Phase 0) |
+| Phases 1 to 8 | **Blocked** until DESIGN.md records the maintainer's visual approval of the hybrid concept |
+
+Never merge into `main`, deploy, touch `feat/native-android-app`, change `RELEASE-AUTHORIZATION.json`, or weaken a provenance or release validator. Each phase is its own branch from the latest `docs/human-atlas-technical-audit` and its own PR.
+
+## Rules for every phase
+
+- Preserve every feature listed in PRODUCT.md, all citations, notices, provenance badges and attribution, keyboard search on `/`, tap-versus-drag picking, local profiles, the pilot auth gate, offline operation and Android lifecycle and back handling.
+- No new runtime dependencies, remote fonts or CDNs. Base UI and shadcn components in `components/ui`, lucide icons.
+- The 3D viewport stays primary: no panel covers the selected structure by default; no glass blur, decorative gradients, decorative motion, card grids or marketing headings.
+- Motion: CSS `transform` and `opacity` only, 150 to 250 ms, interruptible, none on the idle canvas, removed under `prefers-reduced-motion`.
+- Touch targets 44px minimum on `(pointer:coarse)`; hover styles inside `@media (hover:hover)`.
+- After any edit to repository text (Markdown, HTML), rebuild and compare `dist/` hashes: Tailwind 4 scans repository text and can turn ordinary words into utilities (see `docs/design/redesign-2026-12/README.md`).
+- `scripts/validate-content-sources.mjs` rejects any tracked image without a documented origin. Do not commit screenshots; attach them to the PR or the review gallery.
+- Evidence per PR: screenshots at 1440×900, 834×1112, 390×844 and 844×390 in day and night; the suites below; the exact commands and results. Keep software-WebGL, emulator and physical-device evidence separate.
+
+Suites by area (from AGENTS.md): `npm run check`; `node scripts/validate-atlas.mjs`, `validate-interactions.mjs`, `validate-clinical-navigation.mjs`; `npm run build`; `python scripts/test-offline-browser.py`; `test-clinical-browser.py`, `test-accessibility-browser.py`, `test-mobile-browser.py`, `test-rendering-browser.py`, `test-dissection-browser.py`, `test-study-browser.py`, `test-profiles-browser.py`, `test-native-browser.py` against a served `dist`; `node scripts/validate-provenance.mjs --release`, `test-release-gates.mjs`, `validate-content-sources.mjs`, `validate-learning.mjs`, `validate-graphics.mjs`, `validate-native-assets.mjs` after `npm run android:sync`. In cloud containers set `CHROMIUM_PATH=/opt/pw-browsers/chromium`.
+
+## Inter typeface: verified source, licence and cache impact
+
+| Question | Finding |
+|---|---|
+| Exact source | Upstream release `rsms/inter` v4.1 on GitHub, asset `Inter-4.1.zip` (33,707,794 bytes, sha256 `9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e`), file `web/InterVariable.woff2` (352,240 bytes, sha256 `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3`). Downloaded and hashed 2026-12-05 |
+| Licence | SIL Open Font License 1.1, `LICENSE.txt` in the archive: "Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)". The file declares no Reserved Font Name |
+| Commercial redistribution | Allowed: OFL permits bundling and embedding with software, including software that is sold. The font may not be sold by itself |
+| Requirements | Ship the copyright notice and the full OFL text with the font (for example `public/fonts/Inter-LICENSE.txt`, also copied into the Android payload) and list it in `public/ATTRIBUTION.md`. A subset is a Modified Version and stays under OFL 1.1. With no Reserved Font Name, the subset may keep the family name Inter |
+| Provenance | Add a "Typeface" row to CONTENT-PROVENANCE.md (source URL, version, hashes of the original and the subset, subsetting command, licence, redistribution basis). Keep the original archive out of Git |
+| Cache impact | Full `InterVariable.woff2`: 352,240 bytes. Latin subset made with fontTools `pyftsubset` (unicodes `U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2190-2199,U+2212,U+2215,U+FEFF,U+FFFD`; features `kern,liga,calt,tnum,cv11,ss01,case,ccmp,locl,mark,mkmk`; `--flavor=woff2`): **68,508 bytes**, all weights 100 to 900 in one file. No italic file is needed (the app renders two `<em>` elements, which can use synthetic or upright style) |
+| Coverage | App text uses Latin-1 plus en and em dashes, bullet, ellipsis, curly quotes and Œ/œ, all inside the subset. Three symbols (■ ⚑ ☆) fall back to the platform font through `unicode-range` |
+| Rejected alternative | `@fontsource-variable/inter` 5.3.0 on npm (OFL-1.1) would add a dependency and a different build of the font; use the upstream release |
+
+Implementation notes for Phase 1b: commit only the subset and its licence; declare `@font-face{font-family:Inter;src:url(/fonts/InterVariable-latin.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:…}`; preload it from `web/index.html`; confirm `build/offline.ts` puts it in the shell cache and `scripts/validate-native-assets.mjs` and `package-native.mjs` carry it into Android; measure first-load and cache size before and after; keep the current fallback stack after Inter.
+
+## Phases
+
+Each phase lists scope, the files most likely touched, acceptance criteria and checks. A phase must leave the app shippable on its own.
+
+### Phase 0 · Accessibility defects inside the Current design (approved; Claude)
+
+Four PRs, each from integration, each narrowly scoped. No layout or visual-language change.
+
+| PR | Scope | Acceptance |
+|---|---|---|
+| 0a Night-theme contrast and tokens | Make the night token block apply (`html.night` instead of `html.night :root`) and correct remaining night colours | Contrast scan in night theme: structure title, member list, tabs, explode value, presets, secondary buttons and learning panel at AA; day theme unchanged |
+| 0b Touch targets | 44px minimum for interactive elements on `(pointer:coarse)`: detail tabs, study card button, source and credits link, ambient sound button, presets, switches, dissection | Target scan on phone and tablet emulation reports none under 44px except inline text links; desktop with fine pointer unchanged |
+| 0c Theme-color sync | Update `<meta name="theme-color">` when the night theme toggles and on startup | Meta matches `#f3f4f4` in day and `#151a21` in night; persists across reload |
+| 0d Touch hover and accessibility | Wrap hover rules in `(hover:hover)`, add tap-highlight reset, prevent long-press text selection on controls | No sticky hover after tap in emulated touch; keyboard focus visible; accessibility suite passes |
+
+### Phase 1 · Foundations (blocked on approval)
+
+- 1a Tokens: replace the three stacked generations in `app/globals.css` with one token layer from DESIGN.md P-6a, P-6b (colour roles for day and night, five type sizes, 4px spacing, radii 4/6/8 to 12). Map shadcn variables to the same roles. No layout change. Acceptance: contrast scan passes in both themes; every existing browser suite passes; CSS size reported before and after.
+- 1b Inter: as above. Acceptance: font loads offline on a fresh profile after the first visit; Android payload includes font and licence; provenance validators pass.
+
+### Phase 2 · Shell and navigation (blocked)
+
+Desktop and tablet top bar (mark, Explore, Clinical, Materia medica, Study, search with `/`, offline status, theme, profile). Phone app bar and four-tab bottom bar. Short landscape 72px labelled rail. Files: `app/page.tsx`, `app/globals.css`, possibly a new `app/shell.tsx`. Acceptance: every current panel is reachable within one tap or click; keyboard path and focus order documented; Android back closes sheet, then panel, then returns to Explore, then exits (extend `app/native-events.ts` without changing its lifecycle ownership); clinical, accessibility, native and mobile suites pass.
+
+### Phase 3 · Explorer and inspector (blocked)
+
+Desktop: collapsible 264px systems sidebar and 384px docked inspector. Tablet and phone: inspector as a sheet with peek, half and full detents (CSS and pointer events, no library; follow Emil `gestures`). Camera refits to the free viewport area on selection, not only on isolation (extend the existing `inspectorOpen` framing in `app/scene.tsx`). Isolation shown as a removable chip. Acceptance: selected structure visible at every detent and breakpoint; rendering, dissection and mobile suites pass; frame timing measured on a named phone before and after.
+
+### Phase 4 · Clinical details and materia medica (blocked)
+
+Clinical & Materia Medica tab, disease index, remedy index and compare, repertory in the new system. Historical notice, year badge, quiz mode, favourites and every citation unchanged in content. Acceptance: clinical suite and provenance validators pass; no content text changed (diff the data files: zero changes).
+
+### Phase 5 · Study overview and learning (blocked)
+
+Study section: continue, three session modes, revision bookmarks (oldest review first), progress by system, exam favourites, built only from existing profile-scoped data. Restyle cards, spotter and exam with shadcn components; plain-language empty states. Acceptance: study and profile suites pass; exam drafts persist; profile isolation unchanged; no new stored data.
+
+### Phase 6 · Anchored callout (blocked)
+
+Selected-structure callout with a leader line, built on the existing single-label `app/viewport-label.ts`. Hidden while orbiting, restored on release; never covers the inspector. Acceptance: label coordinates match picking in the dissection suite; no extra draw calls per frame; reduced motion respected.
+
+### Phase 7 · Onboarding, profiles and pilot account (blocked)
+
+Welcome, local profile manager and pilot account section (DESIGN.md P-5) in the new system. Acceptance: profile, auth and storage browser suites pass; no change to auth flows or storage keys.
+
+### Phase 8 · Native polish (blocked)
+
+Predictive back, status bar colour on Android, sheet gesture tuning. A Capacitor status bar or haptics plugin is a new dependency and needs separate approval. Acceptance: physical Android device evidence recorded separately in ANDROID-VALIDATION.md.
+
+## Hand-back checklist per phase
+
+1. Branch from current integration, update HANDOFF.md at the start and end.
+2. Screenshots at four sizes in both themes attached to the PR.
+3. Suites for the touched area, with exact commands and results.
+4. `dist/` hash comparison for documentation-only edits; provenance and release gates for everything.
+5. Move the delivered DESIGN.md Proposed rows to Current only when the PR merges, with date, approver and PR.

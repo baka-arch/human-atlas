@@ -127,18 +127,18 @@ Nothing here is approved. Each entry needs: problem, proposal, screenshots or mo
 | ID | Proposal | Status |
 |---|---|---|
 | P-1 | Consolidate the layered CSS in `app/globals.css` (original styles, then "modern studio" overrides, then touch overrides) into one token set with documented spacing and type scales | Idea, awaiting redesign milestone |
-| P-2 | Verify and fix night-theme token application (see Colors) and check AA contrast in both themes | Idea, needs browser verification |
-| P-3 | Decide whether to bundle a local copy of Inter (licence and offline cache impact) or formally adopt the system font stack | Idea |
+| P-2 | Verify and fix night-theme token application (see Colors) and check AA contrast in both themes | Approved for Phase 0 by the maintainer 2026-12-05 (night-theme contrast and token PR) |
+| P-3 | Decide whether to bundle a local copy of Inter (licence and offline cache impact) or formally adopt the system font stack | Decided 2026-12-05: bundle Inter locally. Source, OFL terms and cache impact verified in [REDESIGN-IMPLEMENTATION.md](REDESIGN-IMPLEMENTATION.md); implementation waits for visual approval of P-6 |
 | P-4 | Native interaction pass for Android (system back for sheets, predictive back, haptics) and an iOS plan | Idea, depends on Android validation |
 | P-5 | Style the pilot account section (email code, Google, sign-out) to match the local profile manager, including focus, error and busy states | Idea, after pilot verification |
-| P-6 | Premium redesign: adopt Direction A "Clinical Precision" as the base system, with Direction C's study overview structure and Direction B's anchored structure callout ([DESIGN-CONCEPTS.md](DESIGN-CONCEPTS.md), prototypes in `docs/design/redesign-2026-12/concepts`, rendered frames in the private review gallery) | Recommended, awaiting maintainer visual approval |
-| P-6a | Direction A tokens: day `#F6F7F8` background, `#FFFFFF` surface, `#14202B` ink, `#465462` secondary, `#1E5A66` primary; night `#0E1317`, `#161D23`, `#E6EBEF`, `#AEB9C3`, `#7CC6CC`; historical notice amber pair per theme | Proposed with P-6 |
-| P-6b | Type scale of five sizes (12, 13.5, 14, 18 to 22, 24), sentence case labels, 4px spacing grid, radii 4/6/8 to 12 | Proposed with P-6; depends on P-3 |
-| P-6c | Navigation: desktop top bar with Explore, Clinical, Materia medica, Study and persistent search; phone app bar plus four-tab bottom bar; short landscape side rail | Proposed with P-6 |
-| P-6d | Explorer: docked systems sidebar and inspector on desktop; phone selection sheet with peek, half and full detents and camera refit to the free area | Proposed with P-6 |
-| P-6e | Study overview from existing profile data: continue, session modes, revision bookmarks, progress by system, exam favourites | Proposed with P-6 |
-| P-6f | Motion: sheets and inspector fade and slide 12px in 180ms ease-out, instant selection, no springs or idle motion | Proposed with P-6 |
-| P-7 | Phase 0 defect fixes inside Current: night token selector, dynamic `theme-color`, AA text, 44px coarse-pointer targets, hover guards, tap-highlight reset ([UI-UX-AUDIT.md](UI-UX-AUDIT.md)) | Proposed; small fixes that the design skill allows as normal PRs, listed here for visibility |
+| P-6 | Premium redesign: adopt Direction A "Clinical Precision" as the base system, with Direction C's study overview structure and Direction B's anchored structure callout ([DESIGN-CONCEPTS.md](DESIGN-CONCEPTS.md), prototypes in `docs/design/redesign-2026-12/concepts`, rendered frames in the private review gallery) | Preferred direction chosen by the maintainer 2026-12-05 (planning decision). Final visual design NOT approved: consolidated mockups (`concepts/hybrid-final.html`, 24 frames) await review |
+| P-6a | Direction A tokens: day `#F6F7F8` background, `#FFFFFF` surface, `#14202B` ink, `#465462` secondary, `#1E5A66` primary; night `#0E1317`, `#161D23`, `#E6EBEF`, `#AEB9C3`, `#7CC6CC`; historical notice amber pair per theme | Planned with P-6, visuals awaiting approval |
+| P-6b | Type scale of five sizes (12, 13.5, 14, 18 to 22, 24), sentence case labels, 4px spacing grid, radii 4/6/8 to 12 | Planned with P-6 (Inter decided), visuals awaiting approval |
+| P-6c | Navigation: desktop top bar with Explore, Clinical, Materia medica, Study and persistent search; phone app bar plus four-tab bottom bar; short landscape side rail | Planned with P-6, visuals awaiting approval |
+| P-6d | Explorer: docked systems sidebar and inspector on desktop; phone selection sheet with peek, half and full detents and camera refit to the free area | Planned with P-6, visuals awaiting approval |
+| P-6e | Study overview from existing profile data: continue, session modes, revision bookmarks, progress by system, exam favourites | Planned with P-6, visuals awaiting approval |
+| P-6f | Motion: sheets and inspector fade and slide 12px in 180ms ease-out, instant selection, no springs or idle motion | Planned with P-6, visuals awaiting approval |
+| P-7 | Phase 0 defect fixes inside Current: night token selector, dynamic `theme-color`, AA text, 44px coarse-pointer targets, hover guards, tap-highlight reset ([UI-UX-AUDIT.md](UI-UX-AUDIT.md)) | Approved by the maintainer 2026-12-05 as four separate narrow PRs: night-theme contrast and tokens, touch targets, theme-color sync, touch hover and accessibility |
 | P-8 | Alternatives not recommended: Direction B "Immersive Anatomy" (night-first floating islands) and Direction C "Modern Medical Workspace" (sidebar workspace) as complete systems | Documented for comparison |
 
 # Decision log
@@ -146,4 +146,7 @@ Nothing here is approved. Each entry needs: problem, proposal, screenshots or mo
 | Date | Decision | Approver | PR |
 |---|---|---|---|
 | 2026-12-04 | DESIGN.md created; Current recorded from code, no visual changes | Pending maintainer review | #23 |
-| 2026-12-05 | UI/UX audit and three redesign directions proposed (P-6 to P-8); nothing approved | Pending maintainer visual approval | Redesign concepts PR |
+| 2026-12-05 | UI/UX audit and three redesign directions proposed (P-6 to P-8) | Maintainer reviewed | #24 |
+| 2026-12-05 | Planning decision: Direction A as base, with C's study overview and B's anchored callout; keep the 3D viewport primary; avoid unnecessary cards, heavy glass, decorative motion and generic dashboard styling. Final visuals not approved | Atul (maintainer) | #24 |
+| 2026-12-05 | Typeface: bundle Inter locally for web, Android and future iOS, subject to source, licence, provenance and cache verification (done, see REDESIGN-IMPLEMENTATION.md) | Atul (maintainer) | #24 |
+| 2026-12-05 | Phase 0 accessibility defect fixes approved as separate narrow PRs | Atul (maintainer) | Phase 0 PRs |
