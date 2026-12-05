@@ -213,7 +213,7 @@ html.night .quiz-hint span{color:#8fd3cd}
 
 /* Night-study theme: html.night */
 html.night body{background:#151a21;color:#dfe4ea}
-html.night :root{color-scheme:dark;--background:#151a21;--foreground:#dfe4ea;--card:#1d242e;--card-foreground:#dfe4ea;--popover:#1d242e;--popover-foreground:#dfe4ea;--primary:#8fd3cd;--primary-foreground:#10161c;--secondary:#2a3340;--secondary-foreground:#c9d2da;--muted:#2a3340;--muted-foreground:#9aa6b3;--accent:#242e3a;--accent-foreground:#dfe4ea;--border:#7a8898;--input:#8a98a8;--ring:#8fd3cd}
+html.night{color-scheme:dark;--background:#151a21;--foreground:#dfe4ea;--card:#1d242e;--card-foreground:#dfe4ea;--popover:#1d242e;--popover-foreground:#dfe4ea;--primary:#8fd3cd;--primary-foreground:#10161c;--secondary:#2a3340;--secondary-foreground:#c9d2da;--muted:#2a3340;--muted-foreground:#9aa6b3;--accent:#242e3a;--accent-foreground:#dfe4ea;--border:#7a8898;--input:#8a98a8;--ring:#8fd3cd}
 html.night .glass{background:#1d242eeb;border-color:#3a465666;box-shadow:0 16px 48px #0004}
 html.night .vignette{background:radial-gradient(ellipse at 51% 43%,transparent 35%,#00000030 100%)}
 html.night h1,html.night .panel-heading,html.night .explode-label,html.night .explode-label output,html.night .system-name,html.night .clinical-disease,html.night .remedy-head h4,html.night .quiz-question,html.night .structure-meta strong,html.night .disease-group button,html.night .remedy-index-row{color:#dfe4ea}
@@ -248,6 +248,14 @@ html.night .status-dot{box-shadow:0 0 12px #8fd3cd40}
 html.night .mobile-only.dock-layers,html.night .member-list button{background:0}
 html.night .detail-sheet{background:#1d242ef5}
 html.night .detail-sheet.is-isolated,html.night .search-panel,html.night .disease-panel{background:#1d242ef5}
+/* Night contrast corrections (UI-UX-AUDIT P0-1): text that kept day colours on night surfaces. */
+html.night .layer-presets{background:#2a3340}html.night .layer-presets button{color:#c9d2da}html.night .layer-presets button[aria-pressed=true]{background:#1d242e;color:#dfe4ea;box-shadow:0 1px 3px #0006}
+html.night .panel-foot,html.night .panel-foot button,html.night .member-list h3,html.night h1 .edition,html.night .identity-meta span,html.night .explode-label output span,html.night .studio-footer,html.night .studio-footer button,html.night .studio-footer b{color:#a7b2bd}
+html.night .explode-label output{background:#2a3340;border-color:#3a465666}
+html.night .structure-description{color:#c9d2da!important}
+html.night .structure-meta{color:#b3bec8}
+html.night .panel-heading .small-number{background:#2a3340;color:#c9d2da}html.night .clinical-index,html.night .disease-group h3{color:#a7b2bd}
+html.night button:not([data-slot]):hover{color:#ffffff}html.night .profile-sheet button[class~=bg-primary]{color:var(--primary-foreground)}
 
 /* Multi-symptom builder */
 .symptom-builder{display:flex;flex-direction:column;gap:9px}
