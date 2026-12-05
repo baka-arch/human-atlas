@@ -165,7 +165,7 @@ with sync_playwright() as pw:
         guest.reload(wait_until='domcontentloaded')
         complete_onboarding(guest)
         assert guest.locator('[data-profile-id]').get_attribute('data-profile-id')==guest_id
-        expect(guest.locator('.profile-greeting')).to_contain_text('BHMS CLINICAL STUDY COMPANION')
+        expect(guest.locator('.profile-greeting')).to_have_text('Guest profile')
         guest.evaluate("localStorage.setItem('human-atlas.profiles.v1','{broken')")
         guest.reload(wait_until='domcontentloaded')
         complete_onboarding(guest)

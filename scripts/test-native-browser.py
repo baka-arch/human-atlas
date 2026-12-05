@@ -127,6 +127,26 @@ with sync_playwright() as pw:
         raise
     page.evaluate("nativeEvents.backButton({canGoBack:false})")
     page.wait_for_function("nativeCalls.some(c=>c[1]==='minimizeApp')")
+    # Native Back unwinds the current sheet, section panel and destination before minimizing.
+    def back():
+        page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    def minimized():
+        return page.evaluate("nativeCalls.filter(c=>c[1]==='minimizeApp').length")
+    exits=minimized()
+    page.get_by_role('button',name='Clinical',exact=True).click()
+    page.locator('.disease-group button').first.click()
+    expect(page.locator('.detail-sheet')).to_be_visible()
+    back()
+    expect(page.locator('.detail-sheet')).to_have_count(0)
+    expect(page.locator('.disease-panel')).to_be_visible()
+    back()
+    expect(page.locator('.disease-panel')).to_have_count(0)
+    expect(page.get_by_role('button',name='Clinical',exact=True)).to_have_attribute('aria-current','page')
+    back()
+    expect(page.get_by_role('button',name='Explore',exact=True)).to_have_attribute('aria-current','page')
+    assert minimized()==exits
+    back()
+    page.wait_for_function("n=>nativeCalls.filter(c=>c[1]==='minimizeApp').length===n+1",arg=exits)
     # Durable preferences survive a new renderer and validate local migration.
     page.get_by_role("button",name="Study tools menu",exact=True).click()
     page.get_by_role("button",name="About this atlas",exact=True).click()

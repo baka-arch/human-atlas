@@ -29,7 +29,7 @@ def test_navigation(page, url):
         return page.get_by_role('button', name=name, exact=True)
 
     def disease(organ):
-        button('Browse diseases').click()
+        button('Clinical').click()
         group = page.locator('.disease-group').filter(has=page.get_by_role('heading', name=organ, exact=True))
         item = group.get_by_role('button').first
         pathology = item.locator('span').first.inner_text()
@@ -86,8 +86,6 @@ def test_navigation(page, url):
     button('Switch to night-study theme').click()
     for width, height in [(390, 844), (844, 390)]:
         page.set_viewport_size({'width': width, 'height': height})
-        if width < 768:
-            button('Study tools menu').click()
         disease('Ear')
         expect(isolate).to_be_disabled()
         expect(sheet).to_contain_text('Otitis Media & Ear Conditions')

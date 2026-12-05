@@ -5,7 +5,7 @@ import {qualityModes,readQuality,type Quality} from './graphics';
 import {flushSync} from 'react-dom';
 import {registerAtlasTools} from './agent-tools';
 import {lazy,useEffect,useMemo,useRef,useState} from 'react';
-import {Activity,ArrowUpRight,Camera,Check,ChevronRight,CircleOff,Disc,Ellipsis,Focus,Info,Layers3,Moon,Pause,Pill,RotateCcw,RotateCw,Search,Sparkles,Star,Stethoscope,Sun,UserRound,Wifi,X} from 'lucide-react';
+import {Activity,ArrowUpRight,Camera,Check,ChevronRight,CircleOff,Disc,Focus,Info,Layers3,Moon,Pause,RotateCcw,RotateCw,Sparkles,Star,Sun,UserRound,X} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Slider} from '@/components/ui/slider';
@@ -22,7 +22,7 @@ import {useNightTheme} from './night-theme';
 import {offlineStartup} from './offline-start';
 import StudyContent from './study-content';
 import useOfflineControl from './offline-control';
-import AmbientAudio from './ambient-audio';
+import {Shell,type Destination} from './shell';
 import {clinicalNavigation,type Inspection} from './clinical-navigation';
 import type {OrganClinical} from './bhms-pathology-data';
 import {useFavorites,toggleFavorite} from './favorites';
@@ -44,17 +44,21 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const [plane,setPlane]=useState(initialPlane);
  const [labels,setLabels]=useState(()=>{try{return readStored('atlas-labels')==='true';}catch{return false;}});
  useEffect(()=>{try{writeStored('atlas-labels',String(labels));}catch{}},[labels]);
+ const [menu,setMenu]=useState(false),[viewsOpen,setViewsOpen]=useState(false);
+ const [section,setSection]=useState<Exclude<Destination,'Study'>>('Explore');
+ const [audio,setAudio]=useState(false);
+ const mayLeaveStudy=useRef<(()=>boolean)|null>(null);
  const [learning,setLearning]=useState(false);
  const [studyTarget,setStudyTarget]=useState<string[]|null>(null);
  const learningActive=useRef(false),learningOpener=useRef<HTMLElement|null>(null);
- const openLearning=(trigger:HTMLElement)=>{learningOpener.current=trigger;learningActive.current=true;setLearning(true);};
+ const openLearning=(trigger:HTMLElement)=>{learningOpener.current=trigger;learningActive.current=true;setLearning(true);closeOverlays();};
  const closeLearning=()=>{learningActive.current=false;setStudyTarget(null);setLearning(false);requestAnimationFrame(()=>{if(learningOpener.current?.isConnected)learningOpener.current.focus();else (detailTitle.current??document.querySelector<HTMLElement>('.layer-presets button'))?.focus();});};
  const detailTitle=useRef<HTMLHeadingElement>(null);
  const [atlas,setAtlas]=useState<Atlas|null>(null),[state,setState]=useState(initial),[progress,setProgress]=useState(0),[error,setError]=useState(''),[panel,setPanel]=useState<'layers'|'search'|'diseases'|'repertory'|'remedies'|'favorites'|'dissection'|null>(null),[detailTab,setDetailTab]=useState<'anatomy'|'clinical'>('anatomy'),[details,setDetails]=useState(false),[about,setAbout]=useState(false),[query,setQuery]=useState(''),[chosen,setChosen]=useState<Inspection|null>(null);
  useEffect(()=>{const abort=new AbortController();setProgress(0);setError('');setAtlas(null);setChosen(null);setDetails(false);setState({...initial,visible:DEFAULT_VISIBLE});
   offlineStartup.then(()=>fetch(MODEL_URL,{signal:abort.signal})).then(async r=>{if(!r.ok)throw new Error('The anatomy catalogue could not be loaded.');await verifyNativeResponse(MODEL_URL,r);return r.json();}).then(data=>setAtlas(data as Atlas)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
   return()=>abort.abort();},[]);
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!learningActive.current&&e.key==='/'&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)){e.preventDefault();rememberOpener();setPanel('search');setDetails(false);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!learningActive.current&&e.key==='/'&&!document.querySelector('[aria-modal=true]')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)){e.preventDefault();rememberOpener();closeOverlays();setPanel('search');setDetails(false);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
  const parts=useMemo(()=>new Map(atlas?.parts.map(p=>[p.id,p])),[atlas]);
  const [entries,setEntries]=useState<OrganClinical[]>();
  const [studyError,setStudyError]=useState(false);
@@ -97,7 +101,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   if(entry)chooseDisease(entry,pathology);
  };
  const toggle=(id:SystemId)=>{setDetails(false);setState(s=>({...s,selected:[],isolate:false,visible:s.visible.includes(id)?s.visible.filter(x=>x!==id):[...s.visible,id]}));};
- const reset=()=>{resetClosedDetail.current=true;setState(s=>({...initial,hidePlatform:s.hidePlatform,visible:DEFAULT_VISIBLE,reset:s.reset+1}));setChosen(null);setDetails(false);setAbout(false);setPanel(null);closeOverlays();};
+ const reset=()=>{resetClosedDetail.current=true;setSection('Explore');setState(s=>({...initial,hidePlatform:s.hidePlatform,visible:DEFAULT_VISIBLE,reset:s.reset+1}));setChosen(null);setDetails(false);setAbout(false);setPanel(null);closeOverlays();};
  const opener=useRef<HTMLElement|null>(null);
  const rememberOpener=(active:Element|null=document.activeElement)=>{
   opener.current=active?.closest('.tools-menu')?document.querySelector('.menu-trigger'):
@@ -105,65 +109,79 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  };
  const focusTarget=()=>opener.current?.isConnected && opener.current.getClientRects().length
   ?opener.current:Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Search anatomy"]')).find(el=>el.getClientRects().length);
- const closePanel=()=>{setPanel(null);focusTarget()?.focus();};
+ const sectionPanel=section==='Clinical'?'diseases':section==='Materia Medica'?'remedies':null;
+ const closePanel=()=>{
+  setPanel(panel===sectionPanel?null:sectionPanel);focusTarget()?.focus();
+ };
  const openPanel=(next:NonNullable<typeof panel>,trigger:HTMLElement)=>{
-  rememberOpener(trigger);setDetails(false);setMenu(false);setViewsOpen(false);setPanel(p=>p===next?null:next);
+  rememberOpener(trigger);setDetails(false);closeOverlays();setPanel(p=>p===next?sectionPanel:next);
  };
  useEffect(()=>{
   if(!panel)return;
   if(panel!=='search')document.querySelector<HTMLElement>('[data-open-panel] .panel-heading button')?.focus();
-  const escape=(event:KeyboardEvent)=>{if(!learningActive.current&&event.key==='Escape')closePanel();};
-  window.addEventListener('keydown',escape);
-  return ()=>window.removeEventListener('keydown',escape);
  },[panel]);
- const [menu,setMenu]=useState(false),[viewsOpen,setViewsOpen]=useState(false);
- const toolButton=(id:'diseases'|'repertory'|'remedies'|'favorites'|'search',label:string,icon:React.ReactNode,extra?:React.ReactNode)=><Button variant="ghost" className={panel===id?'active':''} onClick={e=>openPanel(id,e.currentTarget)}>{icon}<span>{label}</span>{extra}</Button>;
+ const navigate=(next:Destination,trigger:HTMLButtonElement)=>{
+  if(next==='Study'){
+   if(!learning)openLearning(trigger);
+   return;
+  }
+  if(learning){
+   if(mayLeaveStudy.current && !mayLeaveStudy.current())return;
+   learningActive.current=false;setStudyTarget(null);setLearning(false);
+  }
+  rememberOpener(trigger);closeOverlays();setAbout(false);setDetails(false);
+  setSection(next);
+  setPanel(next==='Clinical'?'diseases':next==='Materia Medica'?'remedies':null);
+ };
+ const closeOverlays=()=>{setMenu(false);setAudio(false);setViewsOpen(false);};
  useEffect(()=>{
-  const back=(event:Event)=>{
-   if(learningActive.current)return;
+  const dismiss=(event:Event)=>{
+   if(event.defaultPrevented)return;
+   if(learningActive.current){
+    // Learning handles Back in capture phase once its lazy module has mounted.
+    closeLearning();event.preventDefault();return;
+   }
    if(about){setAbout(false);}
-   else if(menu){setMenu(false);}
-   else if(viewsOpen){setViewsOpen(false);}
+   else if(audio){setAudio(false);}
+   else if(menu){setMenu(false);document.querySelector<HTMLElement>('.menu-trigger')?.focus();}
+   else if(viewsOpen){setViewsOpen(false);document.querySelector<HTMLElement>('.views-toggle')?.focus();}
+   else if(details){setDetails(false);setPanel(sectionPanel);focusTarget()?.focus();}
    else if(panel){closePanel();}
-   else if(details){setDetails(false);focusTarget()?.focus();}
+   else if(section!=='Explore'){setSection('Explore');document.querySelector<HTMLElement>('.shell-nav button')?.focus();}
    else return;
    event.preventDefault();
   };
-  document.addEventListener('atlas-back',back);
-  return ()=>document.removeEventListener('atlas-back',back);
- },[about,menu,viewsOpen,panel,details]);
- const closeOverlays=()=>{setMenu(false);setViewsOpen(false);};
+  const escape=(event:KeyboardEvent)=>{
+   // Dialogs and the combobox own their keyboard dismissal and focus restoration.
+   if(event.key!=='Escape'||about||details||document.querySelector('[aria-modal=true]'))return;
+   if(menu||audio||viewsOpen||panel) dismiss(event);
+  };
+  document.addEventListener('atlas-back',dismiss);
+  window.addEventListener('keydown',escape);
+  return ()=>{document.removeEventListener('atlas-back',dismiss);window.removeEventListener('keydown',escape);};
+ },[about,menu,audio,viewsOpen,panel,details,section]);
  const favorites=useFavorites(profile.id);
  const theme=useNightTheme();
  const offlineControl=useOfflineControl();
- const menuButtons=<><Button variant="ghost" className="profile-trigger icon-button" aria-label="Manage local profiles" title="Local profiles" onClick={()=>{closeOverlays();onManageProfile();}}><UserRound size={17}/><span>{profile.displayName||'Guest'}</span></Button>{import.meta.env.PROD&&offlineControl}<Button variant="ghost" className={panel==='diseases'?'active':''} aria-expanded={panel==='diseases'} onClick={e=>openPanel('diseases',e.currentTarget)} aria-label="Browse diseases"><Stethoscope size={18}/><span>Diseases</span></Button><Button variant="ghost" className={panel==='repertory'?'active':''} aria-expanded={panel==='repertory'} onClick={e=>openPanel('repertory',e.currentTarget)} aria-label="Repertory matcher"><Sparkles size={18}/><span>Repertory</span></Button><Button variant="ghost" className={panel==='remedies'?'active':''} aria-expanded={panel==='remedies'} onClick={e=>openPanel('remedies',e.currentTarget)} aria-label="Remedy index and compare"><Pill size={18}/><span>Remedies</span></Button><Button variant="ghost" className={panel==='favorites'?'active':''} aria-expanded={panel==='favorites'} onClick={e=>openPanel('favorites',e.currentTarget)} aria-label="Exam favorites"><Star size={18}/><span>Favorites{favorites.length>0&&<i className="fav-count">{favorites.length}</i>}</span></Button><Button variant="ghost" className={panel==='search'?'active':''} aria-expanded={panel==='search'} onClick={e=>openPanel('search',e.currentTarget)} aria-label="Search anatomy"><Search size={18}/><span>Find a structure</span><kbd>/</kbd></Button><Button variant="ghost" className={`icon-button desktop-only ${state.hidePlatform?'active':''}`} aria-label={state.hidePlatform?'Show standing platform':'Hide standing platform'} title={state.hidePlatform?'Show standing platform':'Hide standing platform'} onClick={()=>setState(s=>({...s,hidePlatform:!s.hidePlatform}))}>{state.hidePlatform?<Disc size={18}/>:<CircleOff size={18}/>}</Button><Button variant="ghost" className="icon-button" aria-label={theme.night?'Switch to day theme':'Switch to night-study theme'} title={theme.night?'Day theme':'Night theme'} onClick={theme.toggle}>{theme.night?<Sun size={18}/>:<Moon size={18}/>}</Button><Button variant="ghost" className="icon-button" aria-label="About this atlas" onClick={()=>{rememberOpener();closeOverlays();setDetails(false);setPanel(null);setAbout(true);}}><Info size={18}/></Button></>;
+ const platformLabel=state.hidePlatform?'Show standing platform':'Hide standing platform';
+ const themeLabel=theme.night?'Switch to day theme':'Switch to night-study theme';
+ const tools=<>
+  {import.meta.env.PROD&&offlineControl}
+  <Button variant="ghost" className="core-tool" title={themeLabel} aria-label={themeLabel} onClick={theme.toggle}>{theme.night?<Sun/>:<Moon/>}<span>Theme</span></Button>
+  <Button variant="ghost" className="core-tool" title="Local profiles" aria-label="Manage local profiles" onClick={()=>{onManageProfile();closeOverlays();}}><UserRound/><span>{profile.displayName||'Guest profile'}</span></Button>
+  <Button variant="ghost" title="Repertory matcher" aria-label="Repertory matcher" onClick={e=>openPanel('repertory',e.currentTarget)}><Sparkles/><span>Repertory</span></Button>
+  <Button variant="ghost" title="Exam favorites" aria-label="Exam favorites" onClick={e=>openPanel('favorites',e.currentTarget)}><Star/><span>Favorites ({favorites.length})</span></Button>
+  <Button variant="ghost" title={platformLabel} aria-label={platformLabel} onClick={()=>{setState(s=>({...s,hidePlatform:!s.hidePlatform}));setMenu(false);}}>{state.hidePlatform?<Disc/>:<CircleOff/>}<span>{platformLabel}</span></Button>
+  <Button variant="ghost" title="About this atlas" aria-label="About this atlas" onClick={()=>{rememberOpener();closeOverlays();setAbout(true);}}><Info/><span>About this atlas</span></Button>
+ </>;
  return <main className="studio">
   {atlas&&<AnatomyScene atlas={atlas} state={{...state,quality,...(studyTarget?{selected:studyTarget,isolate:true,explode:0,rotate:false,view:'front' as const}:{}),learning,removed:history.present,plane,annotation:labels&&!learning?chosen?.name:undefined,conceptKey:chosen?.conceptIds.join(','),overlay:panel,inspectorOpen:learning?!!studyTarget:details&&!!chosen}} onSelect={learning?()=>{}:choosePart} onChunks={(states,retry)=>{setChunks(states);retryChunk.current=retry;setProgress(Math.round(100*states.filter(s=>s==='resident').length/states.length));}} onError={setError}/>}
-  {learning&&atlas&&<StudyContent><Learning atlas={atlas} parts={parts} chunks={error?[]:chunks} visible={state.visible} removed={history.present} isolated={state.isolate?state.selected:null} clipped={plane.enabled} initialId={chosen?.meshId??chosen?.conceptIds[0]} onTarget={setStudyTarget} close={closeLearning}/></StudyContent>}
+  {learning&&atlas&&<StudyContent><Learning atlas={atlas} parts={parts} chunks={error?[]:chunks} visible={state.visible} removed={history.present} isolated={state.isolate?state.selected:null} clipped={plane.enabled} initialId={chosen?.meshId??chosen?.conceptIds[0]} onTarget={setStudyTarget} close={closeLearning} mayLeave={mayLeaveStudy}/></StudyContent>}
+  <Shell destination={learning?'Study':section} navigate={navigate} name={profile.displayName??''} canStudy={!!atlas}
+    search={trigger=>openPanel('search',trigger)} searching={panel==='search'} menu={menu}
+    toggleMenu={()=>{setMenu(!menu);setAudio(false);setViewsOpen(false);}} audio={audio}
+    toggleAudio={open=>{setAudio(open);setMenu(false);setViewsOpen(false);}} tools={tools}/>
   {!learning&&<><div className="vignette"/>
-  <AmbientAudio/>
-  <div className="studio-header">
-  <header className="identity"><div className="eyebrow profile-greeting" title={profile.displayName||undefined}><span className="status-dot"/><span>{profile.displayName?`Welcome, ${profile.displayName}`:'BHMS CLINICAL STUDY COMPANION'}</span></div><h1>Human Atlas<Badge variant="outline" className="edition">3D</Badge></h1><div className="identity-sub">Pathology &amp; Materia Medica for the Homeopathy student</div><div className="identity-meta">{atlas?atlas.parts.length.toLocaleString():'2,234'} modeled pieces <span>·</span> BodyParts3D</div></header>
-  <nav className="top-actions" aria-label="Explorer panels">
-   <div className="desktop-tools">{menuButtons}</div>
-   <div className="mobile-tools">
-    <Button variant="ghost" className={`icon-button search-trigger ${panel==='search'?'active':''}`} aria-label="Search anatomy" title="Search anatomy" aria-expanded={panel==='search'} onClick={e=>openPanel('search',e.currentTarget)}>
-     <Search size={18}/>
-    </Button>
-    <Button variant="ghost" className={`icon-button menu-trigger ${menu?'active':''}`} aria-haspopup="menu" aria-expanded={menu} aria-label="Study tools menu" title="Study tools" onClick={()=>{setMenu(m=>!m);setViewsOpen(false);}}>
-     <Ellipsis size={18}/>
-     {favorites.length>0&&<i className="fav-count">{favorites.length}</i>}
-    </Button>
-    {menu&&<div className="tools-menu glass" role="menu">
-      <Button variant="ghost" role="menuitem" className={state.hidePlatform?'active':''} onClick={()=>{setState(s=>({...s,hidePlatform:!s.hidePlatform}));setMenu(false);}} aria-label={state.hidePlatform?'Show standing platform':'Hide standing platform'}>
-       {state.hidePlatform?<Disc size={18}/>:<CircleOff size={18}/>}
-       <span>{state.hidePlatform?'Show standing platform':'Hide standing platform'}</span>
-      </Button>
-     {menuButtons}
-    </div>}
-   </div>
-  </nav>
-  </div>
   <section data-open-panel={panel==='layers'?true:undefined} className={`layers-panel glass ${panel==='layers'?'mobile-open':''}`} aria-label="Anatomical layers">
    <div className="panel-heading"><span>Systems</span><Button variant="ghost" aria-label="Labels and dissection" title="Labels and dissection" onClick={e=>openPanel('dissection',e.currentTarget)}>{plane.enabled?plane.orientation:'Dissection'}</Button><Button variant="ghost" className="mobile-only icon-button" onClick={closePanel} aria-label="Close systems"><X size={18}/></Button><Badge variant="secondary" className="desktop-only small-number">{activeSystems.length}</Badge></div>
    <div className="layer-presets"><Button variant="ghost" disabled={!atlas} onClick={e=>openLearning(e.currentTarget)}>Study &amp; Spotter</Button><Button variant="ghost" aria-pressed={activeSystems.every(x=>state.visible.includes(x.id))} onClick={()=>setState(s=>({...s,selected:[],isolate:false,visible:activeSystems.map(x=>x.id),reset:s.reset+1}))}>All</Button><Button variant="ghost" aria-pressed={state.visible.length===1&&state.visible[0]==='skeletal'} onClick={()=>setState(s=>({...s,selected:[],isolate:false,visible:['skeletal'],reset:s.reset+1}))}>Skeleton</Button><Button variant="ghost" aria-pressed={state.visible.length===organPreset.length&&organPreset.every(id=>state.visible.includes(id))} onClick={()=>setState(s=>({...s,selected:[],isolate:false,visible:[...organPreset],reset:s.reset+1}))}>Organs</Button></div>

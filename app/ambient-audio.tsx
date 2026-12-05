@@ -13,10 +13,10 @@ const STREAMS=[
 type StreamId=typeof STREAMS[number]['id'];
 const VOLUME=.6;
 
-export default function AmbientAudio(){
+export default function AmbientAudio({open,setOpen}:{open:boolean;setOpen:(open:boolean)=>void}){
  const toggleRef=useRef<HTMLButtonElement>(null);
  const restoreFocus=useRef(false);
- const [active,setActive]=useState<StreamId|null>(null),[open,setOpen]=useState(false),[failed,setFailed]=useState<StreamId|null>(null);
+ const [active,setActive]=useState<StreamId|null>(null),[failed,setFailed]=useState<StreamId|null>(null);
  useEffect(()=>{
   if(!open && restoreFocus.current)toggleRef.current?.focus();
  },[open]);
@@ -40,9 +40,9 @@ export default function AmbientAudio(){
  },[active]);
  const ActiveIcon=STREAMS.find(s=>s.id===active)?.icon??Music;
  const pick=(id:StreamId)=>{setFailed(null);setActive(cur=>cur===id?null:id);};
- if(!open)return <button type="button" ref={toggleRef} className="ambient-toggle glass" aria-label="Ambient study sound" onClick={()=>{restoreFocus.current=true;setOpen(true);}}><ActiveIcon size={16}/></button>;
+ if(!open)return <button type="button" ref={toggleRef} className="ambient-toggle glass" title="Ambient study sound" aria-label="Ambient study sound" onClick={()=>{restoreFocus.current=true;setOpen(true);}}><ActiveIcon size={16}/></button>;
  return <div className="ambient-widget glass" role="region" aria-label="Ambient study sound player">
-  <div className="ambient-head"><span>Study ambience</span><button type="button" autoFocus onClick={()=>setOpen(false)} aria-label="Hide ambience widget"><X size={14}/></button></div>
+  <div className="ambient-head"><span>Study ambience</span><button type="button" title="Hide ambience widget" autoFocus onClick={()=>setOpen(false)} aria-label="Hide ambience widget"><X size={14}/></button></div>
   {STREAMS.map(s=><button type="button" key={s.id} className={active===s.id?'active':''} onClick={()=>pick(s.id)} aria-pressed={active===s.id}>
    <s.icon size={15}/><span>{s.label}</span>{failed===s.id&&active===s.id?<em>audio unavailable</em>:active===s.id?<i className="ambient-eq"><b/><b/><b/></i>:null}
   </button>)}
