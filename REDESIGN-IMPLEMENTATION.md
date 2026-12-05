@@ -41,6 +41,27 @@ All frames are in `docs/design/redesign-2026-12/concepts/final-hybrid.html` (ope
 
 Mockup values are guides, not pixel specs: use the token scale. Study figures in the mockups are sample data; production shows only stored profile data and plain empty states.
 
+## Physical Android observations to resolve (2026-12-05)
+
+Atul tested the integration APK on a physical phone (details, cause analysis and evidence hashes in [UI-UX-AUDIT.md](UI-UX-AUDIT.md), "Physical Android observations"; screenshots are private evidence outside Git). Each phase that touches an item must state it in its PR. **No PR may claim a physical-device fix: the maintainer confirms it by testing an updated APK, recorded in ANDROID-VALIDATION.md.**
+
+| # | Observation | Resolved in | Acceptance |
+|---|---|---|---|
+| A1 | Dark-mode structure title and clinical tabs nearly unreadable | Phase 0a (PR #25), then Phase 1 tokens | Night contrast scan 0 AA failures; device screenshot of a selected structure and both detail tabs in night theme |
+| A2 | Detail sheet covers the selected structure | Phase 3 (P-6h safe frame, P-6k 92px collapsed sheet) | Selected structure's projected bounds inside the safe frame at every detent, portrait and landscape |
+| A3 | Detail sheet overlaps the explode toolbar | Phase 3 | While a sheet is open, the toolbar is docked on the sheet edge or hidden; bounding boxes never intersect |
+| A4 | Landscape: tiny model, oversized controls | Phase 2 (rail) and Phase 3 (framing from the measured safe frame instead of fixed `reservedHeight`; treat short landscape, height up to 600px, as touch layout whatever the width) | At 800×360 the body fills at least 80% of the safe frame height in Assembled; controls use the landscape sizes |
+| A5 | Tall header, grey system bars, black cutout band in landscape | Phase 2 (52px app bar) and Phase 8 (edge-to-edge: `SystemBars` CSS insets with `env(safe-area-inset-*)`, theme-coloured bars, cutout handling; coordinate with the Android owner because it changes native configuration) | Header at most 52px plus the status inset; bars match the theme in both themes and orientations; no black band |
+| A6 | Low-resolution model, worse in landscape | Separate rendering-resolution PR after on-device measurement (see below) | Device numbers before and after: DPR, CSS size, drawing buffer, quality level, frame median; no rise in sustained frame time or idle GPU work |
+
+### Rendering resolution (separate, measured)
+
+Do not raise quality levels blindly. First measure on the phone (audit section lists what to collect). Then, in its own PR:
+1. Floor the pixel ratio at 1.0 when `devicePixelRatio` is at least 1, for every level (Low currently renders at 0.75), saving cost by other means.
+2. Dynamic resolution: adaptive level while interacting, one settled redraw at a higher ratio about 150ms after interaction stops (rendering is already on demand, so idle cost stays near zero).
+3. Keep the `AdaptiveQuality` thresholds, the manual Low, Balanced and Ultra preference, and the GPU texture and viewport caps.
+Acceptance: rendering and mobile suites pass; `atlasRendering()` reports the new ratio; software-WebGL frame medians not worse; physical-device numbers recorded by the maintainer.
+
 ## Rules for every phase
 
 - Preserve every feature listed in PRODUCT.md, all citations, notices, provenance badges and attribution, keyboard search on `/`, tap-versus-drag picking, local profiles, the pilot auth gate, offline operation and Android lifecycle and back handling.

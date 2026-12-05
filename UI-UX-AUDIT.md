@@ -99,6 +99,46 @@ Scan on phone portrait (day, Heart selected): 7 interactive elements below 44px,
 3. Local profiles sheet blurs the whole viewer; its form is functional but unbranded. The pilot account section is unstyled (DESIGN.md P-5).
 4. "Source & credits" and the gesture hint are 10 to 11px grey at 3.6:1 contrast; attribution must stay visible, so it needs AA contrast, not less prominence.
 
+## Physical Android observations (2026-12-05)
+
+Atul built the integration branch (`docs/human-atlas-technical-audit`) as an Android debug APK, installed it on a physical phone and tested in airplane mode. Three screenshots are kept as private test evidence outside Git (project files `android-evidence/2026-12-05/`), so the image provenance gate is unchanged. SHA-256 of the originals: night portrait detail `06bb05a8…c46cc4c`, night portrait isolated `8f693056…12c9b6`, day landscape `2df31d4e…56c9`. The screenshots are 720×1600 and 1600×720 pixels; a device pixel ratio of 2 (360×800 CSS pixels) is inferred, not measured. The phone model was not recorded.
+
+These are physical-device observations. They confirm, rather than add to, the emulated findings. No fix is claimed for a device until Atul tests an updated APK.
+
+| # | Observed on the phone | Cause found in code | Addressed by |
+|---|---|---|---|
+| A1 | Structure title ("Frontal Bone") and the inactive "Clinical & Materia Medica" tab nearly unreadable in dark mode | P0-1: `html.night :root` never matches, so night tokens never apply | Phase 0a (PR #25): night tokens and contrast. Emulated scan shows 0 night AA failures; device check pending |
+| A2 | Detail sheet covers the selected structure (skull, isolated frontal bone pushed to the top third) | P0-2: the phone sheet is about 48% of the viewport and the camera does not refit to the space left | Approved design P-6h and P-6k (model safe frame, 92px collapsed sheet), Phase 3 |
+| A3 | Detail sheet overlaps the explode toolbar (dock partly hidden under the sheet) | The sheet and `.bottom-dock` are positioned independently; the dock stays visible under an open sheet | Phase 3: while a sheet is open the toolbar docks on the sheet edge or hides, and the safe frame excludes both (frames `f-tablet-selected-*`, `f-phone-selected-*`) |
+| A4 | Landscape: tiny model, oversized controls | At 800×360 CSS pixels the phone is wider than 767px, so `fit()` in `app/scene.tsx` uses desktop framing: `reservedHeight` 270px of a 360px viewport, floored at 160px, which more than doubles the camera distance. The bottom dock keeps its portrait size and the touch overrides apply only below 768px wide | Phase 2 (landscape rail, `f-land-*`) and Phase 3 (framing from the measured safe frame rather than fixed reserved heights). A narrow landscape framing fix can come earlier if approved (see below) |
+| A5 | Header too tall (eyebrow, title, subtitle about 290 device pixels in portrait) and poor system-bar integration (grey status and navigation bars that ignore the app theme; a black cutout band in landscape) | The identity block stacks three lines; `SystemBars` uses `insetsHandling: native`, so Android pads the WebView and paints default bars, and `app/native-events.ts` changes only the icon style | Phase 2 compact 52px app bar (P-6c). Edge-to-edge bars (CSS insets with `env(safe-area-inset-*)`, theme-coloured bars, cutout handling) in Phase 8; it touches native configuration, so it is coordinated with the Android work. Phase 0c (PR #26) covers `theme-color` for the web and PWA only |
+| A6 | Model looks low resolution, especially in landscape | See the rendering resolution investigation below | Separate measured fix, not a blanket increase |
+
+### Rendering resolution investigation
+
+How the canvas resolution is set now (`app/graphics.ts`, `app/scene.tsx`):
+
+- Quality preference `Auto` (default), `Low`, `Balanced` or `Ultra`, stored as `atlas-quality`.
+- Pixel ratio = `min(devicePixelRatio, scale, edge / max(width, height))`, with scale Low 0.75, Balanced 1.5, Ultra 3 and edge Low 1024, Balanced 2048, Ultra 4096 (also capped by the GPU's texture and viewport limits).
+- `Auto` starts at Balanced. `AdaptiveQuality` samples 24 active draws: a median over 38ms steps down one level; four windows under 19ms step up. Decisions are at least 8 seconds apart.
+- Rendering is on demand (a `dirty` flag), so an idle model costs almost nothing.
+
+Likely causes, to confirm on the phone:
+
+1. **Low drops below one CSS pixel.** On a phone that draws the full body at more than 38ms per frame, Auto falls to Low, which renders at 0.75 pixels per CSS pixel (about 0.375 of the panel's pixels at DPR 2). That is visibly blurry, with or without MSAA.
+2. **Balanced is capped at 1.5** on a DPR 2 or higher phone, so even the default is 75% of native resolution or less.
+3. **Landscape makes it worse.** The tiny landscape framing (A4) puts the whole body in a few hundred device pixels, so each structure gets very few pixels at any ratio.
+4. **Step-up is slow.** Once on Low, four fast windows of 24 active draws are needed to step up; an idle model draws nothing, so it can stay on Low.
+
+Proposal, without raising sustained GPU load:
+
+- Floor the pixel ratio at 1.0 for every level when `devicePixelRatio` is at least 1. Low keeps its edge cap and saves work elsewhere (for example antialiasing off and simpler materials) rather than going below one CSS pixel.
+- Use dynamic resolution: render at the adaptive level while orbiting, pinching or exploding, then redraw once at a settled ratio (Balanced, or Ultra on capable GPUs) about 150ms after interaction stops. Idle cost stays near zero, because only one extra frame is drawn per settle.
+- Fix landscape framing first (A4). It gives the biggest visible gain at no GPU cost.
+- Add a "Graphics" readout to the diagnostics already exposed by `?atlasDiagnostics` (`atlasRendering()` reports quality, effective level, reason and drawing buffer). Record DPR, CSS size, drawing-buffer size, level and frame median on the physical phone before and after, in ANDROID-VALIDATION.md.
+
+What to collect on the phone first. `capacitor.config.json` sets `webContentsDebuggingEnabled: false`, which blocks `chrome://inspect` even in debug builds, so this needs either a local, uncommitted override for one debug build or a small read-only graphics line in the About sheet: `devicePixelRatio`, `innerWidth` and `innerHeight` in both orientations, `atlasRendering()` output after loading, and the same after setting quality to Balanced and Ultra manually. This tells us whether the blur comes from the level drop (cause 1), the cap (cause 2) or the framing (cause 3).
+
 ## Area by area
 
 | Area | Works | Problems |
