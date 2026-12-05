@@ -32,3 +32,11 @@ Kept separate so concurrent checkpoints above are not overwritten.
 - Applied the approved palette and semantic type, spacing, radius and surface tokens to the existing interface. Browser chrome and the renderer backdrop follow the same theme. Anatomy, navigation, auth and release control paths retain their previous behavior.
 - Inter 4.1 Latin and its OFL licence are release-scoped shell assets, validated in source, offline browser and native packaging. Source and checksum records are in CONTENT-PROVENANCE.md.
 - See the Phase 1 review evidence in REDESIGN-IMPLEMENTATION.md, local logs in /tmp/ha-phase1 and the PR checks for the exact tested revision. Screenshots live outside Git. Review Phase 1 only.
+
+
+### PR #29 independent review
+
+- Applied six Phase 1 corrections after `7736229`. The identity and tools now reserve space together, the presets fit a two-column grid, the clinical action row can wrap as a group while the Quiz label stays whole, and the portrait caption flows above its dock.
+- The audio fallback inherits the active control's on-primary role. A simulated failure measured 7.75:1 day and 9.09:1 night across the four reference sizes. All panel surfaces are opaque and unblurred in the checked states. The original day fallback reproduced at 1.16:1.
+- Verification — `scripts/test-foundations-browser.py` checks rendered bounds, intersections, coarse-pointer targets, Quiz activation and visible height, audio contrast, and computed panel styles. The four reference sizes passed in both themes. TypeScript, atlas/graphics/learning/profile/clinical/interaction validators, malformed fixtures, production and native packaging, APK hash and credential scans, strict provenance, and release-gate checks passed. Additional narrow-phone, native-browser, offline and hosted results are recorded in the PR and in /tmp/ha29-review.
+- Review screenshots remain outside Git. Inter source, licence, and packaged bytes carry forward. Review PR #29 before beginning a later phase.
