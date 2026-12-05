@@ -5,6 +5,10 @@ const root='android/app/src/main/assets/public';
 const manifest=JSON.parse(readFileSync(root+'/native-release.json'));
 const web=JSON.parse(readFileSync('dist/sw.js','utf8').split('\n')[0].slice('const release = '.length,-1));
 assert.equal(manifest.release,web.release);
+for(const fontAsset of ['/fonts/InterVariable-latin.woff2','/fonts/Inter-LICENSE.txt']){
+ assert.ok(web.shell.includes(fontAsset),fontAsset+' missing from the offline shell');
+ assert.equal(manifest.hashes[fontAsset],web.hashes[fontAsset]);
+}
 for(const [path,digest] of Object.entries(manifest.hashes)){
  assert.equal(createHash('sha256').update(readFileSync(root+(manifest.aliases[path]??path))).digest('hex'),digest,path);
 }

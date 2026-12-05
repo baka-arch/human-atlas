@@ -112,6 +112,22 @@ Owner: Codex. Each phase below is approved for implementation; still one PR per 
 - 1a Tokens: replace the three stacked generations in `app/globals.css` with one token layer from DESIGN.md P-6a, P-6b (colour roles for day and night, five type sizes, 4px spacing, radii 4/6/8 to 12). Map shadcn variables to the same roles. Add the P-6g surface tokens (floating panel radius 16px, pill radius, two-layer shadow per theme, stage radial wash). No layout change. Acceptance: contrast scan passes in both themes; every existing browser suite passes; CSS size reported before and after.
 - 1b Inter: as above. Acceptance: font loads offline on a fresh profile after the first visit; Android payload includes font and licence; provenance validators pass.
 
+#### Phase 1 review evidence
+
+The branch uses the approved semantic roles in `app/globals.css` and maps shadcn variables to them. The five type sizes range from 12px labels to 24px display text. Touch text inputs remain 16px to avoid focus zoom. Existing navigation, positioning and breakpoints carry forward. Browser chrome and the stage clear color read the matching CSS roles.
+
+| Measured production artifact | Phase 0 integration `4d667e9` | Phase 1 |
+|---|---:|---:|
+| CSS, raw | 233,836 B | 239,295 B |
+| CSS, gzip | 37,806 B | 37,290 B |
+| CSS, Brotli | 31,113 B | 30,687 B |
+| Installed shell payload, raw | 2,646,807 B (10 entries) | 2,725,584 B (12 entries) |
+| Inter WOFF2 / full OFL notice | 0 B | 68,504 B / 4,380 B |
+
+CSS compression uses Node zlib defaults. Shell totals sum the files named by the service-worker manifest and exclude browser storage overhead and the optional anatomy download. The same geometry release remains in use. The 68,504-byte subset is 4 bytes smaller than the planning experiment. The actual tool versions and checksums are recorded in [CONTENT-PROVENANCE.md](CONTENT-PROVENANCE.md).
+
+Private review screenshots cover 1440×900 desktop, 834×1112 tablet, 390×844 portrait and 844×390 short landscape in both themes. They are kept outside Git with the review artifacts. Chromium used software WebGL. Android validation checks the compiled debug archive, and physical-device rendering is a separate check.
+
 ### Phase 2 · Shell and navigation (approved, Codex)
 
 Desktop and tablet top bar (mark, Explore, Clinical, Materia medica, Study, search with `/`, ambient sound, offline status, theme, profile). Tooltips on every icon-only control. Phone app bar and four-tab bottom bar. Short landscape 72px labelled rail. Files: `app/page.tsx`, `app/globals.css`, possibly a new `app/shell.tsx`. Acceptance: every current panel is reachable within one tap or click; keyboard path and focus order documented; Android back closes sheet, then panel, then returns to Explore, then exits (extend `app/native-events.ts` without changing its lifecycle ownership); clinical, accessibility, native and mobile suites pass.

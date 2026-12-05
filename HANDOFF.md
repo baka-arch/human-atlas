@@ -24,3 +24,11 @@ Kept separate so concurrent checkpoints above are not overwritten.
 - Evidence: production build at 5e17090 captured with Playwright Chromium and SwiftShader at 1440×900, 834×1112, 390×844 and 844×390; contrast and touch-target scans in the page. Not physical-device evidence.
 - 2026-12-05 decisions (Atul): Direction A base with C's study overview and B's callout; bundle Inter locally (verified, see REDESIGN-IMPLEMENTATION.md); Phase 0 approved as four separate PRs. Consolidated hybrid mockups in concepts/hybrid-final.html, superseded the same day by the refined A+B+C mockups in concepts/final-hybrid.html (34 frames; DESIGN.md P-6g to P-6l).
 - Visual design "Clinical Immersion" APPROVED by Atul 2026-12-05 (DESIGN.md P-6, decision log). Next action — Codex implements phases 1 to 8 from REDESIGN-IMPLEMENTATION.md after the Phase 0 PRs merge; Claude does not implement the redesign. Physical Android observations A1 to A6 (2026-12-05, Atul's APK in airplane mode) are in UI-UX-AUDIT.md and mapped to phases in REDESIGN-IMPLEMENTATION.md; screenshots kept privately outside Git; no device fix claimed until Atul tests a new APK. Phases 1 to 8 stay blocked until DESIGN.md records visual approval. Codex handoff: REDESIGN-IMPLEMENTATION.md.
+
+
+## Clinical Immersion Phase 1 checkpoint
+
+- Branch `design/clinical-immersion-foundations` from `4d667e9`, after Phase 0 PRs #25–28. Scope is foundations and Inter only.
+- Applied the approved palette and semantic type, spacing, radius and surface tokens to the existing interface. Browser chrome and the renderer backdrop follow the same theme. Anatomy, navigation, auth and release control paths retain their previous behavior.
+- Inter 4.1 Latin and its OFL licence are release-scoped shell assets, validated in source, offline browser and native packaging. Source and checksum records are in CONTENT-PROVENANCE.md.
+- See the Phase 1 review evidence in REDESIGN-IMPLEMENTATION.md, local logs in /tmp/ha-phase1 and the PR checks for the exact tested revision. Screenshots live outside Git. Review Phase 1 only.

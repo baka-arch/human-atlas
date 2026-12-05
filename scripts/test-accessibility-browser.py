@@ -206,12 +206,50 @@ with sync_playwright() as playwright:
     button("Close exam favorites").press("Enter")
     expect(button("Exam favorites")).to_be_focused()
 
+    def check_contrast(selector):
+        failures, count = page.evaluate("""selector => {
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.canvas.width = ctx.canvas.height = 1;
+          const rgba = color => {
+            ctx.clearRect(0,0,1,1);
+            ctx.fillStyle = color;
+            ctx.fillRect(0,0,1,1);
+            return [...ctx.getImageData(0,0,1,1).data];
+          };
+          const blend = (under, over) => under.map((value, i) =>
+            value * (1-over[3]/255) + over[i] * over[3]/255);
+          const luminance = rgb => rgb.reduce((total,channel,i) => {
+            const s = channel/255;
+            return total + [0.2126,0.7152,0.0722][i] * (s<=0.04045 ? s/12.92 : ((s+0.055)/1.055)**2.4);
+          },0);
+          const failures = [];
+          let count = 0;
+          for (const element of document.querySelectorAll(selector)) {
+            const style = getComputedStyle(element);
+            if (!element.getClientRects().length || style.visibility!=='visible' ||
+                element.closest(':disabled,[aria-disabled="true"]')) continue;
+            const chain = [];
+            for(let node = element; node; node = node.parentElement) chain.unshift(node);
+            const background = chain.reduce((bg,node) =>
+              blend(bg,rgba(getComputedStyle(node).backgroundColor)), [255,255,255]);
+            const light = [luminance(background),luminance(blend(background,rgba(style.color)))];
+            const ratio = (Math.max(...light)+0.05)/(Math.min(...light)+0.05);
+            const size = parseFloat(style.fontSize);
+            const minimum = size>=24 || (size>=18.67 && Number(style.fontWeight)>=700) ? 3 : 4.5;
+            if(ratio<minimum) failures.push({text:element.textContent.trim().slice(0,80),ratio,minimum});
+            count++;
+          }
+          return [failures,count];
+        }""", selector)
+        assert count and not failures, (selector,failures,count)
+        return count
+
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=90000)
     for theme in ("day","night"):
         if theme == "night":
             button("Switch to night-study theme").click()
         # Browser and PWA chrome follow the theme (UI-UX-AUDIT P1-6).
-        expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content","#151a21" if theme=="night" else "#f3f4f4")
+        expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content","#0e1317" if theme=="night" else "#f6f7f8")
         for width,height in [(1440,900),(390,844),(844,390)]:
             page.set_viewport_size({"width":width,"height":height})
             menu = button("Study tools menu")
@@ -221,6 +259,7 @@ with sync_playwright() as playwright:
                 menu.press("Enter")
             else:
                 expect(button("Browse diseases")).to_be_visible()
+            chrome_count = check_contrast(".identity h1,.layer-presets button,.explode-label,.explode-label output,.tools-menu button")
             opener = button("Browse diseases")
             opener.press("Space")
             first = page.locator(".disease-group button").first
@@ -229,6 +268,7 @@ with sync_playwright() as playwright:
             trigger = row.locator('[data-slot="accordion-trigger"]')
             favorite = row.get_by_role("button", name="Favorite ", exact=False)
             expect(trigger).to_have_attribute("aria-expanded","true")
+            detail_count = check_contrast(".structure-title,.detail-tab-list [role=tab],.clinical-intro p,.clinical-summary,.historical-notice,.modern-notice,.summary-source-list a,.detail-actions button")
             expect(trigger.locator("button")).to_have_count(0)
             trigger.press("Space")
             expect(trigger).to_have_attribute("aria-expanded","false")
@@ -255,7 +295,7 @@ with sync_playwright() as playwright:
                 })"""),flush=True)
                 raise
             expect(menu if mobile_menu else opener).to_be_focused()
-            print(f"{theme} {width}x{height} keyboard controls and focus passed", flush=True)
+            print(f"{theme} {width}x{height} keyboard and focus passed; {chrome_count+detail_count} visible text targets met AA", flush=True)
 
     page.set_viewport_size({"width":1440,"height":900})
     button("Ambient study sound").click()

@@ -39,7 +39,8 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   try{renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});}catch{onError('This browser could not start the 3D viewer. Please try a browser with WebGL enabled.');return;}
   if(nativePlatform()==='android'&&!renderer.capabilities.isWebGL2){renderer.dispose();onError('This device needs an Android System WebView with WebGL2 support.');return;}
   const isNight=()=>document.documentElement.classList.contains('night');
-  renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<768?1.5:2));renderer.setClearColor(isNight()?'#151a21':'#f2f3f3');renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
+  const stageColor=()=>getComputedStyle(el).getPropertyValue('--stage').trim();
+  renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<768?1.5:2));renderer.setClearColor(stageColor());renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
   renderer.domElement.setAttribute('aria-label','Interactive human anatomy. Drag to orbit, pinch or scroll to zoom, and tap a structure to inspect it.');
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.005,100),controls=new OrbitControls(camera,renderer.domElement);
   camera.position.set(1.4,1.05,3.6);controls.target.set(0,.85,0);controls.enableDamping=true;controls.dampingFactor=.085;controls.minDistance=.07;controls.maxDistance=40;controls.maxPolarAngle=Math.PI*.96;controls.addEventListener('change',()=>{dirty=true;wake();});
@@ -52,7 +53,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const ring=new T.Mesh(new T.RingGeometry(.63,.632,128),new T.MeshBasicMaterial({color:isNight()?0x5a6b7c:0x8c969f,transparent:true,opacity:.4,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.001;scene.add(ring);
   const innerRing=new T.Mesh(new T.RingGeometry(.55,.551,128),new T.MeshBasicMaterial({color:isNight()?0x5a6b7c:0xa4aeb8,transparent:true,opacity:.16,side:T.DoubleSide}));innerRing.rotation.x=-Math.PI/2;innerRing.position.y=.001;scene.add(innerRing);
   // Theme changes without a remount: keep the backdrop in sync with html.night.
-  const themeObserver=new MutationObserver(()=>{renderer.setClearColor(isNight()?'#151a21':'#f2f3f3');(ground.material as T.MeshStandardMaterial).color.set(isNight()?0x232a34:0xd5d9dc);(platform.material as T.MeshStandardMaterial).color.set(isNight()?0x2d3540:0xeeeeec);dirty=true;wake();});
+  const themeObserver=new MutationObserver(()=>{renderer.setClearColor(stageColor());(ground.material as T.MeshStandardMaterial).color.set(isNight()?0x232a34:0xd5d9dc);(platform.material as T.MeshStandardMaterial).color.set(isNight()?0x2d3540:0xeeeeec);dirty=true;wake();});
   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
   const width=T.MathUtils.ceilPowerOfTwo(atlas.parts.length),data=new Float32Array(width*4),partTexture=new T.DataTexture(data,width,1,T.RGBAFormat,T.FloatType);partTexture.needsUpdate=true;
   const selectedData=new Uint8Array(width*4),selectionTexture=new T.DataTexture(selectedData,width,1);selectionTexture.needsUpdate=true;
