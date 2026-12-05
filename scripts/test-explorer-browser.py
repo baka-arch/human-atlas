@@ -91,8 +91,10 @@ def frame_contract(page, label, selected=True, covered=False):
 
 
 def wait_still(page, label):
-    # Orbit damping coasts for many frames on software WebGL (much longer on hosted
-    # runners): wait until the render loop is idle and the pose has stopped changing.
+    # Orbit damping decays per frame, so on software WebGL (about a frame a second on
+    # hosted runners) it coasts for minutes. Stop it where it is through the diagnostics
+    # hook, then wait until the render loop is idle and the pose has stopped changing.
+    page.evaluate("window.atlasSettleCamera()")
     last, still = None, 0
     for _ in range(300):
         pose = page.evaluate('(()=>{const d=atlasRendering();return d.loopIdle?d.cameraPosition:null})()')

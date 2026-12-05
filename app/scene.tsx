@@ -222,6 +222,10 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   // sheet change) would replay as a camera drift. When the loop goes idle,
   // discard that residual and keep the pose the user last saw.
   const settleControls=()=>{const p=camera.position.clone(),t=controls.target.clone(),q=camera.quaternion.clone();controls.enableDamping=false;controls.update();controls.enableDamping=true;if(!camera.position.equals(p)||!controls.target.equals(t)){camera.position.copy(p);controls.target.copy(t);camera.quaternion.copy(q);camera.updateMatrixWorld();}};
+  // Diagnostics only: stop orbit damping where it is. Damping decays per frame, so on a
+  // software renderer at about one frame a second it coasts for minutes; the browser
+  // suites use this to start layout checks from a still camera.
+  if(diagnostics)Object.assign(window,{atlasSettleCamera:()=>{settleControls();controlsChanged=false;dirty=true;wake();}});
   safeFrame=measureSafeFrame(el);
   const fit=(view:string,extent=0)=>{
    const frameSize=fitFrame(),stageScale=el.clientHeight/frameSize.height,tan=2*Math.tan(T.MathUtils.degToRad(camera.fov/2));
@@ -419,7 +423,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    window.removeEventListener('orientationchange',cancelGesture);window.removeEventListener('blur',cancelGesture);
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);renderer.domElement.removeEventListener('lostpointercapture',lost);renderer.domElement.removeEventListener('touchend',noGhostClick);el.classList.remove('canvas-gesture');
-   if(diagnostics)Reflect.deleteProperty(window,'atlasRendering');
+   if(diagnostics){Reflect.deleteProperty(window,'atlasRendering');Reflect.deleteProperty(window,'atlasSettleCamera');}
    pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();stopFrameObserver();themeObserver.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();label.dispose();hover.remove();
    renderer.dispose();
    // A discarded document releases its context. On a live-document remount,
