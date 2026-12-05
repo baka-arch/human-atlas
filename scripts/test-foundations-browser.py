@@ -1,5 +1,6 @@
 """Clinical Immersion Phase 1 fitting, opaque chrome and audio fallback regression."""
 import os
+import re
 import sys
 
 from playwright.sync_api import expect, sync_playwright
@@ -162,6 +163,75 @@ with sync_playwright() as pw:
             page.keyboard.press('Escape')
             expect(page.locator('.detail-sheet')).to_have_count(0)
             print(f'{label}: audio error {ratio:.2f}:1',flush=True)
+        context.close()
+
+    # Laptop header: the title keeps its width beside the tools at and around the label
+    # breakpoint, including the longest offline messages. Service workers are blocked for the
+    # real "unavailable" status and allowed for the normal one.
+    OFFLINE = '.desktop-tools button:has(> svg.lucide-wifi)'
+    PAUSED = 'Offline setup paused. Close atlas tabs and reopen online to retry.'
+    for width,workers in [(1360,'block'),(1366,'block'),(1366,'allow'),(1440,'block'),
+                          (1441,'block'),(1441,'allow')]:
+        context = browser.new_context(viewport={'width':width,'height':900},
+                                      reduced_motion='reduce',service_workers=workers)
+        context.add_init_script("localStorage.setItem('atlas-quality','Low');")
+        page = context.new_page()
+        page.goto(origin,wait_until='domcontentloaded')
+        complete_onboarding(page)
+        expect(page.locator('.loading')).to_have_count(0,timeout=120000)
+        page.evaluate('document.fonts.ready')
+        status = page.locator(OFFLINE)
+        if workers=='block':
+            expect(status).to_have_attribute('aria-label','Offline storage unavailable. Reopen online to retry.')
+        else:
+            expect(status).not_to_have_attribute('aria-label','Preparing offline support…',timeout=30000)
+        for theme in ('day','night'):
+            if theme=='night':
+                page.get_by_role('button',name='Switch to night-study theme',exact=True).click()
+                expect(page.locator('html')).to_have_class('night')
+            states = ['online','offline'] + (['paused'] if workers=='block' else [])
+            for state in states:
+                if state=='offline':
+                    context.set_offline(True)
+                    expect(status.locator('[aria-live]')).to_have_text(re.compile('^Offline · '))
+                if state=='paused':
+                    # Layout probe for the longest worker message. Text nodes are edited in place so React keeps them.
+                    status.evaluate("""(button,text)=>{
+                        const nodes=[...button.querySelector('span').childNodes], saved=nodes.map(node=>node.data);
+                        const name=button.getAttribute('aria-label'), title=button.title;
+                        button.restore=()=>{nodes.forEach((node,i)=>{node.data=saved[i];});
+                            button.setAttribute('aria-label',name);button.title=title;};
+                        button.setAttribute('aria-label',text);button.title=text;
+                        nodes.forEach((node,i)=>{node.data=i?'':text;});
+                    }""",'Offline · '+PAUSED)
+                label = f'header {width}px {workers} {theme} {state}'
+                box = page.locator('.studio-header').evaluate("""(header,offline)=>{
+                    const rect=node=>node.getBoundingClientRect();
+                    const identity=header.querySelector('.identity'), tools=header.querySelector('.top-actions');
+                    const text=node=>{const range=document.createRange();range.selectNodeContents(node);return [...range.getClientRects()];};
+                    const title=header.querySelector('h1').firstChild;
+                    const content=text(identity), status=header.querySelector(offline);
+                    return {identity:rect(identity).width, titleLines:new Set(text(title).map(line=>Math.round(line.top))).size,
+                            textRight:Math.max(...content.map(line=>line.right)), textBottom:Math.max(...content.map(line=>line.bottom)),
+                            toolsLeft:Math.min(...[...tools.querySelectorAll('button')].filter(b=>b.offsetWidth).map(b=>rect(b).left)),
+                            toolsRight:rect(tools).right, panelTop:rect(document.querySelector('.layers-panel')).top,
+                            status:rect(status).width, name:status.getAttribute('aria-label'), title:status.title,
+                            live:status.querySelector('[aria-live]').textContent, viewport:innerWidth};
+                }""",OFFLINE)
+                check(box['identity']>=200,f'{label} title block collapsed to {box["identity"]:.0f}px')
+                check(box['titleLines']==1,f'{label} "Human Atlas" wraps to {box["titleLines"]} lines')
+                check(box['textRight']<=box['toolsLeft']-8,f'{label} identity text runs into the tools: {box}')
+                check(box['textBottom']<=box['panelTop']-8,f'{label} identity text reaches the Systems panel: {box}')
+                check(box['toolsRight']<=box['viewport'],f'{label} tools leave the viewport: {box}')
+                check(box['name']==box['title']==box['live'] and len(box['name'])>8,f'{label} offline message not exposed in full: {box}')
+                if width<=1440:
+                    check(box['status']<=46,f'{label} offline label did not collapse: {box["status"]:.0f}px')
+                if state=='paused':
+                    status.evaluate('button=>button.restore()')
+                if state=='offline':
+                    context.set_offline(False)
+                    expect(status.locator('[aria-live]')).not_to_have_text(re.compile('^Offline · '))
+            print(f'header {width}px {workers} {theme}: {box["identity"]:.0f}px title block',flush=True)
         context.close()
     browser.close()
 assert not failures, '\n'+'\n'.join(failures)
