@@ -76,7 +76,7 @@
   .shell-nav,.app-shell .shell-actions {width:100%;flex-direction:column;gap:0;}
   .shell-nav button {width:100%;flex-direction:column;gap:2px;font-size:var(--text-label);line-height:1.1;padding:3px 2px;border-radius:var(--radius-control);}
   .app-shell .shell-actions {margin:auto 0 0;}
-  .app-shell .shell-actions .shell-search {flex-direction:column;gap:0;font-size:var(--text-label);}
+  .app-shell .shell-actions .shell-search {width:100%;height:auto;min-height:44px;flex-direction:column;gap:2px;font-size:var(--text-label);line-height:1.1;padding:3px 2px;border-radius:var(--radius-control);}
   .app-shell .shell-search span {display:block;}
   .studio .studio-footer {left:calc(80px + env(safe-area-inset-left));justify-content:flex-end;}
   .studio .studio-footer > span {display:none;}
