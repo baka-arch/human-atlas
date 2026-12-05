@@ -51,7 +51,7 @@ export function Shell({destination,navigate,name,canStudy,search,searching,menu,
     {destination!=='Study' && <div className="shell-actions top-actions" role="group" aria-label="Atlas tools">
       <Button variant="ghost" className="shell-search" title="Search anatomy (/)" aria-label="Search anatomy"
         aria-keyshortcuts="/" aria-expanded={searching} onClick={event=>search(event.currentTarget)}>
-        <Search size={18}/><kbd>/</kbd>
+        <Search size={18}/><span>Search</span><kbd>/</kbd>
       </Button>
       <div className="shell-audio"><AmbientAudio open={audio} setOpen={toggleAudio}/></div>
       <Button variant="ghost" className="menu-trigger" aria-label="Study tools menu" title="Study tools"

@@ -93,6 +93,8 @@ with sync_playwright() as pw:
                 check(shell['height']==52 and nav_box['y']+nav_box['height']==height,label+' phone bars')
             else:
                 check(nav_box['y']+nav_box['height']<=shell['height'],label+' top navigation')
+                brand_right=page.locator('.identity h1').evaluate('el=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().right;}')
+                check(brand_right+4<=nav_box['x'],label+' brand intersects main navigation')
                 check(nav_box['x']+nav_box['width']<=page.locator('.shell-actions').bounding_box()['x']+1,
                       label+' navigation overlaps utilities')
             if os.getenv('ATLAS_PRIVATE_SCREENSHOTS'):

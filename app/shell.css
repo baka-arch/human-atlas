@@ -25,7 +25,11 @@
 .app-shell .shell-actions button {width:44px;height:44px;min-width:44px;min-height:44px;padding:0;justify-content:center;border:0;box-shadow:none;}
 .app-shell .shell-settings {display:flex;gap:2px;}
 .app-shell .shell-settings:not(.tools-menu) button span:not([aria-live]) {display:none;}
-.app-shell .shell-search kbd {margin:0;}
+.app-shell .shell-search :is(span,kbd) {display:none;}
+@media (min-width:1100px) and (min-height:601px) {
+  .app-shell .shell-actions .shell-search {width:auto;gap:8px;padding-inline:14px;border:1px solid var(--border);}
+  .app-shell .shell-search :is(span,kbd) {display:block;margin:0;}
+}
 .app-shell .menu-trigger {display:none;}
 .app-shell .shell-audio {position:relative;width:44px;height:44px;}
 .app-shell .ambient-toggle {position:static;}
@@ -51,7 +55,7 @@
 @media (min-width:768px) and (max-width:1099px) {
   .app-shell .profile-greeting {max-width:145px;}
 }
-@media (max-width:767px) and (orientation:portrait) {
+@media (max-width:767px) and (orientation:portrait), (max-width:767px) and (min-height:601px) {
   .studio {--tab-height:calc(64px + env(safe-area-inset-bottom));}
   .studio .app-shell {--bar-height:52px;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));gap:4px;}
   .app-shell .identity {gap:8px;}
@@ -72,6 +76,10 @@
   .shell-nav,.app-shell .shell-actions {width:100%;flex-direction:column;gap:0;}
   .shell-nav button {width:100%;flex-direction:column;gap:2px;font-size:var(--text-label);line-height:1.1;padding:3px 2px;border-radius:var(--radius-control);}
   .app-shell .shell-actions {margin:auto 0 0;}
+  .app-shell .shell-actions .shell-search {flex-direction:column;gap:0;font-size:var(--text-label);}
+  .app-shell .shell-search span {display:block;}
+  .studio .studio-footer {left:calc(80px + env(safe-area-inset-left));justify-content:flex-end;}
+  .studio .studio-footer > span {display:none;}
   .app-shell .ambient-widget,.app-shell .shell-settings.tools-menu {position:fixed;inset:auto auto max(8px,env(safe-area-inset-bottom)) calc(80px + env(safe-area-inset-left));max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}
   .studio .layers-panel.mobile-open,.studio .disease-panel,.studio .repertory-panel-wrap,.studio .search-panel {left:calc(82px + env(safe-area-inset-left));}
   body:has(.detail-sheet) .studio .bottom-dock {left:calc(80px + env(safe-area-inset-left));}
@@ -80,6 +88,10 @@
 @media (min-width:768px) and (max-width:1099px) and (min-height:601px) {
   .app-shell .shell-settings:not(.tools-menu) {display:flex;}
   .app-shell .shell-settings:not(.tools-menu) button:not(.core-tool,.offline-status) {display:none;}
-  .app-shell .identity {flex-basis:130px;}
+  .studio .app-shell {gap:8px;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right));}
+  .app-shell .identity {flex:1 0 156px;gap:8px;}
+  .app-shell .shell-nav {flex:none;}
+  .app-shell .shell-nav svg {display:none;}
+  .app-shell .shell-nav span {white-space:nowrap;}
   .app-shell .shell-nav button {gap:4px;padding-inline:8px;}
 }
