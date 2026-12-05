@@ -1,6 +1,6 @@
 /* The same navigation controls change position at each breakpoint, retaining DOM focus. */
 .studio .app-shell {
-  --bar-height: 60px;
+  --bar-height: 56px;
   position: absolute;
   inset: 0 0 auto;
   z-index: 42;

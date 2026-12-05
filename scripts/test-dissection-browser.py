@@ -207,8 +207,11 @@ with sync_playwright() as pw:
         page.wait_for_function("atlasRendering().maxVisibleOffset<.001")
         button("Assemble and reset").click()
         button("Switch to night-study theme").click()
-        for width,height in [(1440,900),(390,844),(844,390)]:
+        for width,height,layout in [(1440,900,"desktop"),(390,844,"phone"),(844,390,"landscape")]:
             page.set_viewport_size({"width":width,"height":height})
+            # The explorer layout follows the viewport through a media query listener; on slow
+            # hosted renderers that can land a few frames later, so wait for it before using panels.
+            expect(page.locator(".studio")).to_have_attribute("data-layout",layout,timeout=60000)
             tools()
             expect(toggle).to_be_checked()
             close()
