@@ -48,6 +48,26 @@ const visible=(el:Element)=>{
  return style.display!=='none'&&style.visibility!=='hidden'&&Number(style.opacity)>.05;
 };
 
+/**
+ * Where a surface will rest: its rectangle shifted by whatever part of a
+ * running transform transition (on it or an ancestor, such as the sheet or the
+ * docked toolbar) is still to come. Lets the frame follow a detent change as it
+ * starts, rather than after the sheet has finished moving.
+ */
+function settledRect(el:Element){
+ const r=el.getBoundingClientRect();let dx=0,dy=0;
+ for(let node:Element|null=el;node&&!node.matches('.studio');node=node.parentElement){
+  const running=node.getAnimations?.().find(a=>a instanceof CSSTransition&&a.transitionProperty==='transform');
+  if(!running)continue;
+  const frames=(running.effect as KeyframeEffect|null)?.getKeyframes()??[],end=frames[frames.length-1]?.transform;
+  try{
+   const now=new DOMMatrix(getComputedStyle(node).transform.replace('none','')),done=new DOMMatrix(typeof end==='string'?end.replace('none',''):'');
+   dx+=done.m41-now.m41;dy+=done.m42-now.m42;
+  }catch{/* Unparsable transform: use the current rectangle. */}
+ }
+ return {left:r.left+dx,top:r.top+dy,right:r.right+dx,bottom:r.bottom+dy,width:r.width,height:r.height};
+}
+
 /** Stage rectangle (the canvas host) less the safe-area insets and every visible obstacle. */
 export function measureSafeFrame(stage:HTMLElement):Frame{
  const host=stage.getBoundingClientRect();
@@ -60,7 +80,7 @@ export function measureSafeFrame(stage:HTMLElement):Frame{
   // Surfaces in the dock and footer are measured individually: their wrapper spans the stage.
   const parts=el.matches('.studio-dock,.studio-footer')?[...el.children].filter(visible):[el];
   for(const part of parts){
-   const r=part.getBoundingClientRect();
+   const r=settledRect(part);
    if(r.width<1||r.height<1)continue;
    obstacles.push({left:r.left,top:r.top,right:r.right,bottom:r.bottom});
   }

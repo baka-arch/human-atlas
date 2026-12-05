@@ -62,6 +62,8 @@
 .studio .layers-panel[data-collapsed] { width: var(--rail); bottom: auto; padding: 6px; }
 .studio .layers-panel[data-collapsed] .panel-heading > :not(.panel-collapse) { display: none; }
 .studio .layers-panel[data-collapsed] .panel-heading { justify-content: center; }
+/* The tablet panel is full width (264px), so it keeps the per-system piece counts. */
+.studio[data-layout=tablet] .layers-panel .system-count { display: block; }
 
 /* ---------- Inspector: shared structure ---------- */
 .studio .detail-sheet.inspector { padding: 0 !important; gap: 0 !important; overflow: clip !important; display: flex; flex-direction: column; }
@@ -191,7 +193,7 @@ html.night .studio .views-popover { background: var(--surface); border-color: va
 }
 /* Tablet: the toolbar is centred on the whole stage and the systems panel stops above it. */
 .studio[data-layout=tablet] .studio-dock { left: calc(var(--edge) + env(safe-area-inset-left)); right: calc(var(--edge) + env(safe-area-inset-right)); }
-.studio[data-layout=tablet] .layers-panel { bottom: calc(2 * var(--edge) + 56px + env(safe-area-inset-bottom)); }
+.studio[data-layout=tablet] .layers-panel:not([data-collapsed]) { bottom: calc(2 * var(--edge) + 56px + var(--sheet-h) + env(safe-area-inset-bottom)); }
 .studio[data-layout=tablet] .studio-dock { transform: translateY(calc(-1 * var(--sheet-h))); transition: transform 220ms cubic-bezier(.2,.8,.2,1); }
 .studio[data-layout=tablet][data-inspector=full] .studio-dock { visibility: hidden; }
 .studio .explorer-toolbar {
@@ -218,6 +220,18 @@ html.night .studio .views-popover { background: var(--surface); border-color: va
 .studio .explorer-toolbar .slider-endpoints { display: none; }
 .studio .explorer-toolbar .dock-reset { border: 0; padding: 0 10px; flex-direction: row; }
 /* Narrow stages keep every tool and drop only the visible words. */
+/* The toolbar sits between the side panels: it sheds its words and narrows its
+   slider by the room it has, not the window width, so it never runs under a panel. */
+.studio:is([data-layout=desktop],[data-layout=tablet]) .studio-dock { container: explorer-dock / inline-size; }
+.studio .explorer-toolbar { max-width: 100%; }
+@container explorer-dock (max-width: 719px) {
+  .studio .explorer-toolbar .toolbar-text > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .studio .explorer-toolbar .explode-control [data-slot=slider] { width: 96px; }
+}
+@container explorer-dock (max-width: 499px) {
+  .studio .explorer-toolbar .explode-control [data-slot=slider] { width: 64px; }
+  .studio .explorer-toolbar .toolbar-separator { margin: 0 2px; }
+}
 @media (max-width:1279px) {
   .studio .explorer-toolbar .toolbar-text > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .studio .explorer-toolbar .explode-control [data-slot=slider] { width: 96px; }
@@ -312,6 +326,13 @@ html.night .studio .model-credit, html.night .studio .model-credit button { colo
 /* Landscape: the credit keeps clear of the control stack beside the inspector. */
 .studio[data-layout=landscape] .studio-footer { right: calc(var(--occ-right) + 44px + 2 * var(--edge)); }
 @media (pointer:coarse) { .studio .model-credit button { min-height: 44px; } }
+/* Drawers (search, disease and remedy indexes, repertory, favorites) never cover the credit:
+   on desktop and tablet they open below it; on phones the credit moves above the tab bar. */
+.studio { --credit-h: 34px; }
+@media (pointer:coarse) { .studio { --credit-h: 46px; } }
+.studio:is([data-layout=desktop],[data-layout=tablet]) > :is(.search-panel,.disease-panel,.repertory-panel-wrap) { top: calc(var(--stage-top) + 2 * var(--edge) + var(--credit-h)) !important; }
+.studio[data-layout=phone]:has(> :is(.search-panel,.disease-panel,.repertory-panel-wrap)) .studio-footer { top: auto; bottom: calc(var(--tab-h) + var(--edge) + var(--sheet-h)); left: calc(var(--edge) + env(safe-area-inset-left)); right: auto; }
+.studio[data-layout=phone]:has(> :is(.search-panel,.disease-panel,.repertory-panel-wrap)) .scene-caption { display: none; }
 
 /* ---------- Motion (P-6f): transform and opacity only, removed under reduced motion ---------- */
 .studio .views-popover { animation: explorer-fade 160ms ease-out; }

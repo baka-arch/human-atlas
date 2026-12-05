@@ -58,6 +58,8 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const [atlas,setAtlas]=useState<Atlas|null>(null),[state,setState]=useState(initial),[progress,setProgress]=useState(0),[error,setError]=useState(''),[panel,setPanel]=useState<'layers'|'search'|'diseases'|'repertory'|'remedies'|'favorites'|'dissection'|null>(null),[detailTab,setDetailTab]=useState<'anatomy'|'clinical'>('anatomy'),[details,setDetails]=useState(false),[about,setAbout]=useState(false),[query,setQuery]=useState(''),[chosen,setChosen]=useState<Inspection|null>(null);
  const {layout,roomy}=useExplorerLayout(),sheetMode=sheetLayout(layout),sideMode=!sheetMode;
  const studio=useRef<HTMLElement>(null);
+ // Set when the user opens the systems panel while the inspector would otherwise fold it.
+ const [systemsPinned,setSystemsPinned]=useState(false);
  const [systemsCollapsed,setSystemsCollapsed]=useState(()=>{try{return readStored('atlas-systems-collapsed')==='true';}catch{return false;}});
  useEffect(()=>{try{writeStored('atlas-systems-collapsed',String(systemsCollapsed));}catch{}},[systemsCollapsed]);
  const [inspectorCollapsed,setInspectorCollapsed]=useState(false);
@@ -93,7 +95,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   setState(s=>({...s,selected:target.elements,isolate:false,rotate:false}));
   setDetailTab(tab);
   setDetails(true);
-  setInspectorCollapsed(false);
+  setInspectorCollapsed(false);setSystemsPinned(false);
   // Clinical records are read, so they open taller: full on phones, half on tablets.
   setDetent(tab==='clinical'?(layout==='phone'?'full':'half'):'peek');
   setPanel(null);
@@ -187,7 +189,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const inspectorOpen=!learning&&details&&!!chosen;
  const inspectorState=!inspectorOpen?'none':sheetMode?detent:inspectorCollapsed?'collapsed':'open';
  // Desktop and tablet keep the systems panel as a rail while a narrow stage also shows the inspector.
- const systemsFolded=systemsCollapsed||(inspectorOpen&&(layout==='tablet'||(layout==='desktop'&&!roomy)));
+ const systemsFolded=systemsCollapsed||(inspectorOpen&&!systemsPinned&&(layout==='tablet'||(layout==='desktop'&&!roomy)));
  const systemsState=layout==='desktop'||layout==='tablet'?(systemsFolded?'collapsed':'open'):'sheet';
  const compactControls=layout==='phone'||layout==='landscape';
  const viewNames:Record<View,string>={'three-quarter':'¾ view',front:'Front',side:'Side',back:'Back'};
@@ -207,7 +209,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
     toggleAudio={open=>{setAudio(open);setMenu(false);setViewsOpen(false);}} tools={tools} navLast={layout==='phone'}/>
   {!learning&&<><div className="vignette"/>
   <section data-open-panel={panel==='layers'?true:undefined} data-collapsed={systemsState==='collapsed'||undefined} className={`layers-panel glass ${panel==='layers'?'mobile-open':''}`} aria-label="Anatomical layers">
-   <div className="panel-heading">{systemsState!=='sheet'&&<Button variant="ghost" className="icon-button panel-collapse" aria-controls="systems-body" aria-expanded={systemsState==='open'} aria-label={systemsState==='open'?'Collapse systems panel':'Show systems panel'} title={systemsState==='open'?'Collapse systems panel':'Show systems panel'} onClick={()=>{if(systemsState==='open')setSystemsCollapsed(true);else{setSystemsCollapsed(false);if(inspectorOpen&&(layout==='tablet'||!roomy))setInspectorCollapsed(true);}}}>{systemsState==='open'?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</Button>}<span>Systems</span><Button variant="ghost" aria-label="Labels and dissection" title="Labels and dissection" onClick={e=>openPanel('dissection',e.currentTarget)}>{plane.enabled?plane.orientation:'Dissection'}</Button><Button variant="ghost" className="mobile-only icon-button" onClick={closePanel} aria-label="Close systems"><X size={18}/></Button><Badge variant="secondary" className="desktop-only small-number">{activeSystems.length}</Badge></div>
+   <div className="panel-heading">{systemsState!=='sheet'&&<Button variant="ghost" className="icon-button panel-collapse" aria-controls="systems-body" aria-expanded={systemsState==='open'} aria-label={systemsState==='open'?'Collapse systems panel':'Show systems panel'} title={systemsState==='open'?'Collapse systems panel':'Show systems panel'} onClick={()=>{if(systemsState==='open'){setSystemsCollapsed(true);setSystemsPinned(false);}else{setSystemsCollapsed(false);if(inspectorOpen&&(layout==='tablet'||!roomy)){setSystemsPinned(true);if(layout==='tablet')setDetent('peek');else setInspectorCollapsed(true);}}}}>{systemsState==='open'?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}</Button>}<span>Systems</span><Button variant="ghost" aria-label="Labels and dissection" title="Labels and dissection" onClick={e=>openPanel('dissection',e.currentTarget)}>{plane.enabled?plane.orientation:'Dissection'}</Button><Button variant="ghost" className="mobile-only icon-button" onClick={closePanel} aria-label="Close systems"><X size={18}/></Button><Badge variant="secondary" className="desktop-only small-number">{activeSystems.length}</Badge></div>
    <div className="systems-body" id="systems-body" hidden={systemsState==='collapsed'}>
    <div className="layer-presets"><Button variant="ghost" disabled={!atlas} onClick={e=>openLearning(e.currentTarget)}>Study &amp; Spotter</Button><Button variant="ghost" aria-pressed={activeSystems.every(x=>state.visible.includes(x.id))} onClick={()=>setState(s=>({...s,selected:[],isolate:false,visible:activeSystems.map(x=>x.id),reset:s.reset+1}))}>All</Button><Button variant="ghost" aria-pressed={state.visible.length===1&&state.visible[0]==='skeletal'} onClick={()=>setState(s=>({...s,selected:[],isolate:false,visible:['skeletal'],reset:s.reset+1}))}>Skeleton</Button><Button variant="ghost" aria-pressed={state.visible.length===organPreset.length&&organPreset.every(id=>state.visible.includes(id))} onClick={()=>setState(s=>({...s,selected:[],isolate:false,visible:[...organPreset],reset:s.reset+1}))}>Organs</Button></div>
    <div className="system-list">{activeSystems.map(s=><div className={`system-row ${state.visible.includes(s.id)?'enabled':''}`} key={s.id}><Button variant="ghost" className="system-name" title={`Show only ${s.name.toLowerCase()}`} onClick={()=>setState(v=>({...v,visible:[s.id],isolate:false,selected:[],reset:v.reset+1}))}><span className="system-dot" style={{background:s.color}}/>{s.name}<span className="system-count">{counts[s.id]}</span></Button><Switch checked={state.visible.includes(s.id)} onCheckedChange={()=>toggle(s.id)} aria-label={`Show ${s.name.toLowerCase()}`} /></div>)}</div>

@@ -35,10 +35,11 @@ SURFACES = """() => {
   add('inspector', document.querySelector('.detail-sheet'));
   add('toolbar', document.querySelector('.studio-dock .bottom-dock'));
   add('credit', document.querySelector('.model-credit'));
+  for (const el of document.querySelectorAll('.studio > :is(.search-panel,.disease-panel,.repertory-panel-wrap)')) add('drawer', el);
   return out;
 }"""
 STATE = """() => { const d=atlasRendering(); return {frame:d.safeFrame, model:d.modelBounds, selection:d.selectionBounds,
-  position:d.cameraPosition, target:d.cameraTarget, projection:d.projection}; }"""
+  position:d.cameraPosition, target:d.cameraTarget, projection:d.projection, content:d.fittedContent}; }"""
 SETTLED = "() => atlasRendering().projection.settled"
 
 
@@ -76,10 +77,31 @@ def frame_contract(page, label, selected=True, covered=False):
     if 'inspector' in surfaces and 'credit' in surfaces:
         check(not overlap(surfaces['inspector'], surfaces['credit']), f'{label}: inspector covers the credit')
     check(state['model'] is not None and inside(state['model'], frame, 6), f'{label}: model {state["model"]} leaves the frame {frame}')
+    # The model is framed from its current projected bounds, never behind a surface.
+    for name in ('toolbar', 'credit', 'systems'):
+        if state['model'] and name in surfaces:
+            check(not overlap(state['model'], surfaces[name], 6), f'{label}: model {state["model"]} runs behind {name} {surfaces[name]}')
+    if tool:
+        fits = page.evaluate("(()=>{const t=document.querySelector('.studio-dock .bottom-dock'),d=t.parentElement.getBoundingClientRect(),r=t.getBoundingClientRect();return t.scrollWidth<=t.clientWidth+1&&r.left>=d.left-1&&r.right<=d.right+1;})()")
+        check(fits, f'{label}: toolbar {tool} is clipped or wider than the room between the panels')
     if selected and not covered:
         check(state['selection'] is not None and inside(state['selection'], frame, 2),
               f'{label}: selection {state["selection"]} leaves the frame {frame}')
     return state, surfaces
+
+
+def wait_still(page, label):
+    # Orbit damping coasts for many frames on software WebGL (much longer on hosted
+    # runners): wait until the render loop is idle and the pose has stopped changing.
+    last, still = None, 0
+    for _ in range(300):
+        pose = page.evaluate('(()=>{const d=atlasRendering();return d.loopIdle?d.cameraPosition:null})()')
+        still = still+1 if pose is not None and pose == last else 0
+        if still >= 3:
+            break
+        last = pose
+        page.wait_for_timeout(400)
+    check(still >= 3, f'{label}: orbit never settled')
 
 
 def credit_visible(page, label):
@@ -105,7 +127,7 @@ def target_size(locator, label):
         check(box['width'] >= 44 and box['height'] >= 44, f'{label}: {el.get_attribute("aria-label") or el.inner_text()} is {box["width"]}x{box["height"]}')
 
 
-VIEWPORTS = [(1440, 900, 'desktop'), (1366, 768, 'desktop'), (834, 1112, 'tablet'),
+VIEWPORTS = [(1440, 900, 'desktop'), (1366, 768, 'desktop'), (1280, 768, 'desktop'), (834, 1112, 'tablet'),
              (390, 844, 'phone'), (844, 390, 'landscape'), (800, 360, 'landscape')]
 
 with sync_playwright() as pw:
@@ -191,6 +213,20 @@ with sync_playwright() as pw:
                 collapse.click()
                 camera_still(page, before, label+' systems toggle back')
                 frame_contract(page, label+' systems restored')
+            if layout == 'tablet':
+                # The folded systems rail is a button, not a column behind the sheet; showing it keeps the counts.
+                panel = page.locator('.layers-panel')
+                expect(panel).to_have_attribute('data-collapsed', 'true')
+                rail, top = panel.bounding_box(), sheet.bounding_box()['y']
+                check(rail['height'] <= 72 and rail['y']+rail['height'] <= top, f'{label}: systems rail {rail} runs behind the sheet at {top}')
+                button('Show systems panel').click()
+                expect(panel).not_to_have_attribute('data-collapsed', 'true')
+                counts = panel.locator('.system-count').evaluate_all("es=>es.filter(e=>e.getClientRects().length&&e.textContent.trim()).length")
+                check(counts >= 10, f'{label}: system counts hidden ({counts} shown)')
+                frame_contract(page, label+' systems shown with sheet')
+                surfaces = page.evaluate(SURFACES)
+                check(not overlap(surfaces['systems'], surfaces['inspector']), f'{label}: systems panel overlaps the sheet')
+                button('Collapse systems panel').click()
             # Isolation is an explicit fit: the selection fills the frame without crossing it.
             button('Isolate structure').click()
             expect(button('Show surrounding anatomy')).to_be_visible()
@@ -198,6 +234,18 @@ with sync_playwright() as pw:
             button('Assemble and reset').click()
             expect(page.locator('.detail-sheet[data-open]')).to_have_count(0)
             frame_contract(page, label+' after reset', selected=False)
+            # Drawers open clear of the credit, which stays visible.
+            for opener, drawer in ((('Search anatomy', 'search'), ('Clinical', 'disease'), ('Materia Medica', 'remedies')) if theme == 'day' else ()):
+                page.get_by_role('button', name=opener, exact=True).first.click()
+                page.wait_for_function("document.querySelector('.studio > :is(.search-panel,.disease-panel,.repertory-panel-wrap)')")
+                surfaces = page.evaluate(SURFACES)
+                check('drawer' in surfaces and not overlap(surfaces['drawer'], surfaces['credit']),
+                      f'{label}: {drawer} drawer {surfaces.get("drawer")} overlaps the credit {surfaces.get("credit")}')
+                credit_visible(page, f'{label} {drawer} drawer')
+                page.keyboard.press('Escape')
+                if opener != 'Search anatomy':
+                    page.get_by_role('button', name='Explore', exact=True).first.click()
+                expect(page.locator('.studio > :is(.search-panel,.disease-panel,.repertory-panel-wrap)')).to_have_count(0)
         if layout == 'phone':
             # Pointer drag: follows the finger, snaps by position and velocity, camera untouched.
             page.evaluate("inspect_anatomical_structure.execute({id:'FMA7148'})")
@@ -258,16 +306,7 @@ with sync_playwright() as pw:
         page.mouse.down()
         page.mouse.move(cx+60, cy+10, steps=6)
         page.mouse.up()
-        # Orbit damping coasts for many frames on software WebGL; wait until the pose is still.
-        last, still = None, 0
-        for _ in range(200):
-            pose = page.evaluate('atlasRendering().cameraPosition')
-            still = still+1 if pose == last else 0
-            if still >= 4:
-                break
-            last = pose
-            page.wait_for_timeout(400)
-        check(still >= 4, f'{width}x{height}: orbit never settled')
+        wait_still(page, f'{width}x{height}')
         before = page.evaluate(STATE)
         page.evaluate("inspect_anatomical_structure.execute({id:'FMA7148'})")
         expect(page.locator('.detail-sheet')).to_be_visible()
@@ -283,6 +322,50 @@ with sync_playwright() as pw:
         page.wait_for_function(SETTLED)
         camera_still(page, before, f'{width}x{height} manual orbit')
         print(f'{width}x{height} manual camera preserved with motion enabled', flush=True)
+        if width > 1000:
+            # Post-orbit resizing: the projection uses the current projected bounds, so the
+            # orbited body still fills the new safe frame and the camera does not move.
+            for size, layout in (((800, 360), 'landscape'), ((834, 1112), 'tablet'), ((1280, 768), 'desktop')):
+                before = page.evaluate(STATE)
+                page.set_viewport_size({'width': size[0], 'height': size[1]})
+                expect(page.locator('.studio')).to_have_attribute('data-layout', layout)
+                if layout == 'tablet':
+                    page.locator('.detail-sheet .inspector-toggle').click()
+                    expect(page.locator('.detail-sheet')).to_have_attribute('data-detent', 'half')
+                settle(page)
+                state = page.evaluate(STATE)
+                same = all(abs(a-b) < 1e-6 for a, b in zip(before['position']+before['target'], state['position']+state['target']))
+                check(same, f'orbit then {size}: camera moved')
+                model, frame = state['model'], state['frame']
+                check(inside(model, frame, 6), f'orbit then {size}: model {model} leaves the frame {frame}')
+                surfaces = page.evaluate(SURFACES)
+                for name in ('toolbar', 'credit', 'inspector'):
+                    if name in surfaces:
+                        check(not overlap(model, surfaces[name], 6), f'orbit then {size}: model runs behind {name}')
+                if layout == 'landscape':
+                    share = (model['bottom']-model['top'])/(frame['bottom']-frame['top'])
+                    check(share >= .8, f'orbit then {size}: body fills {share:.2f} of the safe frame height (needs 0.8)')
+                print(f'orbit then {size[0]}x{size[1]} framed from current bounds', flush=True)
+            # Intentional zoom survives a panel change: the user scale is kept, the camera is not moved.
+            page.set_viewport_size({'width': 1440, 'height': 900})
+            settle(page)
+            page.mouse.move(720, 450)
+            for _ in range(6):
+                page.mouse.wheel(0, -240)
+                page.wait_for_timeout(80)
+            wait_still(page, 'wheel zoom')
+            settle(page)
+            zoomed = page.evaluate(STATE)
+            check(zoomed['projection']['userScale'] > 1, f'wheel zoom not kept as user scale {zoomed["projection"]}')
+            page.get_by_role('button', name='Collapse inspector', exact=True).click()
+            settle(page)
+            after = page.evaluate(STATE)
+            camera_still(page, zoomed, 'zoom then inspector collapse')
+            # The projection may follow the frame's own change in size, never shrink the user's zoom further.
+            fa, fb = zoomed['frame'], after['frame']
+            ratio = min(1, (fb['right']-fb['left'])/(fa['right']-fa['left']), (fb['bottom']-fb['top'])/(fa['bottom']-fa['top']))
+            check(after['projection']['zoom'] >= zoomed['projection']['zoom']*ratio-.02,
+                  f'intentional zoom reduced beyond the frame change {zoomed["projection"]} -> {after["projection"]} (frame ratio {ratio:.3f})')
         context.close()
     browser.close()
 
