@@ -6,8 +6,8 @@ Handoff for Codex (or any agent) implementing the Human Atlas premium redesign i
 
 | Item | Status on 2026-12-05 |
 |---|---|
-| Direction | Maintainer's planning decision: Direction A "Clinical Precision" base, Direction C's study overview, Direction B's anchored callout |
-| Final visual design | **Not approved.** The consolidated mockups in `docs/design/redesign-2026-12/concepts/hybrid-final.html` (24 frames: desktop, tablet portrait, phone portrait, short landscape; day and night; explorer, clinical details, study) await review |
+| Direction | Maintainer's planning decision (refined 2026-12-05): Direction A "Clinical Precision" structure with Direction B's refined surfaces, rounded controls and spatial labels, and Direction C's study structure, all in one clinical teal (DESIGN.md P-6 to P-6l) |
+| Final visual design | **Not approved.** The refined consolidated mockups in `docs/design/redesign-2026-12/concepts/final-hybrid.html` (34 frames: desktop, tablet portrait, phone portrait, short landscape; day and night; unselected, selected, clinical details, study, full screen; two layout specs) await review. `hybrid-final.html` is superseded |
 | Typeface | Decided: bundle Inter locally. Verification below |
 | Phase 0 defect fixes | Approved as four separate narrow PRs, being prepared by Claude (see Phase 0) |
 | Phases 1 to 8 | **Blocked** until DESIGN.md records the maintainer's visual approval of the hybrid concept |
@@ -59,7 +59,7 @@ Four PRs, each from integration, each narrowly scoped. No layout or visual-langu
 
 ### Phase 1 · Foundations (blocked on approval)
 
-- 1a Tokens: replace the three stacked generations in `app/globals.css` with one token layer from DESIGN.md P-6a, P-6b (colour roles for day and night, five type sizes, 4px spacing, radii 4/6/8 to 12). Map shadcn variables to the same roles. No layout change. Acceptance: contrast scan passes in both themes; every existing browser suite passes; CSS size reported before and after.
+- 1a Tokens: replace the three stacked generations in `app/globals.css` with one token layer from DESIGN.md P-6a, P-6b (colour roles for day and night, five type sizes, 4px spacing, radii 4/6/8 to 12). Map shadcn variables to the same roles. Add the P-6g surface tokens (floating panel radius 16px, pill radius, two-layer shadow per theme, stage radial wash). No layout change. Acceptance: contrast scan passes in both themes; every existing browser suite passes; CSS size reported before and after.
 - 1b Inter: as above. Acceptance: font loads offline on a fresh profile after the first visit; Android payload includes font and licence; provenance validators pass.
 
 ### Phase 2 · Shell and navigation (blocked)
@@ -68,7 +68,7 @@ Desktop and tablet top bar (mark, Explore, Clinical, Materia medica, Study, sear
 
 ### Phase 3 · Explorer and inspector (blocked)
 
-Desktop: collapsible 264px systems sidebar and 384px docked inspector. Tablet and phone: inspector as a sheet with peek, half and full detents (CSS and pointer events, no library; follow Emil `gestures`). Camera refits to the free viewport area on selection, not only on isolation (extend the existing `inspectorOpen` framing in `app/scene.tsx`). Isolation shown as a removable chip. Acceptance: selected structure visible at every detent and breakpoint; rendering, dissection and mobile suites pass; frame timing measured on a named phone before and after.
+Desktop: collapsible 264px systems sidebar and 384px docked inspector. Tablet and phone: inspector as a sheet with peek, half and full detents (CSS and pointer events, no library; follow Emil `gestures`). Desktop panels float (P-6g) and collapse to a 56px rail. Camera fits to the model safe frame (P-6h): the stage minus panels, toolbar and sheet, recomputed on selection, panel collapse and detent change, not only on isolation (extend the existing `inspectorOpen` framing in `app/scene.tsx`). Phone collapsed sheet is one 92px row (P-6k). Isolation shown as a removable chip with the Selection tint / Original colours switch (P-6i): pass a uniform for the tint factor in the existing selection shader (currently `partSelected * 0.75`), zero for original colours; no geometry, id or mapping change. Full-screen mode (P-6j) uses the Fullscreen API on web and immersive system bars on Android, keeps the credit visible and exits with Esc or back. Toolbar order: views, rotate, labels, dissection, explode, reset, full screen. Acceptance: selected structure visible at every detent and breakpoint, and no toolbar or panel pixel inside the safe frame (assert with bounding boxes in the mobile and rendering suites); original-colours switch changes only the tint uniform (pixel test on an isolated structure, geometry hash unchanged); full screen keeps the attribution link reachable; rendering, dissection and mobile suites pass; frame timing measured on a named phone before and after.
 
 ### Phase 4 · Clinical details and materia medica (blocked)
 
@@ -76,11 +76,11 @@ Clinical & Materia Medica tab, disease index, remedy index and compare, repertor
 
 ### Phase 5 · Study overview and learning (blocked)
 
-Study section: continue, three session modes, revision bookmarks (oldest review first), progress by system, exam favourites, built only from existing profile-scoped data. Restyle cards, spotter and exam with shadcn components; plain-language empty states. Acceptance: study and profile suites pass; exam drafts persist; profile isolation unchanged; no new stored data.
+Study section (P-6l): resume the saved session, then Study cards, Practice, Examination and Revision, then recent results, most-missed structures (`missed()` in `app/learning-model.ts`) and saved counts (bookmarks, favourite cards, clinical exam favourites), built only from existing profile-scoped data. No streaks, goals or time-studied figures. Restyle cards, spotter and exam with shadcn components; plain-language empty states. Acceptance: study and profile suites pass; exam drafts persist; profile isolation unchanged; no new stored data.
 
 ### Phase 6 · Anchored callout (blocked)
 
-Selected-structure callout with a leader line, built on the existing single-label `app/viewport-label.ts`. Hidden while orbiting, restored on release; never covers the inspector. Acceptance: label coordinates match picking in the dissection suite; no extra draw calls per frame; reduced motion respected.
+Selected-structure callout with a leader line, built on the existing single-label `app/viewport-label.ts`. Hidden while orbiting, restored on release; never covers the inspector. B-style label surface (10px radius, soft shadow) and a halo on the anchor dot; the Labels tool may show more labels in the same style. Acceptance: label coordinates match picking in the dissection suite; no extra draw calls per frame; reduced motion respected.
 
 ### Phase 7 · Onboarding, profiles and pilot account (blocked)
 
