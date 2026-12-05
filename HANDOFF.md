@@ -7,7 +7,7 @@ Verify the current revision and PR status before resuming. Keep verbose test log
 - Content and artwork — Integration retains the content replacements from PRs #18–21 and the original mark, repository screenshot and Android launch resources from PR #22. The [provenance register](CONTENT-PROVENANCE.md) documents all 14 corpora for redistribution. Medical, educator, editorial, audio, and design reviews remain pending.
 - Release controls — Strict provenance passes. Separate [release authorization](RELEASE-AUTHORIZATION.md) blocks web, Android and iOS distribution, and integration disables Vercel Git deployments. Both CI workflows retain the release-gate checks and private engineering builds. Follow the release doc for dashboard settings and older branches.
 - Validation — Prior integration logs are in /tmp/ha9-integration and sign-out logs in /tmp/ha9-logout. This reconciliation records local logs in /tmp/ha9-pr22 and hosted results in PR #17. Runtime auth tests use isolated GoTrue or synthetic Chromium responses and a simulated Android vault.
-- Remaining — Review PR #17. Before enrolling private pilot users, verify live Google, SMTP, Android App Links and on-device Keystore behavior using [AUTH-PILOT.md](AUTH-PILOT.md). Keep account import and cloud sync outside this milestone.
+- Remaining — PR #17 merged into integration 2026-12-04 21:43 UTC. Before enrolling private pilot users, verify live Google, SMTP, Android App Links and on-device Keystore behavior using [AUTH-PILOT.md](AUTH-PILOT.md). Keep account import and cloud sync outside this milestone.
 
 ## Parallel checkpoint: UI/UX design tooling
 
@@ -15,4 +15,11 @@ Kept separate so concurrent checkpoints above are not overwritten.
 
 - Branch chore/ui-ux-design-skills (PR #23) from integration da44ce9, reconciled with eff2fa0 (PR #17 merge). Development tooling and documentation only, plus two Tailwind `@source not` lines in app/globals.css that keep skill text out of the production CSS (approved by the maintainer 2026-12-04 as a narrow scope exception; dist byte-identical to integration when built at the same path).
 - Added: human-atlas-design skill; vendored ui-ux-pro-max, impeccable (instructions only, no engine) and web-design-guidelines in .agents/skills with .claude/skills symlinks; optional Emil (4 skills) and Sakuga VFX reference in .agents/optional-skills; PRODUCT.md; DESIGN.md (Current vs Proposed); .agents/THIRD-PARTY-SKILLS.md; .agents/skills-lock.json; scripts/validate-agent-skills.mjs.
-- Next action — Maintainer review of PR #23 and of DESIGN.md Proposed items before the redesign milestone starts. The redesign itself has not begun.
+- PR #23 merged into integration 2026-12-04 22:12 UTC. The redesign milestone is now in exploration (next section).
+
+## Parallel checkpoint: premium UI/UX redesign exploration
+
+- Branch claude/project-thread-893d7g from integration 5e17090 (PR #23 merge). Design exploration and documentation only; no production component, dependency, auth, artwork or release-authorization change.
+- Added: UI-UX-AUDIT.md (screenshot and code evidence, 17 committed screenshots in docs/design/redesign-2026-12/audit), DESIGN-CONCEPTS.md (directions A, B, C, recommendation, phased plan), static prototypes and 21 renders in docs/design/redesign-2026-12/concepts, DESIGN.md Proposed rows P-6 to P-8 and a browser-verified note on the night token selector.
+- Evidence: production build at 5e17090 captured with Playwright Chromium and SwiftShader at 1440×900, 834×1112, 390×844 and 844×390; contrast and touch-target scans in the page. Not physical-device evidence.
+- Next action — Maintainer visual approval of a direction and decisions on P-3 and Phase 0. Do not implement P-6 before approval is recorded in DESIGN.md.

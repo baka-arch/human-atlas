@@ -1,0 +1,377 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Direction A · Clinical Precision · Human Atlas concept</title>
+<link rel="stylesheet" href="base.css">
+<style>
+.A{--r:6px;--bg:#F6F7F8;--stage:#EFF2F3;--surface:#FFFFFF;--ink:#14202B;--ink2:#465462;--ink3:#5F6C78;--line:#DDE2E6;--line2:#EBEEF1;--primary:#1E5A66;--on-primary:#FFFFFF;--soft:#E5EFF0;--hist-bg:#FBF3E3;--hist:#7A4F0E;--sel:#1E5A66;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.55}
+.A.dark{--bg:#0E1317;--stage:#11171C;--surface:#161D23;--ink:#E6EBEF;--ink2:#AEB9C3;--ink3:#93A0AB;--line:#28323B;--line2:#1F272F;--primary:#7CC6CC;--on-primary:#0A1B1E;--soft:#173038;--hist-bg:#2A2214;--hist:#E6C07A}
+.A .top{position:absolute;left:0;right:0;top:0;height:56px;display:flex;align-items:center;gap:24px;padding:0 16px 0 20px;background:var(--surface);border-bottom:1px solid var(--line);z-index:10}
+.A .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px;letter-spacing:-.2px;min-width:228px}
+.A .mark{width:26px;height:26px;border-radius:6px;background:#263b48;display:grid;place-items:center;color:#cfe3e6}
+.A .mark .ico{width:16px;height:16px}
+.A .tabs{display:flex;gap:4px;height:100%}
+.A .tabs a{display:flex;align-items:center;padding:0 12px;font-weight:500;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.A .tabs a.on{color:var(--ink);border-color:var(--primary)}
+.A .search{margin-left:auto;width:340px;height:36px;border:1px solid var(--line);border-radius:var(--r);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--ink3);background:var(--bg)}
+.A .search kbd{margin-left:auto;font:500 11px Inter;border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--ink2)}
+.A .iconbtn{width:36px;height:36px;border-radius:var(--r);display:grid;place-items:center;color:var(--ink2);border:1px solid transparent}
+.A .chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:14px;font-size:12px;font-weight:500;color:var(--ink2);border:1px solid var(--line)}
+.A .chip .ok{color:#2E7D5B}.A.dark .chip .ok{color:#6FCF9F}
+.A .avatar{width:32px;height:32px;border-radius:50%;background:var(--soft);color:var(--primary);display:grid;place-items:center;font-weight:600;font-size:13px}
+.A .side{position:absolute;left:0;top:56px;bottom:0;width:264px;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.A .sec{padding:16px 16px 8px;font-size:12px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;align-items:center}
+.A .seg{display:flex;margin:0 16px 8px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.A .seg span{flex:1;text-align:center;height:32px;line-height:30px;font-size:13px;font-weight:500;color:var(--ink2);border-right:1px solid var(--line)}
+.A .seg span:last-child{border:0}.A .seg span.on{background:var(--soft);color:var(--ink)}
+.A .sys{display:flex;align-items:center;gap:10px;height:36px;padding:0 16px;font-size:13.5px}
+.A .sys .d{width:8px;height:8px;border-radius:2px}
+.A .sys .n{margin-left:auto;color:var(--ink3);font-size:12px}
+.A .sys .ico{color:var(--ink3);width:16px}
+.A .sys.off{color:var(--ink3)}
+.A .sidefoot{margin-top:auto;border-top:1px solid var(--line);padding:12px 16px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between}
+.A .tool{display:flex;align-items:center;gap:10px;height:36px;padding:0 16px;font-size:13.5px;color:var(--ink)}
+.A .tool .ico{color:var(--ink2)}
+.A .stage{position:absolute;left:264px;right:0;top:56px;bottom:0;background:var(--stage)}
+.A .stage.ins{right:384px}
+.A .crumb{position:absolute;left:16px;top:16px;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink2)}
+.A .crumb b{color:var(--ink);font-weight:600}
+.A .pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 10px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);font-size:12.5px;font-weight:500;color:var(--ink)}
+.A .toolbar{position:absolute;left:50%;transform:translateX(-50%);bottom:48px;display:flex;align-items:center;height:48px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:0 6px;gap:2px;box-shadow:0 1px 2px #0000000d}
+.A .toolbar .g{display:flex;gap:2px;padding:0 4px}
+.A .toolbar .v{height:36px;min-width:44px;padding:0 10px;border-radius:var(--r);display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:500;color:var(--ink2)}
+.A .toolbar .v.on{background:var(--soft);color:var(--ink)}
+.A .toolbar .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+.A .slider{display:flex;align-items:center;gap:10px;padding:0 8px;font-size:13px;color:var(--ink2)}
+.A .track{width:140px;height:4px;border-radius:2px;background:var(--line);position:relative}
+.A .track i{position:absolute;left:0;top:0;bottom:0;width:0%;background:var(--primary);border-radius:2px}
+.A .track b{position:absolute;left:0;top:50%;width:16px;height:16px;margin:-8px 0 0 -2px;border-radius:50%;background:var(--surface);border:2px solid var(--primary)}
+.A .credit{position:absolute;left:16px;bottom:16px;font-size:12px;color:var(--ink2)}
+.A .credit a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.A .ins-panel{position:absolute;right:0;top:56px;bottom:0;width:384px;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column}
+.A .ins-h{padding:20px 24px 16px;border-bottom:1px solid var(--line2)}
+.A .eyebrow{font-size:12px;color:var(--ink2);display:flex;gap:8px;align-items:center}
+.A .eyebrow .d{width:8px;height:8px;border-radius:2px;background:#b96760}
+.A h2{font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-.4px;margin:6px 0 4px}
+.A .meta{font-size:13px;color:var(--ink2)}
+.A .acts{display:flex;gap:8px;margin-top:16px}
+.A .btn{height:40px;padding:0 14px;border-radius:var(--r);display:inline-flex;align-items:center;gap:8px;font-weight:500;font-size:13.5px;border:1px solid var(--line);color:var(--ink);background:var(--surface)}
+.A .btn.p{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.A .btn.sq{width:40px;padding:0;justify-content:center}
+.A .utabs{display:flex;gap:20px;padding:0 24px;border-bottom:1px solid var(--line2)}
+.A .utabs a{height:44px;display:flex;align-items:center;font-size:13.5px;font-weight:500;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.A .utabs a.on{color:var(--ink);border-color:var(--primary)}
+.A .ins-b{padding:16px 24px;overflow:hidden;flex:1}
+.A .ins-b p{color:var(--ink);font-size:14px;line-height:1.65}
+.A .src{margin-top:14px;padding:12px;border-radius:var(--r);background:var(--bg);font-size:12.5px;color:var(--ink2);line-height:1.5}
+.A .src a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.A .src .ico{color:var(--ink2);margin-right:4px}
+.A .lst{margin-top:16px}
+.A .lst .h{font-size:12px;font-weight:600;color:var(--ink2);display:flex;justify-content:space-between;margin-bottom:4px}
+.A .row{display:flex;align-items:center;justify-content:space-between;height:40px;border-bottom:1px solid var(--line2);font-size:13.5px}
+.A .row .ico{color:var(--ink3)}
+.A .hist{display:flex;gap:8px;padding:10px 12px;border-radius:var(--r);background:var(--hist-bg);color:var(--hist);font-size:12.5px;line-height:1.45}
+.A .badge{display:inline-flex;height:22px;align-items:center;padding:0 8px;border-radius:4px;font-size:11.5px;font-weight:600;background:var(--soft);color:var(--primary)}
+.A .acc{border:1px solid var(--line);border-radius:var(--r);margin-top:8px}
+.A .acc .ah{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 12px;font-weight:500;font-size:13.5px}
+.A .acc .ah .ico:last-child{margin-left:auto;color:var(--ink3)}
+.A .acc .ab{padding:0 12px 12px;font-size:13px;color:var(--ink2);line-height:1.55}
+.A .rem{display:flex;justify-content:space-between;align-items:center;height:36px;border-top:1px solid var(--line2);font-size:13px;color:var(--ink)}
+.A .rem small{font-size:11.5px;color:var(--ink2)}
+/* Study */
+.A .main{position:absolute;left:0;right:0;top:56px;bottom:0;padding:32px 48px;overflow:hidden}
+.A h1{font-size:24px;font-weight:600;letter-spacing:-.4px}
+.A .sub{color:var(--ink2);margin-top:4px}
+.A .grid{display:grid;grid-template-columns:1fr 400px;gap:32px;margin-top:24px}
+.A .box{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.A .box .bh{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line2);font-weight:600;font-size:14px}
+.A .box .bh small{font-weight:500;color:var(--ink2);font-size:12.5px}
+.A .mode{display:flex;align-items:center;gap:16px;padding:16px 20px;border-bottom:1px solid var(--line2)}
+.A .mode:last-child{border:0}
+.A .mode .mi{width:40px;height:40px;border-radius:8px;background:var(--soft);color:var(--primary);display:grid;place-items:center}
+.A .mode b{font-weight:600;font-size:14px;display:block}
+.A .mode span{color:var(--ink2);font-size:13px}
+.A .mode .btn{margin-left:auto}
+.A table{width:100%;border-collapse:collapse;font-size:13.5px}
+.A th{text-align:left;font-size:12px;font-weight:600;color:var(--ink2);padding:10px 20px;border-bottom:1px solid var(--line2)}
+.A td{padding:0 20px;height:44px;border-bottom:1px solid var(--line2)}
+.A tr:last-child td{border:0}
+.A .res{font-weight:600}.A .res.g{color:#2E7D5B}.A .res.w{color:#9A5B10}
+.A.dark .res.g{color:#6FCF9F}.A.dark .res.w{color:#E6C07A}
+.A .kpis{display:grid;grid-template-columns:repeat(3,1fr)}
+.A .kpi{padding:16px 20px;border-right:1px solid var(--line2)}
+.A .kpi:last-child{border:0}
+.A .kpi b{display:block;font-size:24px;font-weight:600;letter-spacing:-.4px}
+.A .kpi span{font-size:12px;color:var(--ink2)}
+.A .bar{display:flex;align-items:center;gap:12px;padding:8px 20px;font-size:13px}
+.A .bar span:first-child{width:110px}
+.A .bar .t{flex:1;height:6px;background:var(--line2);border-radius:3px;overflow:hidden}
+.A .bar .t i{display:block;height:100%;background:var(--primary)}
+.A .bar em{font-style:normal;width:36px;text-align:right;color:var(--ink2)}
+.A .cont{display:flex;align-items:center;gap:16px;padding:16px 20px}
+.A .cont img{width:56px;height:56px;object-fit:contain;background:var(--stage);border-radius:6px}
+/* phone */
+.A .pbar{position:absolute;left:0;right:0;top:44px;height:52px;display:flex;align-items:center;gap:10px;padding:0 12px 0 16px;z-index:10}
+.A .pbar .brand{min-width:0;font-size:15px}
+.A .pbar .r{margin-left:auto;display:flex;gap:4px;align-items:center}
+.A .ib{width:44px;height:44px;display:grid;place-items:center;border-radius:8px;color:var(--ink)}
+.A .ib.f{background:var(--surface);border:1px solid var(--line)}
+.A .tabbar{position:absolute;left:0;right:0;bottom:0;height:86px;padding-bottom:22px;background:var(--surface);border-top:1px solid var(--line);display:flex;z-index:20}
+.A .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--ink2)}
+.A .tabbar a.on{color:var(--primary)}
+.A .tabbar a.on .ico{stroke-width:2.2}
+.A .sheet{position:absolute;left:0;right:0;bottom:86px;background:var(--surface);border-top:1px solid var(--line);border-radius:12px 12px 0 0;box-shadow:0 -4px 16px #0000000f;z-index:15}
+.A .grab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:8px auto 4px}
+.A .fcol{position:absolute;right:12px;display:flex;flex-direction:column;gap:8px;z-index:12}
+.A .pseg{display:flex;gap:6px;padding:0 16px}
+.A .pseg span{height:36px;padding:0 14px;border-radius:18px;display:flex;align-items:center;font-size:13px;font-weight:500;border:1px solid var(--line);color:var(--ink2)}
+.A .pseg span.on{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.A .rail{position:absolute;left:0;top:0;bottom:0;width:72px;background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:2px;z-index:10}
+.A .rail a{width:64px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;font-weight:500;color:var(--ink2);border-radius:8px}
+.A .rail a.on{color:var(--primary);background:var(--soft)}
+</style></head><body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<!-- Icon paths from lucide-react 1.31.0 (ISC licence, Lucide Contributors), the icon set the app already uses. -->
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></symbol>
+<symbol id="i-graduation-cap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
+<symbol id="i-user-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-house" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-stethoscope" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/></symbol>
+<symbol id="i-pill" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></symbol>
+<symbol id="i-list-tree" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5h13"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+<symbol id="i-scissors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-panel-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 15 6 6"/><path d="m15 9 6-6"/><path d="M21 16v5h-5"/><path d="M21 8V3h-5"/><path d="M3 16v5h5"/><path d="m3 21 6-6"/><path d="M3 8V3h5"/><path d="M9 9 3 3"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="i-layout-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+<symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></symbol>
+<symbol id="i-chart-no-axes-column" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21v-6"/><path d="M12 21V3"/><path d="M19 21V9"/></symbol>
+<symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5"/><path d="M17.997 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.464"/><path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.464"/><path d="M6.003 5.125a4 4 0 0 0-2.526 5.77"/></symbol>
+<symbol id="i-heart-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/><path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></symbol>
+<symbol id="i-bone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10c.7-.7 1.69 0 2.5 0a2.5 2.5 0 1 0 0-5 .5.5 0 0 1-.5-.5 2.5 2.5 0 1 0-5 0c0 .81.7 1.8 0 2.5l-7 7c-.7.7-1.69 0-2.5 0a2.5 2.5 0 0 0 0 5c.28 0 .5.22.5.5a2.5 2.5 0 1 0 5 0c0-.81-.7-1.8 0-2.5Z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+<symbol id="i-rotate-3d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15.194 13.707 3.814 1.86-1.86 3.814"/><path d="M16.47214 7.52786 A 5 10 0 1 0 13 21.79796"/><path d="M21.79796 11 A 10 5 0 1 0 19 15.57071"/></symbol>
+<symbol id="i-move-3d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v16h16"/><path d="m5 19 6-6"/><path d="m2 6 3-3 3 3"/><path d="m18 16 3 3-3 3"/></symbol>
+<symbol id="i-grip-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="1"/><circle cx="19" cy="9" r="1"/><circle cx="5" cy="9" r="1"/><circle cx="12" cy="15" r="1"/><circle cx="19" cy="15" r="1"/><circle cx="5" cy="15" r="1"/></symbol>
+<symbol id="i-sun-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"/><path d="M16 12a4 4 0 0 0-4-4"/><path d="m19 5-1.256 1.256"/><path d="M20 12h2"/></symbol>
+<symbol id="i-flask-conical" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/></symbol>
+<symbol id="i-circle-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M8.35 2.69A10 10 0 0 1 21.3 15.65"/><path d="M19.08 19.08A10 10 0 1 1 4.92 4.92"/></symbol>
+<symbol id="i-cloud-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057"/><path d="M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78"/><path d="m2 2 20 20"/></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+</svg>
+
+
+<p class="caption">A1 · Desktop explorer, day · Heart isolated, inspector docked</p>
+<section class="frame desktop A" id="a-desktop-light">
+ <header class="top"><div class="brand"><img class="mark" src="assets/mark.svg" alt="">Human Atlas</div>
+  <nav class="tabs"><a class="on">Explore</a><a>Clinical</a><a>Materia medica</a><a>Study</a></nav>
+  <div class="search"><svg class="ico s"><use href="#i-search"/></svg>Search structures, diseases, remedies<kbd>/</kbd></div>
+  <span class="chip"><svg class="ico xs ok"><use href="#i-circle-check"/></svg>Offline ready</span>
+  <span class="iconbtn"><svg class="ico"><use href="#i-moon"/></svg></span><span class="avatar">G</span></header>
+ <aside class="side">
+  <div class="sec">Systems<span style="font-weight:500">15</span></div>
+  <div class="seg"><span>All</span><span>Skeleton</span><span>Organs</span></div>
+  <div class="sys off"><span class="d" style="background:#e2d9ba"></span>Skeleton<span class="n">296</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sys off"><span class="d" style="background:#a85b50"></span>Muscles<span class="n">402</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sys" style="background:var(--soft)"><span class="d" style="background:#b96760"></span>Heart<span class="n">23</span><svg class="ico" style="color:var(--ink)"><use href="#i-eye"/></svg></div>
+  <div class="sys off"><span class="d" style="background:#c05245"></span>Arteries<span class="n">639</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sys off"><span class="d" style="background:#527c9f"></span>Veins<span class="n">404</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sys off"><span class="d" style="background:#d8b565"></span>Nervous system<span class="n">139</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sys off"><span class="d" style="background:#b98991"></span>Respiratory<span class="n">119</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sys off"><span class="d" style="background:#b8916b"></span>Digestive<span class="n">97</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sys off"><span class="d" style="background:#b47961"></span>Urinary<span class="n">6</span><svg class="ico"><use href="#i-eye-off"/></svg></div>
+  <div class="sec" style="margin-top:8px">Tools</div>
+  <div class="tool"><svg class="ico"><use href="#i-tag"/></svg>Labels</div>
+  <div class="tool"><svg class="ico"><use href="#i-scissors"/></svg>Dissection</div>
+  <div class="tool"><svg class="ico"><use href="#i-layers"/></svg>Section plane</div>
+  <div class="sidefoot"><span>83 of 2,234 pieces shown</span><span>Isolated</span></div>
+ </aside>
+ <div class="stage ins">
+  <div class="crumb"><span class="pill">Isolated: Heart <svg class="ico s"><use href="#i-x"/></svg></span></div>
+  <img class="model" src="assets/heart.webp" style="left:140px;top:120px;width:530px">
+  <div class="toolbar"><div class="g"><span class="v on">¾</span><span class="v">Front</span><span class="v">Side</span><span class="v">Back</span></div><span class="sep"></span>
+   <div class="slider">Explode<span class="track"><i></i><b></b></span>0%</div><span class="sep"></span>
+   <span class="v"><svg class="ico s"><use href="#i-rotate-ccw"/></svg>Reset</span></div>
+  <div class="credit">Model: <a>BodyParts3D</a>, CC BY 4.0 · <a>Source &amp; credits</a></div>
+ </div>
+ <aside class="ins-panel">
+  <div class="ins-h"><div class="eyebrow"><span class="d"></span>Heart system · FMA7088</div><h2>Heart</h2><div class="meta">83 pieces selected · Atlas reference</div>
+   <div class="acts"><span class="btn p"><svg class="ico s"><use href="#i-scan"/></svg>Isolated</span><span class="btn"><svg class="ico s"><use href="#i-graduation-cap"/></svg>Study card</span><span class="btn sq"><svg class="ico s"><use href="#i-star"/></svg></span></div></div>
+  <nav class="utabs"><a class="on">Anatomy</a><a>Clinical &amp; Materia Medica</a></nav>
+  <div class="ins-b"><p>The heart lies in the chest inside a protective sac, with about two-thirds of its mass to the left of the midline. Its right ventricle pumps blood to the lungs to pick up oxygen, and its left ventricle pumps that oxygen-rich blood to the rest of the body.</p>
+   <div class="src"><svg class="ico xs"><use href="#i-file-text"/></svg>Source: <a>SEER Training Modules: Structure of the Heart</a>. Original educational summary based on the cited public sources. Not medically reviewed; not diagnosis or treatment advice.</div>
+   <div class="lst"><div class="h"><span>Included structures</span><span>83</span></div>
+    <div class="row">Left anterior cusp of pulmonary valve<svg class="ico s"><use href="#i-chevron-right"/></svg></div>
+    <div class="row">Anterior papillary muscle of right ventricle<svg class="ico s"><use href="#i-chevron-right"/></svg></div>
+    <div class="row">Anterior leaflet of mitral valve<svg class="ico s"><use href="#i-chevron-right"/></svg></div>
+    <div class="row">Cavity of left ventricle<svg class="ico s"><use href="#i-chevron-right"/></svg></div>
+    <div class="row" style="color:var(--primary);font-weight:500;border:0">Show all 83</div></div></div>
+ </aside>
+</section>
+
+<p class="caption">A2 · Desktop explorer, night · whole body, nothing selected</p>
+<section class="frame desktop A dark" id="a-desktop-dark">
+ <header class="top"><div class="brand"><img class="mark" src="assets/mark.svg" alt="">Human Atlas</div>
+  <nav class="tabs"><a class="on">Explore</a><a>Clinical</a><a>Materia medica</a><a>Study</a></nav>
+  <div class="search"><svg class="ico s"><use href="#i-search"/></svg>Search structures, diseases, remedies<kbd>/</kbd></div>
+  <span class="chip"><svg class="ico xs ok"><use href="#i-circle-check"/></svg>Offline ready</span>
+  <span class="iconbtn"><svg class="ico"><use href="#i-sun"/></svg></span><span class="avatar">G</span></header>
+ <aside class="side">
+  <div class="sec">Systems<span style="font-weight:500">15</span></div>
+  <div class="seg"><span class="on">All</span><span>Skeleton</span><span>Organs</span></div>
+  <div class="sys"><span class="d" style="background:#e2d9ba"></span>Skeleton<span class="n">296</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#a85b50"></span>Muscles<span class="n">402</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#b96760"></span>Heart<span class="n">23</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#b0c8ce"></span>Sensory organs<span class="n">45</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#c05245"></span>Arteries<span class="n">639</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#527c9f"></span>Veins<span class="n">404</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#d8b565"></span>Nervous system<span class="n">139</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#b98991"></span>Respiratory<span class="n">119</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#b8916b"></span>Digestive<span class="n">97</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#b47961"></span>Urinary<span class="n">6</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sys"><span class="d" style="background:#879f7c"></span>Lymphatic<span class="n">…</span><svg class="ico"><use href="#i-eye"/></svg></div>
+  <div class="sec" style="margin-top:8px">Tools</div>
+  <div class="tool"><svg class="ico"><use href="#i-tag"/></svg>Labels</div>
+  <div class="tool"><svg class="ico"><use href="#i-scissors"/></svg>Dissection</div>
+  <div class="sidefoot"><span>2,229 of 2,234 pieces shown</span><span>Hide all</span></div>
+ </aside>
+ <div class="stage">
+  <img class="model" src="assets/body.webp" style="left:50%;margin-left:-150px;top:36px;width:300px">
+  <div class="toolbar"><div class="g"><span class="v on">¾</span><span class="v">Front</span><span class="v">Side</span><span class="v">Back</span></div><span class="sep"></span>
+   <div class="slider">Explode<span class="track"><i></i><b></b></span>0%</div><span class="sep"></span>
+   <span class="v"><svg class="ico s"><use href="#i-rotate-ccw"/></svg>Reset</span></div>
+  <div class="credit">Model: <a>BodyParts3D</a>, CC BY 4.0 · <a>Source &amp; credits</a></div>
+  <div class="credit" style="left:auto;right:16px">Drag to orbit · Scroll to zoom · Click to inspect</div>
+ </div>
+</section>
+
+<p class="caption">A3 · Desktop study overview, day · sample learner data</p>
+<section class="frame desktop A" id="a-desktop-study">
+ <span class="sample" style="right:16px;top:68px">SAMPLE DATA</span>
+ <header class="top"><div class="brand"><img class="mark" src="assets/mark.svg" alt="">Human Atlas</div>
+  <nav class="tabs"><a>Explore</a><a>Clinical</a><a>Materia medica</a><a class="on">Study</a></nav>
+  <div class="search"><svg class="ico s"><use href="#i-search"/></svg>Search structures, diseases, remedies<kbd>/</kbd></div>
+  <span class="chip"><svg class="ico xs ok"><use href="#i-circle-check"/></svg>Offline ready</span>
+  <span class="iconbtn"><svg class="ico"><use href="#i-moon"/></svg></span><span class="avatar">R</span></header>
+ <div class="main">
+  <h1>Study</h1><div class="sub">Cards, spotter practice and timed exams. Progress is saved on this device for the profile “Riya”.</div>
+  <div class="grid">
+   <div style="display:flex;flex-direction:column;gap:24px">
+    <div class="box"><div class="bh">Continue</div><div class="cont"><img src="assets/heart.webp"><div><b style="font-weight:600">Heart · Study card</b><div class="sub" style="margin:2px 0 0;font-size:13px">Heart system · FMA7088 · last opened today</div></div><span class="btn p" style="margin-left:auto">Resume<svg class="ico s"><use href="#i-chevron-right"/></svg></span></div></div>
+    <div class="box"><div class="bh">Start a session</div>
+     <div class="mode"><span class="mi"><svg class="ico"><use href="#i-book-open"/></svg></span><div><b>Study cards</b><span>Cited structure cards with isolate and highlight</span></div><span class="btn">Open</span></div>
+     <div class="mode"><span class="mi"><svg class="ico"><use href="#i-target"/></svg></span><div><b>Spotter practice</b><span>Identify isolated structures in 3D · untimed · multiple choice or typed</span></div><span class="btn">Practise</span></div>
+     <div class="mode"><span class="mi"><svg class="ico"><use href="#i-timer"/></svg></span><div><b>Timed exam</b><span>Spotter under exam conditions · draft saved if you leave</span></div><span class="btn">Start exam</span></div></div>
+    <div class="box"><div class="bh">Revision bookmarks<small>6 structures</small></div>
+     <table><tr><th>Structure</th><th>System</th><th>Last reviewed</th><th>Last result</th></tr>
+      <tr><td>Femur</td><td>Skeleton</td><td>2 Dec</td><td class="res g">Correct</td></tr>
+      <tr><td>Urinary bladder</td><td>Urinary</td><td>1 Dec</td><td class="res w">Missed</td></tr>
+      <tr><td>Heart</td><td>Heart</td><td>30 Nov</td><td class="res g">Correct</td></tr></table></div>
+   </div>
+   <div style="display:flex;flex-direction:column;gap:24px">
+    <div class="box"><div class="bh">Progress<small>Last 30 days</small></div>
+     <div class="kpis"><div class="kpi"><b>12</b><span>Sessions</span></div><div class="kpi"><b>78%</b><span>Spotter accuracy</span></div><div class="kpi"><b>6</b><span>Bookmarks</span></div></div>
+     <div style="border-top:1px solid var(--line2);padding:8px 0">
+      <div class="bar"><span>Skeleton</span><span class="t"><i style="width:86%"></i></span><em>86%</em></div>
+      <div class="bar"><span>Heart</span><span class="t"><i style="width:74%"></i></span><em>74%</em></div>
+      <div class="bar"><span>Urinary</span><span class="t"><i style="width:58%"></i></span><em>58%</em></div>
+      <div class="bar"><span>Digestive</span><span class="t"><i style="width:66%"></i></span><em>66%</em></div></div></div>
+    <div class="box"><div class="bh">Exam favourites<small>Clinical</small></div>
+     <div class="mode"><div><b>Palpitation &amp; Tachyarrhythmia</b><span>Heart · 2nd Year BHMS</span></div><svg class="ico" style="margin-left:auto;color:#B7791F"><use href="#i-star"/></svg></div>
+     <div class="mode"><div><b>Acute Gastritis</b><span>Stomach</span></div><svg class="ico" style="margin-left:auto;color:#B7791F"><use href="#i-star"/></svg></div></div>
+   </div></div></div>
+</section>
+
+<p class="caption">A4 · Phone portrait, day · selection sheet at peek height, model refit above it</p>
+<section class="frame phone A" id="a-phone-light">
+ <div class="statusbar" style="color:var(--ink)"><span>9:41</span><i></i></div>
+ <div class="pbar"><div class="brand"><img class="mark" src="assets/mark.svg" alt="">Human Atlas</div><div class="r"><span class="ib"><svg class="ico"><use href="#i-search"/></svg></span><span class="avatar">G</span></div></div>
+ <div style="position:absolute;inset:0;background:var(--stage)"></div>
+ <img class="model" src="assets/body-tall.webp" style="left:50%;margin-left:-92px;top:104px;width:184px">
+ <div class="fcol" style="top:112px"><span class="ib f"><svg class="ico"><use href="#i-layers"/></svg></span><span class="ib f"><svg class="ico"><use href="#i-rotate-3d"/></svg></span><span class="ib f"><svg class="ico"><use href="#i-rotate-ccw"/></svg></span></div>
+ <div class="sheet" style="height:176px"><div class="grab"></div>
+  <div style="padding:4px 16px 0"><div class="eyebrow"><span class="d"></span>Heart system · 83 pieces</div><h2 style="font-size:22px;margin:4px 0 12px">Heart</h2>
+   <div class="acts" style="margin:0"><span class="btn p" style="flex:1;justify-content:center;height:44px"><svg class="ico s"><use href="#i-scan"/></svg>Isolate</span><span class="btn" style="height:44px"><svg class="ico s"><use href="#i-graduation-cap"/></svg>Card</span><span class="btn sq" style="height:44px;width:44px"><svg class="ico s"><use href="#i-star"/></svg></span></div></div></div>
+ <nav class="tabbar"><a class="on"><svg class="ico l"><use href="#i-box"/></svg>Explore</a><a><svg class="ico l"><use href="#i-stethoscope"/></svg>Clinical</a><a><svg class="ico l"><use href="#i-pill"/></svg>Materia medica</a><a><svg class="ico l"><use href="#i-graduation-cap"/></svg>Study</a></nav>
+ <div class="navbar" style="color:var(--ink)"><b></b></div>
+</section>
+
+<p class="caption">A5 · Phone portrait, night · Heart isolated, sheet at half height on the clinical tab</p>
+<section class="frame phone A dark" id="a-phone-dark">
+ <div style="position:absolute;inset:0;background:var(--stage)"></div>
+ <div class="statusbar" style="color:var(--ink)"><span>9:41</span><i></i></div>
+ <div class="pbar"><span class="pill">Isolated: Heart <svg class="ico s"><use href="#i-x"/></svg></span><div class="r"><span class="ib"><svg class="ico"><use href="#i-search"/></svg></span></div></div>
+ <img class="model" src="assets/heart.webp" style="left:50%;margin-left:-95px;top:102px;width:190px">
+ <div class="sheet" style="height:476px"><div class="grab"></div>
+  <div style="padding:4px 16px 0"><div class="eyebrow"><span class="d"></span>Heart system · FMA7088</div><h2 style="font-size:22px;margin:4px 0 0">Heart</h2></div>
+  <nav class="utabs" style="padding:0 16px;margin-top:4px"><a>Anatomy</a><a class="on">Clinical &amp; Materia Medica</a></nav>
+  <div style="padding:12px 16px">
+   <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><span class="badge">2nd Year BHMS</span><span class="chip" style="margin-left:auto;height:36px">Quiz mode</span></div>
+   <div class="hist"><svg class="ico s"><use href="#i-info"/></svg><span>Historical homeopathic teaching for BHMS study. Not medical evidence or treatment advice.</span></div>
+   <div class="acc"><div class="ah">Hypertensive &amp; Ischaemic Heart Disease (Angina Pectoris)<svg class="ico s"><use href="#i-chevron-down"/></svg></div>
+    <div class="rem" style="padding:0 12px">Crataegus Oxyacantha<small>Boericke 1927, pp. 237–238</small></div><div class="rem" style="padding:0 12px">Cactus Grandiflorus<small>Boericke 1927, pp. 137–139</small></div></div>
+   <div class="acc"><div class="ah">Palpitation &amp; Tachyarrhythmia<svg class="ico s"><use href="#i-chevron-right"/></svg></div></div>
+   <div style="font-size:12px;color:var(--ink2);margin-top:10px;line-height:1.5">Sources: Boericke, Pocket Manual (9th ed., 1927); Allen, Keynotes (2nd ed., 1899); pathology summaries from MedlinePlus, NIDDK, CDC and OWH.</div></div></div>
+ <nav class="tabbar"><a class="on"><svg class="ico l"><use href="#i-box"/></svg>Explore</a><a><svg class="ico l"><use href="#i-stethoscope"/></svg>Clinical</a><a><svg class="ico l"><use href="#i-pill"/></svg>Materia medica</a><a><svg class="ico l"><use href="#i-graduation-cap"/></svg>Study</a></nav>
+ <div class="navbar" style="color:var(--ink)"><b></b></div>
+</section>
+
+<p class="caption">A6 · Phone portrait, day · study overview · sample learner data</p>
+<section class="frame phone A" id="a-phone-study">
+ <span class="sample" style="right:12px;top:100px">SAMPLE DATA</span>
+ <div class="statusbar" style="color:var(--ink)"><span>9:41</span><i></i></div>
+ <div class="pbar"><h1 style="font-size:22px">Study</h1><div class="r"><span class="avatar">R</span></div></div>
+ <div style="position:absolute;left:0;right:0;top:104px;bottom:86px;overflow:hidden;padding:4px 16px;display:flex;flex-direction:column;gap:16px">
+  <div class="box"><div class="cont" style="padding:12px"><img src="assets/heart.webp"><div><b style="font-weight:600">Heart · Study card</b><div class="sub" style="margin:2px 0 0;font-size:12.5px">Continue where you left off</div></div><svg class="ico" style="margin-left:auto;color:var(--ink3)"><use href="#i-chevron-right"/></svg></div></div>
+  <div class="box"><div class="mode" style="padding:12px"><span class="mi"><svg class="ico"><use href="#i-book-open"/></svg></span><div><b>Study cards</b><span>Cited structure cards</span></div><svg class="ico" style="margin-left:auto;color:var(--ink3)"><use href="#i-chevron-right"/></svg></div>
+   <div class="mode" style="padding:12px"><span class="mi"><svg class="ico"><use href="#i-target"/></svg></span><div><b>Spotter practice</b><span>Untimed · 3D identification</span></div><svg class="ico" style="margin-left:auto;color:var(--ink3)"><use href="#i-chevron-right"/></svg></div>
+   <div class="mode" style="padding:12px"><span class="mi"><svg class="ico"><use href="#i-timer"/></svg></span><div><b>Timed exam</b><span>Draft saved if you leave</span></div><svg class="ico" style="margin-left:auto;color:var(--ink3)"><use href="#i-chevron-right"/></svg></div></div>
+  <div class="box"><div class="bh">Progress<small>30 days</small></div><div class="kpis"><div class="kpi" style="padding:12px 14px"><b style="font-size:20px">12</b><span>Sessions</span></div><div class="kpi" style="padding:12px 14px"><b style="font-size:20px">78%</b><span>Accuracy</span></div><div class="kpi" style="padding:12px 14px"><b style="font-size:20px">6</b><span>Bookmarks</span></div></div>
+   <div style="border-top:1px solid var(--line2);padding:6px 0"><div class="bar" style="padding:6px 14px"><span style="width:80px">Skeleton</span><span class="t"><i style="width:86%"></i></span><em>86%</em></div><div class="bar" style="padding:6px 14px"><span style="width:80px">Urinary</span><span class="t"><i style="width:58%"></i></span><em>58%</em></div></div></div>
+ </div>
+ <nav class="tabbar"><a><svg class="ico l"><use href="#i-box"/></svg>Explore</a><a><svg class="ico l"><use href="#i-stethoscope"/></svg>Clinical</a><a><svg class="ico l"><use href="#i-pill"/></svg>Materia medica</a><a class="on"><svg class="ico l"><use href="#i-graduation-cap"/></svg>Study</a></nav>
+ <div class="navbar" style="color:var(--ink)"><b></b></div>
+</section>
+
+<p class="caption">A7 · Phone landscape, day · navigation rail, inspector on the right, model keeps the centre</p>
+<section class="frame land A" id="a-land-light">
+ <div style="position:absolute;inset:0;background:var(--stage)"></div>
+ <nav class="rail"><a class="on"><svg class="ico"><use href="#i-box"/></svg>Explore</a><a><svg class="ico"><use href="#i-stethoscope"/></svg>Clinical</a><a><svg class="ico"><use href="#i-pill"/></svg>Remedies</a><a><svg class="ico"><use href="#i-graduation-cap"/></svg>Study</a><a style="margin-top:auto;margin-bottom:6px"><svg class="ico"><use href="#i-search"/></svg>Search</a></nav>
+ <img class="model" src="assets/body.webp" style="left:212px;top:14px;width:136px">
+ <div class="fcol" style="left:84px;right:auto;top:12px"><span class="ib f"><svg class="ico"><use href="#i-layers"/></svg></span><span class="ib f"><svg class="ico"><use href="#i-rotate-ccw"/></svg></span></div>
+ <aside class="ins-panel" style="top:0;width:304px"><div class="ins-h" style="padding:14px 16px 12px"><div class="eyebrow"><span class="d"></span>Heart system · 83 pieces</div><h2 style="font-size:20px;margin:2px 0 0">Heart</h2>
+   <div class="acts" style="margin-top:10px"><span class="btn p" style="height:44px"><svg class="ico s"><use href="#i-scan"/></svg>Isolate</span><span class="btn" style="height:44px">Card</span><span class="btn sq" style="height:44px;width:44px"><svg class="ico s"><use href="#i-star"/></svg></span></div></div>
+  <nav class="utabs" style="padding:0 16px"><a class="on">Anatomy</a><a>Clinical</a></nav>
+  <div class="ins-b" style="padding:10px 16px"><p style="font-size:13.5px;line-height:1.55">The heart lies in the chest inside a protective sac, with about two-thirds of its mass to the left of the midline…</p></div></aside>
+ <div class="credit" style="left:84px;bottom:10px">BodyParts3D, CC BY 4.0 · <a>Credits</a></div>
+</section>
+</body></html>

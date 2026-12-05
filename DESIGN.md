@@ -75,7 +75,7 @@ A light, clinical studio. The 3D model fills the viewport; translucent "glass" p
 - Clinical accent: teal `#458a85` for status dots, remedy cards, loading progress and clinical icons.
 - Focus ring: `#538d9a`, 2px outline, 4px offset.
 - System dots: each anatomical system has its own color, set in code.
-- Night: background `#151a21`, cards `#1d242e`, text `#dfe4ea`, primary `#8fd3cd`. Implemented as about 80 `html.night` overrides. Observation to verify: the shadcn variable block is written as `html.night :root`, a selector that cannot match, so night values may come only from the per-class overrides.
+- Night: background `#151a21`, cards `#1d242e`, text `#dfe4ea`, primary `#8fd3cd`. Implemented as about 80 `html.night` overrides. Verified in a browser on 2026-12-05 ([UI-UX-AUDIT.md](UI-UX-AUDIT.md) P0-1): the shadcn variable block is written as `html.night :root`, a selector that cannot match, so night values come only from the per-class overrides and several elements render near 1:1 contrast in night mode.
 
 ## Typography
 
@@ -131,9 +131,19 @@ Nothing here is approved. Each entry needs: problem, proposal, screenshots or mo
 | P-3 | Decide whether to bundle a local copy of Inter (licence and offline cache impact) or formally adopt the system font stack | Idea |
 | P-4 | Native interaction pass for Android (system back for sheets, predictive back, haptics) and an iOS plan | Idea, depends on Android validation |
 | P-5 | Style the pilot account section (email code, Google, sign-out) to match the local profile manager, including focus, error and busy states | Idea, after pilot verification |
+| P-6 | Premium redesign: adopt Direction A "Clinical Precision" as the base system, with Direction C's study overview structure and Direction B's anchored structure callout ([DESIGN-CONCEPTS.md](DESIGN-CONCEPTS.md), mockups in `docs/design/redesign-2026-12/concepts`) | Recommended, awaiting maintainer visual approval |
+| P-6a | Direction A tokens: day `#F6F7F8` background, `#FFFFFF` surface, `#14202B` ink, `#465462` secondary, `#1E5A66` primary; night `#0E1317`, `#161D23`, `#E6EBEF`, `#AEB9C3`, `#7CC6CC`; historical notice amber pair per theme | Proposed with P-6 |
+| P-6b | Type scale of five sizes (12, 13.5, 14, 18 to 22, 24), sentence case labels, 4px spacing grid, radii 4/6/8 to 12 | Proposed with P-6; depends on P-3 |
+| P-6c | Navigation: desktop top bar with Explore, Clinical, Materia medica, Study and persistent search; phone app bar plus four-tab bottom bar; short landscape side rail | Proposed with P-6 |
+| P-6d | Explorer: docked systems sidebar and inspector on desktop; phone selection sheet with peek, half and full detents and camera refit to the free area | Proposed with P-6 |
+| P-6e | Study overview from existing profile data: continue, session modes, revision bookmarks, progress by system, exam favourites | Proposed with P-6 |
+| P-6f | Motion: sheets and inspector fade and slide 12px in 180ms ease-out, instant selection, no springs or idle motion | Proposed with P-6 |
+| P-7 | Phase 0 defect fixes inside Current: night token selector, dynamic `theme-color`, AA text, 44px coarse-pointer targets, hover guards, tap-highlight reset ([UI-UX-AUDIT.md](UI-UX-AUDIT.md)) | Proposed; small fixes that the design skill allows as normal PRs, listed here for visibility |
+| P-8 | Alternatives not recommended: Direction B "Immersive Anatomy" (night-first floating islands) and Direction C "Modern Medical Workspace" (sidebar workspace) as complete systems | Documented for comparison |
 
 # Decision log
 
 | Date | Decision | Approver | PR |
 |---|---|---|---|
-| 2026-12-04 | DESIGN.md created; Current recorded from code, no visual changes | Pending maintainer review | This PR |
+| 2026-12-04 | DESIGN.md created; Current recorded from code, no visual changes | Pending maintainer review | #23 |
+| 2026-12-05 | UI/UX audit and three redesign directions proposed (P-6 to P-8); nothing approved | Pending maintainer visual approval | Redesign concepts PR |
