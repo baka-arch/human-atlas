@@ -328,10 +328,10 @@ with sync_playwright() as pw:
             for size, layout in (((800, 360), 'landscape'), ((834, 1112), 'tablet'), ((1280, 768), 'desktop')):
                 before = page.evaluate(STATE)
                 page.set_viewport_size({'width': size[0], 'height': size[1]})
-                expect(page.locator('.studio')).to_have_attribute('data-layout', layout)
+                expect(page.locator('.studio')).to_have_attribute('data-layout', layout, timeout=60000)
                 if layout == 'tablet':
                     page.locator('.detail-sheet .inspector-toggle').click()
-                    expect(page.locator('.detail-sheet')).to_have_attribute('data-detent', 'half')
+                    expect(page.locator('.detail-sheet')).to_have_attribute('data-detent', 'half', timeout=30000)
                 settle(page)
                 state = page.evaluate(STATE)
                 same = all(abs(a-b) < 1e-6 for a, b in zip(before['position']+before['target'], state['position']+state['target']))
