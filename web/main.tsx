@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import {nativePlatform} from '../app/platform';
 import ProfileApp from '../app/profile-app';
 import '../app/globals.css';
+import '../app/shell.css';
 
 import {pilot} from '../app/auth/config';
 // Process cold callbacks even when the profile sheet is closed.

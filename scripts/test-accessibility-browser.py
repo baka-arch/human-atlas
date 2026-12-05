@@ -251,20 +251,24 @@ with sync_playwright() as playwright:
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=90000)
     for theme in ("day","night"):
         if theme == "night":
+            page.set_viewport_size({"width":1440,"height":900})
             button("Switch to night-study theme").click()
         # Browser and PWA chrome follow the theme (UI-UX-AUDIT P1-6).
         expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content","#0e1317" if theme=="night" else "#f6f7f8")
         for width,height in [(1440,900),(390,844),(844,390)]:
             page.set_viewport_size({"width":width,"height":height})
             menu = button("Study tools menu")
-            mobile_menu = width == 390
+            mobile_menu = menu.is_visible()
             if mobile_menu:
                 expect(menu).to_be_visible()
                 menu.press("Enter")
+                expect(button("About this atlas")).to_be_visible()
+                menu.press("Escape")
+                expect(menu).to_be_focused()
             else:
-                expect(button("Browse diseases")).to_be_visible()
+                expect(button("Clinical")).to_be_visible()
             chrome_count = check_contrast(".identity h1,.layer-presets button,.system-row [data-slot=switch-thumb],.explode-label,.explode-label output,.tools-menu button")
-            opener = button("Browse diseases")
+            opener = button("Clinical")
             opener.press("Space")
             first = page.locator(".disease-group button").first
             first.press("Enter")
@@ -298,7 +302,7 @@ with sync_playwright() as playwright:
                     animations:document.querySelector('.detail-sheet')?.getAnimations().map(a=>a.playState)
                 })"""),flush=True)
                 raise
-            expect(menu if mobile_menu else opener).to_be_focused()
+            expect(opener).to_be_focused()
             print(f"{theme} {width}x{height} keyboard and focus passed; {chrome_count+detail_count} visible text and switch targets met AA", flush=True)
 
     page.set_viewport_size({"width":1440,"height":900})

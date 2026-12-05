@@ -116,7 +116,7 @@ def run(context, origin):
     page.get_by_label('Orientation').select_option('transverse')
     expect(page.get_by_role('region',name='Labels and dissection')).to_contain_text('superior')
     page.get_by_role('button',name='Close dissection').click()
-    page.get_by_role('button',name='Remedy index and compare').click()
+    page.get_by_role('button',name='Materia Medica',exact=True).click()
     expect(page.get_by_role('region',name='Remedy index')).to_contain_text('Compare',ignore_case=True)
     credits=context.new_page()
     document=credits.goto(origin+'/ATTRIBUTION.md',wait_until='commit')

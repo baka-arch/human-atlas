@@ -3,7 +3,7 @@ import {readProfileData,writeProfileData} from './profile-store';
 import type {ProfileDataKey} from './profile-model';
 import {appInactive} from './app-state';
 import {exportProgress} from './native-export';
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useImperativeHandle,useMemo,useState,type Ref} from 'react';
 import type {Atlas,Part} from './anatomy';
 import {available,catalogue,correct,empty,missed,questions,readProgress,readSession,score,source,type Card,type Mode,type Progress,type Question,type Session} from './learning-model';
 
@@ -21,8 +21,8 @@ function StudyCard({card,parts}:{card:Card;parts:Map<string,Part>}){
  <a href={source} target="_blank" rel="noreferrer">Source catalogue</a></article>;
 }
 interface Props {atlas:Atlas;parts:Map<string,Part>;chunks:readonly string[];visible:string[];removed:Set<string>;isolated:string[]|null;clipped:boolean;
- initialId?:string;onTarget:(ids:string[]|null)=>void;close:()=>void}
-export default function Learning({atlas,parts,chunks,visible,removed,isolated,clipped,initialId,onTarget,close}:Props){
+ mayLeave:Ref<()=>boolean>;initialId?:string;onTarget:(ids:string[]|null)=>void;close:()=>void}
+export default function Learning({atlas,parts,chunks,visible,removed,isolated,clipped,initialId,onTarget,close,mayLeave}:Props){
  const profile=useProfile();
  function stored(key:ProfileDataKey,_temporary=false){return readProfileData(profile.id,key);}
  const cards=useMemo(()=>catalogue(atlas),[atlas]);
@@ -73,10 +73,12 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
   resume();document.addEventListener('visibilitychange',resume);document.addEventListener('atlas-app-state',resume);window.addEventListener('pageshow',resume);
   return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',resume);document.removeEventListener('atlas-app-state',resume);window.removeEventListener('pageshow',resume);};
  },[session]);
+ const confirmDeparture=()=>!session||session.finished||window.confirm('Pause this examination and return to anatomy? Your answers and deadline will be saved.');
+ useImperativeHandle(mayLeave,()=>confirmDeparture,[session]);
  useEffect(()=>{
   const back=(event:Event)=>{
    event.preventDefault();event.stopImmediatePropagation();
-   if(session&&!session.finished&&!window.confirm('Pause this examination and return to anatomy? Your answers and deadline will be saved.'))return;
+   if(!confirmDeparture())return;
    close();
   };
   document.addEventListener('atlas-back',back,true);

@@ -106,6 +106,13 @@ with sync_playwright() as pw:
         page.get_by_role("radio").first.check()
         button("Flag for review").click()
         saved=session()
+        # An accidental destination switch must leave the live examination and draft intact.
+        with page.expect_event("dialog") as prompt:
+            page.once("dialog",lambda dialog:dialog.dismiss())
+            button("Clinical").click()
+        assert "deadline" in prompt.value.message
+        expect(button("Study")).to_have_attribute("aria-current","page")
+        assert session()==saved
         button("Pause and exit").click()
         page.reload(wait_until="domcontentloaded")
         ready()

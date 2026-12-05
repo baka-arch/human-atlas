@@ -1,4 +1,5 @@
 """Clinical Immersion Phase 1 fitting, opaque chrome and audio fallback regression."""
+from pathlib import Path
 import os
 import re
 import sys
@@ -76,8 +77,60 @@ with sync_playwright() as pw:
                 if page.locator('.tools-menu').is_visible():
                     button('Study tools menu').click()
 
+            nav = page.get_by_role('navigation',name='Main navigation')
+            button('Explore').press('Enter')
+            expect(button('Explore')).to_have_attribute('aria-current','page')
+            sections = nav.get_by_role('button')
+            assert sections.all_inner_texts() == ['Explore','Clinical','Materia Medica','Study']
+            boxes = [item.bounding_box() for item in sections.all()]
+            for box in boxes:
+                check(box is not None and box['width']>=44 and box['height']>=44,label+' navigation target')
+            nav_box = nav.bounding_box()
+            shell = page.locator('.app-shell').bounding_box()
+            if height<=600 and width>height:
+                check(shell['width']==72 and shell['height']==height,label+' landscape rail bounds')
+            elif width<768:
+                check(shell['height']==52 and nav_box['y']+nav_box['height']==height,label+' phone bars')
+            else:
+                check(nav_box['y']+nav_box['height']<=shell['height'],label+' top navigation')
+                brand_right=page.locator('.identity h1').evaluate('el=>{const r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().right;}')
+                check(brand_right+4<=nav_box['x'],label+' brand intersects main navigation')
+                check(nav_box['x']+nav_box['width']<=page.locator('.shell-actions').bounding_box()['x']+1,
+                      label+' navigation overlaps utilities')
+            if os.getenv('ATLAS_PRIVATE_SCREENSHOTS'):
+                folder = Path(os.environ['ATLAS_PRIVATE_SCREENSHOTS'])
+                folder.mkdir(parents=True,exist_ok=True)
+                page.screenshot(path=folder/f'{width}x{height}-{theme}.png',animations='disabled')
+            # Opening and closing the tools menu must not move the tabs or the remaining bar controls.
+            trigger = button('Study tools menu')
+            if trigger.is_visible():
+                bar = "()=>[...document.querySelectorAll('.shell-nav button,.shell-actions > button,.shell-audio')].map(el=>{const r=el.getBoundingClientRect();return [Math.round(r.x*2)/2,Math.round(r.y*2)/2,Math.round(r.width*2)/2]})"
+                closed = page.evaluate(bar)
+                trigger.click()
+                expect(page.locator('.tools-menu')).to_be_visible()
+                opened = page.evaluate(bar)
+                check(opened==closed,f'{label} bar shifts when the tools menu opens: {closed} -> {opened}')
+                trigger.click()
+                expect(page.locator('.tools-menu')).to_have_count(0)
+                check(page.evaluate(bar)==closed,f'{label} bar shifts when the tools menu closes')
+                button('Explore').focus()
+            page.keyboard.press('Tab')
+            expect(button('Clinical')).to_be_focused()
+            page.keyboard.press('/')
+            expect(page.get_by_role('combobox')).to_be_focused()
+            page.keyboard.press('Escape')
+            expect(page.get_by_role('combobox')).to_have_count(0)
+            button('Materia Medica').press('Enter')
+            expect(page.get_by_role('region',name='Remedy index')).to_be_visible()
+            button('Study').press('Enter')
+            expect(page.get_by_role('region',name='Anatomy learning')).to_be_visible()
+            expect(button('Study')).to_have_attribute('aria-current','page')
+            button('Explore').press('Enter')
+            expect(page.get_by_role('region',name='Anatomy learning')).to_have_count(0)
+
             greeting = page.locator('.profile-greeting')
-            check(greeting.evaluate(FIT),label+' eyebrow text clips')
+            if greeting.is_visible():
+                check(greeting.evaluate(FIT),label+' profile greeting clips')
             check(greeting.evaluate("""greeting=>{
               const range=document.createRange();
               range.selectNodeContents(greeting);
@@ -135,8 +188,8 @@ with sync_playwright() as pw:
             button('Soft rain audio unavailable').click()
             button('Hide ambience widget').click()
 
-            show_tools_for('Browse diseases')
-            button('Browse diseases').click()
+            show_tools_for('Clinical')
+            button('Clinical').click()
             page.locator('.disease-group').filter(has=page.get_by_role('heading',name='Urinary Bladder',exact=True)).get_by_role('button').first.click()
             for name in ('Quiz Mode','Exit Quiz Mode'):
                 quiz = button(name)
@@ -160,6 +213,20 @@ with sync_playwright() as pw:
                 quiz.click()
             affected = page.locator('.glass').evaluate_all(OPAQUE)
             check(not affected,f'{label} clinical surfaces: {affected}')
+            if height<=600 and width>height:
+                # Short landscape: the rail utilities stay visible and unobstructed beside an open detail sheet.
+                expect(page.locator('.detail-sheet')).to_be_visible()
+                for name in ('Search anatomy','Ambient study sound','Study tools menu'):
+                    control = button(name)
+                    check(control.is_visible() and control.evaluate("""el=>{
+                        const r=el.getBoundingClientRect();
+                        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                    }"""),f'{label} rail {name} hidden while a detail sheet is open')
+                button('Study tools menu').click()
+                expect(page.locator('.tools-menu')).to_be_visible()
+                expect(page.locator('.detail-sheet')).to_be_visible()
+                button('Study tools menu').click()
+                expect(page.locator('.tools-menu')).to_have_count(0)
             page.keyboard.press('Escape')
             expect(page.locator('.detail-sheet')).to_have_count(0)
             print(f'{label}: audio error {ratio:.2f}:1',flush=True)
@@ -213,7 +280,7 @@ with sync_playwright() as pw:
                     const content=text(identity), status=header.querySelector(offline);
                     return {identity:rect(identity).width, titleLines:new Set(text(title).map(line=>Math.round(line.top))).size,
                             textRight:Math.max(...content.map(line=>line.right)), textBottom:Math.max(...content.map(line=>line.bottom)),
-                            toolsLeft:Math.min(...[...tools.querySelectorAll('button')].filter(b=>b.offsetWidth).map(b=>rect(b).left)),
+                            toolsLeft:Math.min(...[...header.querySelectorAll('.shell-nav button,.top-actions button')].filter(b=>b.offsetWidth).map(b=>rect(b).left)),
                             toolsRight:rect(tools).right, panelTop:rect(document.querySelector('.layers-panel')).top,
                             status:rect(status).width, name:status.getAttribute('aria-label'), title:status.title,
                             live:status.querySelector('[aria-live]').textContent, viewport:innerWidth};
