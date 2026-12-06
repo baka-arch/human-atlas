@@ -5,6 +5,7 @@
 @source not "../.claude";
 /* Plain CSS, not markup: its container queries would otherwise generate utility classes. */
 @source not "./explorer.css";
+@source not "./clinical.css";
 @custom-variant dark (&:is(.dark *));
 /* Clinical Immersion foundations. Component geometry and responsive breakpoints
    stay in the rules below. All theme-dependent roles are defined here. */

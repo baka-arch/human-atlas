@@ -58,7 +58,8 @@ jobs:
           native_server=$!
           trap 'kill "$server" "$native_server"' EXIT
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
-          for suite in clinical accessibility rendering dissection study mobile profiles; do
+          # The clinical suite runs in its own job below (seven viewports in two themes).
+          for suite in accessibility rendering dissection study mobile profiles; do
             echo "::group::$suite browser regression"
             log="$RUNNER_TEMP/$suite-browser.log"
             if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
@@ -100,6 +101,8 @@ jobs:
             suites: foundations explorer
           - check: presentation
             suites: presentation
+          - check: clinical
+            suites: clinical
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
