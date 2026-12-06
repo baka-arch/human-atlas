@@ -109,7 +109,9 @@ with sync_playwright() as pw:
         alice_history_key=profile_key(page,'human-atlas.learning.v1')
         alice_history=page.evaluate('key=>JSON.parse(localStorage.getItem(key))',alice_history_key)
         assert 'FMA9611' in alice_history['favorites'] and 'FMA9611' in alice_history['bookmarks']
-        manage()
+        page.get_by_role('button',name='Study tools menu',exact=True).press('Enter')
+        page.get_by_role('button',name='Manage local profiles',exact=True).press('Enter')
+        expect(page.get_by_role('dialog',name='Local profiles',exact=True)).to_be_visible()
         page.once('dialog',lambda dialog:dialog.dismiss())
         page.get_by_role('button',name='Bob',exact=False).click()
         assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice

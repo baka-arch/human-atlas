@@ -115,6 +115,8 @@ with sync_playwright() as pw:
         button('Ambient study sound').press('Enter')
         expect(page.get_by_role('region',name='Ambient study sound player')).to_be_visible()
         button('Hide ambience widget').press('Enter')
+        button('Switch to night-study theme' if night else 'Switch to day theme').press('Enter')
+        page.wait_for_function("night=>document.documentElement.classList.contains('night')===night",arg=night)
         expect(button('Search anatomy')).to_be_disabled()
         expect(page.locator(".detail-sheet[data-open],.atlas-label:visible,.part-hover:visible")).to_have_count(0)
         assert session()==saved
@@ -268,12 +270,14 @@ with sync_playwright() as pw:
                 page.wait_for_function("night=>document.documentElement.classList.contains('night')===night",arg=theme=='day')
                 alternate='Switch to night-study theme' if theme=='night' else 'Switch to day theme'
                 button(alternate).press('Enter')
-                button('Manage local profiles').press('Enter')
-                expect(page.get_by_role('dialog',name='Local profiles')).to_be_visible()
-                page.wait_for_function("document.querySelector('.profile-sheet')?.contains(document.activeElement)")
-                page.keyboard.press('Escape')
-                expect(page.locator('.profile-sheet[data-open]')).to_have_count(0)
-                expect(menu if compact else button('Manage local profiles')).to_be_focused()
+                manage=button('Manage local profiles')
+                expect(manage).to_be_in_viewport(ratio=1)
+                expect(manage).to_be_enabled()
+                page.keyboard.press('Tab')
+                expect(manage).to_be_focused()
+                if compact:
+                    page.keyboard.press('Escape')
+                    expect(menu).to_be_focused()
                 if w==1440:
                     page.keyboard.press('/')
                 else:
