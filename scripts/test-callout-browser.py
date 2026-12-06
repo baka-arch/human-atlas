@@ -78,7 +78,7 @@ with sync_playwright() as pw:
         expect(button('Show surrounding anatomy')).to_be_visible()
         settle()
 
-    def zoom_out(delta):
+    def zoom_out(steps):
         point=page.evaluate("""()=>{
           const f=atlasRendering().safeFrame;
           for(const y of [.25,.5,.75])for(const x of [.25,.5,.75]){
@@ -89,9 +89,11 @@ with sync_playwright() as pw:
         }""")
         assert point, 'No canvas point available for wheel zoom'
         page.mouse.move(*point)
-        before=state()['cameraPosition']
-        page.mouse.wheel(0,delta)
-        page.wait_for_function("before=>atlasRendering().cameraPosition.some((x,i)=>Math.abs(x-before[i])>1e-5)",arg=before)
+        # OrbitControls r159 uses one fixed dolly factor per wheel event.
+        for _ in range(steps):
+            before=state()['cameraPosition']
+            page.mouse.wheel(0,120)
+            page.wait_for_function("before=>atlasRendering().cameraPosition.some((x,i)=>Math.abs(x-before[i])>1e-5)",arg=before)
         page.evaluate('atlasSettleCamera()')
         settle()
 
@@ -126,6 +128,10 @@ with sync_playwright() as pw:
         expect(sheet.locator('.structure-title')).to_have_text('Urinary bladder',ignore_case=True)
         isolate()
         assert check('anchor picking',visible=True)['mesh']==anchor['mesh']
+        label.press('Enter')
+        expect(sheet.locator('.structure-title')).to_have_text('Urinary bladder',ignore_case=True)
+        isolate()
+        assert check('keyboard label activation',visible=True)['mesh']==anchor['mesh']
         before=state()
         on=draw_samples()
         button('Structure labels').press('Enter')
@@ -140,7 +146,7 @@ with sync_playwright() as pw:
         settle()
 
         # Leave a gutter around the isolated model, including on short screens.
-        zoom_out(580)
+        zoom_out(1)
         pose=state()
         for width,height in VIEWPORTS:
             page.set_viewport_size({'width':width,'height':height})
@@ -184,16 +190,22 @@ with sync_playwright() as pw:
         check('fullscreen',visible=True)
         button('Exit full screen').press('Enter')
         expect(studio).not_to_have_attribute('data-fullscreen','true')
+        page.wait_for_function('document.fullscreenElement===null')
+        expect(button('Full screen')).to_be_focused()
         button('Clinical').press('Enter')
+        drawer=page.locator('.disease-panel')
+        expect(drawer).to_be_visible()
         settle()
         check('clinical drawer')
         button('Explore').press('Enter')
+        expect(drawer).to_have_count(0)
 
         for cid in ('FMA7088','FMA3874'):
             entry=inspect(cid)
             isolate()
+            check(f'{cid} at the default fit')
             # A positive wrapping fixture needs a genuine gutter around the organ.
-            zoom_out(1850)
+            zoom_out(12)
             check(cid,visible=True)
             expect(label).to_contain_text(entry['name'],ignore_case=True)
         # A modal covering the stage leaves no permissible label or leader.
