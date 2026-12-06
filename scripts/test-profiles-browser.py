@@ -120,7 +120,7 @@ with sync_playwright() as pw:
         assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1')) is None
         study()
         expect(page.get_by_role('button',name='Resume session',exact=True)).to_have_count(0)
-        expect(page.locator('.study-saved')).to_have_text('Revision bookmarks0Favorite cards0Clinical exam favorites0')
+        expect(page.locator('.study-saved dd')).to_have_text(['0','0','0'])
         page.get_by_role('button',name='Practice',exact=True).click()
         page.get_by_label('Identification',exact=True).select_option('Typed')
         page.get_by_label('Questions',exact=True).fill('1')
@@ -140,7 +140,9 @@ with sync_playwright() as pw:
         complete_onboarding(page)
         page.wait_for_function('window.atlasRendering?.().complete!=null',timeout=120000)
         study()
-        expect(page.locator('.study-saved')).to_contain_text('Revision bookmarks1Favorite cards1')
+        expect(page.locator('.study-saved dd')).to_have_text([
+            str(len(alice_history['bookmarks'])),str(len(alice_history['favorites'])),str(len(legacy))
+        ])
         page.get_by_role('button',name='Resume session',exact=True).click()
         expect(page.get_by_label('Anatomical identification')).to_have_value('Alice draft answer')
         page.get_by_role('button',name='Pause and exit',exact=True).click()
