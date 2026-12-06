@@ -49,6 +49,9 @@ with sync_playwright() as pw:
             button("Close dissection").click()
             anchor=page.locator(".atlas-leader")
             expect(anchor).to_be_visible()
+            # Panel changes animate the projection offset; tap the settled anchor.
+            page.wait_for_function("atlasRendering().projection.settled")
+            page.wait_for_timeout(100)
             x,y=anchor.evaluate("el=>[parseFloat(el.style.left),parseFloat(el.style.top)]")
             page.touchscreen.tap(x,y)
             expect(page.locator(".structure-title")).to_have_text("Urinary bladder",ignore_case=True)

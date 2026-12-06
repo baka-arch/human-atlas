@@ -3,6 +3,8 @@
 /* Agent skills and design docs are development tooling; keep them out of utility-class detection. */
 @source not "../.agents";
 @source not "../.claude";
+/* Plain CSS, not markup: its container queries would otherwise generate utility classes. */
+@source not "./explorer.css";
 @custom-variant dark (&:is(.dark *));
 /* Clinical Immersion foundations. Component geometry and responsive breakpoints
    stay in the rules below. All theme-dependent roles are defined here. */

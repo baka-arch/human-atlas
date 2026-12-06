@@ -53,6 +53,8 @@ For section-plane, dissection and label changes, run `python scripts/test-dissec
 
 For anatomical cards or spotter changes, run `node scripts/validate-learning.mjs` and the production Chromium `scripts/test-study-browser.py <origin>` suite. Keep eligibility and scoring keyed to verified catalogue identities. Keep the live viewer and release-scoped offline pack shared across learning modes.
 
+For explorer layout, inspector, sheet detent or camera framing changes, run `python scripts/test-explorer-browser.py <origin>`. It checks the model safe frame (app/safe-frame.ts) against every interface surface, the inspector detents and the unchanged camera pose at the reference viewports in both themes.
+
 For mobile graphics changes, run `node scripts/validate-graphics.mjs` and the production `scripts/test-mobile-browser.py <origin>` suite. Measure actual draws, distinguish idle callbacks from rendered frames and keep adaptive resolution independent of anatomical identity. Recheck manual presets, keyboard space, history restoration and permanent departure. See MOBILE-PERFORMANCE.md and NATIVE-APP-READINESS.md.
 
 ## Efficient agent sessions

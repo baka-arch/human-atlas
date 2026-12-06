@@ -143,10 +143,11 @@ with sync_playwright() as pw:
             }"""),label+' eyebrow overlaps a tool control')
             if width<768:
                 check(page.locator('.scene-caption').evaluate(FIT),label+' caption text clips')
-                check(page.locator('.scene-caption').evaluate("""caption=>
-                    caption.getBoundingClientRect().bottom+4 <=
-                      document.querySelector('.bottom-dock').getBoundingClientRect().top
-                """),label+' caption intersects the dock')
+                # Phase 3: the portrait controls are a stack at the right edge; the caption sits clear of it.
+                check(page.locator('.scene-caption').evaluate("""caption=>{
+                    const a=caption.getBoundingClientRect(), b=document.querySelector('.bottom-dock').getBoundingClientRect();
+                    return !a.width || a.right+4<=b.left || b.right+4<=a.left || a.bottom+4<=b.top || b.bottom+4<=a.top;
+                }"""),label+' caption intersects the dock')
 
             opened_layers = not page.locator('.layer-presets').is_visible()
             if opened_layers:
