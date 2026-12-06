@@ -65,6 +65,20 @@ Current was recorded from `app/globals.css`, `components/ui` and `web/index.html
 
 # Current
 
+## Clinical Immersion delivery
+
+The approved Clinical Immersion system (P-6) ships phase by phase. A phase is Current once its PR has merged into the integration branch; the sections below this table still describe the pre-redesign baseline where a later phase has not replaced it, and `app/globals.css`, `app/shell.css`, `app/explorer.css`, `app/clinical.css` and `app/learning.css` are the source of truth.
+
+| Phase | Scope (REDESIGN-IMPLEMENTATION.md) | PR | Merged into integration |
+|---|---|---|---|
+| 1 | Foundations: P-6a tokens, P-6b type and radii, local Inter | #29 | 2026-12-05 (`99414a5`) |
+| 2 | Shell and navigation (P-6c) | #30 | 2026-12-05 (`b0dd36c`) |
+| 3 | Explorer and inspector: P-6d, P-6g, P-6h, P-6k (checkpoint A); P-6i, P-6j (checkpoint B) | #31, #33 | 2026-12-06 (`63f0233`, `6f28e00`) |
+| 4 | Clinical details and materia medica | #34 | 2026-12-06 (`a275d89`) |
+| 5 | Study overview and learning (P-6e, P-6l), narrow-phone title fix #37 | #36, #37 | 2026-12-06 (`0770318`, `1e113d7`) |
+| 6 | Anchored structure callout (Direction B callout in P-6) | #38 | 2026-12-06 21:00 UTC (`7773fad`) |
+| 7 | Welcome, local profiles and pilot account (P-5) | Open PR | Not merged; not Current |
+
 ## Overview
 
 A light, clinical studio. The 3D model fills the viewport; translucent "glass" panels sit at the edges: identity top left, actions top right, layers left, camera controls right, explode/reset dock bottom centre, detail sheet on the right. A night-study theme (`html.night`) swaps to dark slate surfaces with a mint primary. The look is restrained: neutral grey-blue palette, one teal accent for clinical content, thin borders, soft large-radius shadows.
@@ -130,7 +144,7 @@ Entries are not approved unless their status says so. Each entry needs: problem,
 | P-2 | Verify and fix night-theme token application (see Colors) and check AA contrast in both themes | Approved for Phase 0 by the maintainer 2026-12-05 (night-theme contrast and token PR) |
 | P-3 | Decide whether to bundle a local copy of Inter (licence and offline cache impact) or formally adopt the system font stack | Decided 2026-12-05: bundle Inter locally. Source, OFL terms and cache impact verified in [REDESIGN-IMPLEMENTATION.md](REDESIGN-IMPLEMENTATION.md); visual approval of P-6 recorded 2026-12-05, implementation in Phase 1b |
 | P-4 | Native interaction pass for Android (system back for sheets, predictive back, haptics) and an iOS plan | Idea, depends on Android validation |
-| P-5 | Style the pilot account section (email code, Google, sign-out) to match the local profile manager, including focus, error and busy states | Idea, after pilot verification |
+| P-5 | Style the pilot account section (email code, Google, sign-out) to match the local profile manager, including focus, error and busy states | Scheduled as Clinical Immersion Phase 7 (approved phase plan). Implemented with the welcome and profile manager in the Phase 7 PR, awaiting the maintainer's review; moves to Current only when it merges. Live provider verification (AUTH-PILOT.md) is still outstanding |
 | P-6 | Premium redesign: adopt Direction A "Clinical Precision" as the base system, with Direction C's study overview structure and Direction B's anchored structure callout ([DESIGN-CONCEPTS.md](DESIGN-CONCEPTS.md), prototypes in `docs/design/redesign-2026-12/concepts`, rendered frames in the private review gallery) | **Visually approved by Atul (maintainer) 2026-12-05 as "Clinical Immersion"**: the refined consolidated mockups `concepts/final-hybrid.html` (34 frames, review gallery section "Final hybrid"), A structure with B's refined surfaces and spatial labels and C's study structure, P-6a to P-6l. Implementation by Codex in the phases of [REDESIGN-IMPLEMENTATION.md](REDESIGN-IMPLEMENTATION.md); rows move to Current only as their PRs merge. `concepts/hybrid-final.html` is superseded |
 | P-6a | Direction A tokens: day `#F6F7F8` background, `#FFFFFF` surface, `#14202B` ink, `#465462` secondary, `#1E5A66` primary; night `#0E1317`, `#161D23`, `#E6EBEF`, `#AEB9C3`, `#7CC6CC`; historical notice amber pair per theme | Approved with P-6 (2026-12-05) |
 | P-6b | Type scale of five sizes (12, 13.5, 14, 18 to 22, 24), sentence case labels, 4px spacing grid, radii 4/6/8 to 12 for inline elements (floating panels 16, sheets 20, controls pill-shaped per P-6g) | Approved with P-6 (2026-12-05) |
@@ -158,3 +172,5 @@ Entries are not approved unless their status says so. Each entry needs: problem,
 | 2026-12-05 | Phase 0 accessibility defect fixes approved as separate narrow PRs | Atul (maintainer) | Phase 0 PRs |
 | 2026-12-05 | Refined hybrid direction: A structure (collapsible systems, inspector, four-tab phone nav, compact header, floating controls, expandable sheet) with B's refined surfaces, rounded controls and spatial labels, C's study structure in clinical teal, local Inter, equal day and night attention; refinements P-6g to P-6l. Final visuals not approved | Atul (maintainer) | #24 |
 | 2026-12-05 | **Visual approval** of the final hybrid "Clinical Immersion" (P-6, P-6a to P-6l; `concepts/final-hybrid.html`). Implementation requirements: labels and controls must not obscure important structures; preserve manual camera control and avoid unnecessary camera jumps; accessible tooltips, focus states and 44px touch targets; keep every feature, citation, medical notice, authentication, offline function and release safeguard; no unnecessary runtime dependencies. Codex implements in the phases of REDESIGN-IMPLEMENTATION.md; nothing is merged or deployed without the maintainer's approval | Atul (maintainer) | #24 |
+| 2026-12-06 | Phases 1 to 6 of Clinical Immersion recorded as Current after their PRs merged (#29, #30, #31, #33, #34, #36, #37, #38) | Atul (maintainer, merges) | Phase 7 PR |
+| 2026-12-06 | Phase 7 keeps local profile deletion out of scope (no delete control exists; a later approved change may add it) | Atul (maintainer) | Phase 7 PR |

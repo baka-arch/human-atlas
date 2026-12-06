@@ -150,7 +150,7 @@ Selected-structure callout with a leader line, built on the existing single-labe
 
 ### Phase 7 · Onboarding, profiles and pilot account (approved, Codex)
 
-Welcome, local profile manager and pilot account section (DESIGN.md P-5) in the new system. Acceptance: profile, auth and storage browser suites pass; no change to auth flows or storage keys.
+Welcome, local profile manager and pilot account section (DESIGN.md P-5) in the new system. Acceptance: profile, auth and storage browser suites pass; no change to auth flows or storage keys. `concepts/final-hybrid.html` has no welcome, profile or account frames, so this phase applies the approved tokens, surfaces (P-6g), pill controls and type scale to the existing welcome, profile and account structure.
 
 ### Phase 8 · Native polish (approved, Codex)
 

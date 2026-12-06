@@ -2,7 +2,7 @@
 
 Verify the current revision and PR status before resuming. Keep verbose test logs outside Git.
 
-- Current milestone — Phase 9A authentication foundation in [PR #17](https://github.com/baka-arch/human-atlas/pull/17), branch `feat/auth-foundation`, reconciled with PR #22 at integration `b94e1ab`.
+- Current milestone — Clinical Immersion Phase 7 (see the last section). Earlier: Phase 9A authentication foundation in [PR #17](https://github.com/baka-arch/human-atlas/pull/17), branch `feat/auth-foundation`, reconciled with PR #22 at integration `b94e1ab`.
 - Authentication — Optional email OTP and Google PKCE, Android Keystore storage, validated callbacks, and the PostgreSQL ownership migration. Sign-out retires the old SDK client and clears the device session and OAuth handshake before attempting remote revocation. The regression covers offline, HTTP 503, held refresh, reconnect, restart, and unchanged local learning data.
 - Content and artwork — Integration retains the content replacements from PRs #18–21 and the original mark, repository screenshot and Android launch resources from PR #22. The [provenance register](CONTENT-PROVENANCE.md) documents all 14 corpora for redistribution. Medical, educator, editorial, audio, and design reviews remain pending.
 - Release controls — Strict provenance passes. Separate [release authorization](RELEASE-AUTHORIZATION.md) blocks web, Android and iOS distribution, and integration disables Vercel Git deployments. Both CI workflows retain the release-gate checks and private engineering builds. Follow the release doc for dashboard settings and older branches.
@@ -211,3 +211,26 @@ The existing Labels preference controls one DOM callout backed by the same clipp
 Hosted explorer exposed an inset-sheet visibility race at 390×844. With reduced motion, clearing Base UI's `data-starting-style` changes opacity without a resize or transition event. A local fixture reproduced y=734 for the frame bottom after the sheet at y=654 became visible. The safe-frame observer now invalidates on the sheet's starting and ending styles. The explorer fixture covers the visibility change and checks that the camera pose remains unchanged.
 
 Two hosted clinical attempts stalled waiting for the guest button to become stable at the start of the second test group. The first navigation group's page still owned a live viewer until the entire job ended. Each clinical group now gets a fresh Chromium process after teardown of the preceding one. The application and every clinical assertion and pointer interaction keep their original behavior.
+
+PR #38 merged into integration 2026-12-06 21:00 UTC (`7773fad`); DESIGN.md records Phases 1 to 6 as Current.
+
+## Clinical Immersion Phase 7 (welcome, local profiles, pilot account)
+
+Implemented by Claude on branch `design/clinical-immersion-phase7` from integration `7773fad` (PR #38 merged), in a scratch checkout, authorized by the maintainer while Codex is out of quota. Scope: Phase 7 of REDESIGN-IMPLEMENTATION.md and DESIGN.md P-5 only. `concepts/final-hybrid.html` has no welcome, profile or account frames, so the approved tokens, opaque surfaces, pill controls and type scale are applied to the existing structure. Phase 8, merge, deploy and release authorization are untouched.
+
+What changed
+
+- `app/profiles.css` (new, imported after clinical.css in web/main.tsx, excluded from Tailwind source detection) replaces the welcome and profile rules that were in app/globals.css. Both themes use the shared roles only.
+- Welcome: 56px top bar with the mark and a labelled Day/Night pill (icon only below 360px), intro left and an opaque 16px panel right on wide screens, stacked on phones, compact in short landscape; inputs 48px, pill primary and outline guest buttons. The theme control moved from the bottom to the top bar, so it now precedes the form in keyboard order.
+- Profile manager: opaque floating sheet on tablet and desktop (20px radius, 12px inset), full screen on phones with safe-area padding; current profile with an initial avatar, rename row, profile rows with initials, ellipsized long names (full name in `title` and the accessible name) and a "Current" chip, new-profile row. The sheet height follows `--keyboard-inset`.
+- Pilot account: heading with an "Optional" badge, labelled email and code fields, primary Send/Verify, ghost Change email, outline Google, an offline notice (nothing is disabled offline), a busy spinner in the acting button (`aria-busy` on the section, stopped by reduced motion), error tone and `aria-invalid` after a failed action, signed-in identity row and outline sign-out. Provider calls, messages and their order are unchanged.
+- Not changed: `app/profile-store.ts`, `app/profile-model.ts`, `app/auth/provider.ts`, `app/auth/storage.ts`, `app/auth/config.ts`, native storage, storage keys and schemas, release files, data and content. No dependency added. Local profile deletion does not exist and stays out of scope (maintainer decision 2026-12-06); the profiles suite asserts there is no delete control.
+
+Verification (software WebGL, Chromium with SwiftShader; auth is simulated with synthetic responses, not a live provider)
+
+- `scripts/browser_profile.py` gains `audit_surface` (viewport fit, no sideways overflow, 44px targets, AA text contrast) and `assert_focus_ring`, with the eight reference viewports.
+- `scripts/test-profiles-browser.py`: welcome bar, intro and form, then the profile sheet with a 40-character name, at 1440×900, 1280×768, 834×1112, 768×1024, 390×844, 844×390, 800×360 and 320×568 in day and night; focus rings, maxlength, a single current row, chip inside its row, no delete control, field visible with a 336px keyboard inset. The audit caught the 55px sideways overflow of the first implementation at 320px and fails on injected overflow, 30px targets and low-contrast labels.
+- `scripts/test-auth-browser.py`: the account at the same 16 combinations in signed-out, offline, code-sent, error and signed-in states; held OTP request (busy, all actions disabled, spinner without animation under reduced motion), rejected code (error tone, invalid field), Change email cancellation, sign-out.
+- Local results and logs: /tmp/p7/logs (summary.txt). `scripts/test-account-ownership.sh` and `scripts/test-local-auth.py` need Docker, which the container lacks; they run in hosted CI. Before/after captures (96 each) are private in /mnt/project-files/reviews/phase7/{before,after} and stay out of Git.
+
+Remaining: maintainer review; live Google, SMTP, App Links and Keystore verification per AUTH-PILOT.md; physical Android check of the welcome and profile sheet with the on-screen keyboard; DESIGN.md moves Phase 7 to Current only when the PR merges.
