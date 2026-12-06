@@ -122,7 +122,9 @@ export function observeSafeFrame(onChange:()=>void){
  let frame=0;
  const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!document.querySelector('[data-sheet-dragging]'))onChange();});};
  const mutations=new MutationObserver(schedule);
- mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-detent','data-collapsed','data-open','hidden','inert','data-layout','data-inspector','data-systems','data-sheet-dragging','data-fullscreen']});
+ // Sheet opacity can change when Base UI clears its starting style, with no
+ // transition event under reduced motion and no change to its measured size.
+ mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-detent','data-collapsed','data-open','data-starting-style','data-ending-style','hidden','inert','data-layout','data-inspector','data-systems','data-sheet-dragging','data-fullscreen']});
  const sizes=new ResizeObserver(schedule);
  const track=()=>{sizes.disconnect();document.querySelectorAll(FRAME_OBSTACLES).forEach(el=>sizes.observe(el));};
  track();
