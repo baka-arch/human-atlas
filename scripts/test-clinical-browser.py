@@ -209,7 +209,7 @@ def test_clinical_immersion(browser, url):
             fits = tab.evaluate("t=>t.scrollWidth<=t.clientWidth+1&&t.getBoundingClientRect().right<=t.parentElement.getBoundingClientRect().right+1")
             if not fits:
                 problems.append(f'{label} clinical tab label runs past its tab')
-            for name in ('Disease index', 'Compare remedies', 'Repertory matcher', 'Exam favourites'):
+            for name in ('Open disease index', 'Open remedy comparison', 'Open repertory matcher', 'Open exam favorites'):
                 expect(sheet.locator('.clinical-links').get_by_role('button', name=name)).to_be_attached()
             if sheet.get_attribute('data-detent') in (None, 'full'):
                 audit('.detail-sheet .clinical-scroll', 'clinical tab')
@@ -226,7 +226,7 @@ def test_clinical_immersion(browser, url):
             # The clinical tab links open the comparison under Materia Medica.
             nav('Clinical').click()
             drawer.locator('.disease-group button').first.click()
-            link = sheet.locator('.clinical-links').get_by_role('button', name='Compare remedies')
+            link = sheet.locator('.clinical-links').get_by_role('button', name='Open remedy comparison')
             link.scroll_into_view_if_needed()
             link.click()
             remedies = page.locator('.studio > .clinical-drawer[data-drawer=remedies]')
@@ -270,6 +270,128 @@ def test_clinical_immersion(browser, url):
             print(f'{label} clinical immersion layout passed.', flush=True)
 
 
+CAMERA = "() => { const d=atlasRendering(); return {position:d.cameraPosition, target:d.cameraTarget, userScale:d.projection.userScale}; }"
+
+
+def test_qa_corrections(browser, url):
+    """PR #34 QA: favourites rows, isolation chip under drawers, origin-aware drawer closing."""
+    sizes = [(1440, 900), (1280, 768), (834, 1112), (390, 844), (844, 390), (800, 360), (320, 568)]
+    for width, height in sizes:
+        touch = width < 1100 or height <= 600
+        for theme in ('day', 'night'):
+            label = f'{width}x{height} {theme}'
+            context = browser.new_context(viewport={'width': width, 'height': height}, has_touch=touch,
+                                          reduced_motion='reduce', service_workers='block')
+            context.add_init_script("localStorage.setItem('bhms-theme', %s);"
+                                    "document.modelContext={registerTool(t){window[t.name]=t}};" % json.dumps(theme))
+            page = context.new_page()
+            page.goto(url + '/?atlasDiagnostics', wait_until='domcontentloaded')
+            complete_onboarding(page)
+            expect(page.locator('.loading')).to_have_count(0, timeout=120000)
+            expect(page.locator('.studio[data-layout]')).to_have_count(1)
+            nav = lambda name: page.locator('.shell-nav').get_by_role('button', name=name, exact=True)
+            sheet = page.locator('.detail-sheet')
+            drawer = page.locator('.studio > .clinical-drawer')
+            problems = []
+
+            # 1. Populated favourites: names readable, remove controls 44px circles inside the drawer.
+            nav('Clinical').click()
+            page.locator('.disease-group').filter(has=page.get_by_role('heading', name='Heart', exact=True)).get_by_role('button').first.click()
+            sheet.get_by_role('button', name='Favorite Heart', exact=True).click()
+            sheet.get_by_role('button', name='Favorite Hypertensive', exact=False).first.click()
+            link = sheet.get_by_role('button', name='Open exam favorites (2)', exact=True)
+            link.scroll_into_view_if_needed()
+            link.click()
+            expect(drawer).to_have_attribute('data-drawer', 'favorites')
+            expect(drawer.locator('.panel-heading')).to_contain_text('Exam Favorites')
+            rows = drawer.locator('.fav-row')
+            expect(rows).to_have_count(2)
+            body = rect(page, '.studio > .clinical-drawer')
+            for i in range(2):
+                name = rows.nth(i).locator('button').first.bounding_box()
+                remove = rows.nth(i).locator('.icon-button').bounding_box()
+                if not (43.5 <= remove['width'] <= 48 and 43.5 <= remove['height'] <= 48):
+                    problems.append(f'{label} favourite remove control is {remove["width"]:.0f}x{remove["height"]:.0f}')
+                if remove['x'] + remove['width'] > body['r'] + 1 or name['x'] < body['l'] - 1:
+                    problems.append(f'{label} favourite row leaves the drawer')
+                if name['x'] + name['width'] > remove['x'] + 1:
+                    problems.append(f'{label} favourite name runs under its remove control')
+                if name['width'] < 120:
+                    problems.append(f'{label} favourite name squeezed to {name["width"]:.0f}px')
+            # 3. A drawer opened from the clinical tab closes back to that tab (close, Escape and Back).
+            for close in ('button', 'escape', 'back'):
+                if close == 'button':
+                    drawer.get_by_role('button', name='Close exam favorites').click()
+                elif close == 'escape':
+                    page.keyboard.press('Escape')
+                else:
+                    page.evaluate("document.dispatchEvent(new Event('atlas-back',{cancelable:true}))")
+                expect(drawer).to_have_count(0)
+                expect(sheet.get_by_role('tab', name='Clinical & Materia Medica')).to_have_attribute('aria-selected', 'true')
+                expect(nav('Clinical')).to_have_attribute('aria-current', 'page')
+                if close != 'back':
+                    link = sheet.get_by_role('button', name='Open exam favorites (2)', exact=True)
+                    link.scroll_into_view_if_needed()
+                    link.click()
+                    expect(drawer).to_have_attribute('data-drawer', 'favorites')
+            # The inspector-to-index contract is unchanged: Back from the inspector shows the disease index.
+            page.evaluate("document.dispatchEvent(new Event('atlas-back',{cancelable:true}))")
+            expect(page.locator('.studio > .clinical-drawer[data-drawer=diseases]')).to_be_visible()
+            page.keyboard.press('Escape')
+            expect(nav('Explore')).to_have_attribute('aria-current', 'page')
+            for row in range(2):
+                # The toolbar button may sit in the collapsed tools menu; activate it directly.
+                page.locator('button[aria-label="Exam favorites"]').first.evaluate('b=>b.click()')
+                drawer.locator('.fav-row .icon-button').first.click()
+                page.keyboard.press('Escape')
+
+            # 2. Isolation controls step aside for every drawer and return unchanged.
+            page.evaluate("inspect_anatomical_structure.execute({id:'FMA3874'})")
+            sheet.get_by_role('button', name='Isolate structure').click()
+            chip = page.locator('.isolation-tools')
+            expect(chip).to_be_visible()
+            page.locator('.isolation-tools [role=switch]').click()
+            chip_name = chip.locator('#isolation-name').inner_text()
+            page.wait_for_function("atlasRendering().projection.settled")
+            if not touch:
+                page.mouse.move(width / 2, height / 2)
+                page.mouse.wheel(0, -240)
+            page.evaluate("atlasSettleCamera()")
+            page.wait_for_function("atlasRendering().projection.settled && atlasRendering().loopIdle")
+            before = page.evaluate(CAMERA)
+            openers = [('Clinical', 'diseases'), ('Materia Medica', 'remedies'), ('compare', 'remedies'), ('repertory', 'repertory'), ('favorites', 'favorites')]
+            for opener, kind in openers:
+                if opener in ('Clinical', 'Materia Medica'):
+                    nav(opener).click()
+                elif opener == 'compare':
+                    nav('Materia Medica').click()
+                    drawer.get_by_role('button', name='Compare', exact=True).click()
+                else:
+                    name = 'Repertory matcher' if opener == 'repertory' else 'Exam favorites'
+                    page.locator(f'button[aria-label="{name}"]').first.evaluate('b=>b.click()')
+                expect(page.locator(f'.studio > .clinical-drawer[data-drawer={kind}]')).to_be_visible()
+                if chip.count() and chip.is_visible() and overlap(rect(page, '.isolation-tools'), rect(page, '.studio > .clinical-drawer')):
+                    problems.append(f'{label} isolation chip overlaps the {opener} drawer')
+                expect(chip).to_have_count(0)
+                page.keyboard.press('Escape')
+                if page.locator('.studio > .clinical-drawer').count():
+                    page.keyboard.press('Escape')
+                expect(page.locator('.studio > .clinical-drawer')).to_have_count(0)
+                expect(chip).to_be_visible()
+                expect(chip.locator('#isolation-name')).to_have_text(chip_name)
+                expect(page.locator('.isolation-tools [role=switch]')).to_have_attribute('aria-checked', 'true')
+            page.wait_for_function("atlasRendering().projection.settled")
+            after = page.evaluate(CAMERA)
+            for key in ('position', 'target'):
+                if any(abs(a - b) > 1e-6 for a, b in zip(before[key], after[key])):
+                    problems.append(f'{label} camera {key} moved: {before[key]} -> {after[key]}')
+            if abs(before['userScale'] - after['userScale']) > 1e-6:
+                problems.append(f'{label} manual zoom changed {before["userScale"]} -> {after["userScale"]}')
+            context.close()
+            assert not problems, '\n'.join(problems)
+            print(f'{label} favourites, isolation chip and drawer origin passed.', flush=True)
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(
         executable_path=os.environ.get('CHROMIUM_PATH'),
@@ -279,5 +401,7 @@ with sync_playwright() as playwright:
         print('Desktop, portrait and landscape clinical navigation passed.')
         test_clinical_immersion(browser, sys.argv[1])
         print('Clinical Immersion drawers, clinical tab and comparison passed.')
+        test_qa_corrections(browser, sys.argv[1])
+        print('PR #34 QA corrections passed.')
     finally:
         browser.close()

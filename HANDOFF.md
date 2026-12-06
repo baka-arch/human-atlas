@@ -162,3 +162,14 @@ Verification (software WebGL, Chromium with SwiftShader; not physical-device evi
 - Local results and logs are in /tmp/p4-logs; the PR lists the final revision and hosted CI. Before and after screenshots (4 sizes × 2 themes × 6 states) are private in /mnt/project-files/reviews/phase4/ and stay out of Git.
 
 Remaining: maintainer review; physical-device check of the clinical drawers on the next APK; DESIGN.md rows move to Current only when the PR merges. Phase 5 has not started.
+
+### PR #34 QA corrections
+
+Independent QA of `c2de8fa` (relayed by the maintainer) found three issues; all reproduced in the container before fixing.
+
+- Night favourites: `html.night` drawer row rules matched every button in `.disease-group`, including the favourite's remove control (which shares the row class), so remove buttons grew to 336–350px. The row selector now names the pathology button, the favourite's name and the remedy row only; the remove control has its own fixed 44px circle. No `!important`.
+- Isolation chip over drawers: the chip (Phase 3B) stepped aside only for search. It now also steps aside while the disease index, remedy index or comparison, repertory or exam favorites is open, and returns on close with the same structure, colour choice, camera and manual zoom (isolation state itself never changes).
+- Drawer origin: a drawer opened from the clinical tab's links (disease index, comparison, repertory, exam favorites) now closes back to that clinical tab with close, Escape and Android Back, instead of detouring to the Disease Index. Drawers opened from the destination tabs or the tools keep their contract, and Back from the inspector still steps to the index. The links' accessible names start with "Open" so they never collide with the toolbar's own Repertory matcher and Exam favorites buttons; visible spelling is "Exam favorites" everywhere.
+- Regression: `test_qa_corrections` in `scripts/test-clinical-browser.py` runs at 1440×900, 1280×768, 834×1112, 390×844, 844×390, 800×360 and 320×568 in day and night: populated favourites (44px remove controls inside the drawer, readable names), the FMA3874 isolation chip absent under each of the five drawers and restored with the same name, colour switch, camera position, target and user scale, and the origin-aware close paths.
+
+Pre-existing, out of scope (not changed here): on the tablet layout with the inspector at its full detent, the camera controls button overlaps the sheet's top edge. QA reported it as predating Phase 4 (not re-measured in this round); it belongs with the Phase 3 sheet and toolbar follow-ups.

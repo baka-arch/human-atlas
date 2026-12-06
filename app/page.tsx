@@ -99,6 +99,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const results=useMemo(()=>{if(!atlas)return[];const term=query.toLowerCase().trim();if(!term)return ['heart','brain','liver','stomach','spleen','pancreas','urinary bladder','trachea'].map(name=>atlas.concepts.find(c=>c.name.toLowerCase()===name)).filter((x):x is Concept=>!!x);return atlas.concepts.filter(c=>c.name.toLowerCase().includes(term)||c.id.toLowerCase().includes(term)).sort((a,b)=>a.name.length-b.name.length).slice(0,80);},[atlas,query]);
  const resetClosedDetail=useRef(false);
  const inspect=(target:Inspection,tab:'anatomy'|'clinical')=>{
+  clinicalOrigin.current=null;
   resetClosedDetail.current=false;
   setChosen(target);
   setState(s=>({...s,selected:target.elements,isolate:false,rotate:false}));
@@ -122,7 +123,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   if(entry)chooseDisease(entry,pathology);
  };
  const toggle=(id:SystemId)=>{setDetails(false);setState(s=>({...s,selected:[],isolate:false,visible:s.visible.includes(id)?s.visible.filter(x=>x!==id):[...s.visible,id]}));};
- const reset=()=>{resetClosedDetail.current=true;setSection('Explore');setState(s=>({...initial,hidePlatform:s.hidePlatform,visible:DEFAULT_VISIBLE,reset:s.reset+1}));setChosen(null);setDetails(false);setAbout(false);setPanel(null);closeOverlays();};
+ const reset=()=>{clinicalOrigin.current=null;resetClosedDetail.current=true;setSection('Explore');setState(s=>({...initial,hidePlatform:s.hidePlatform,visible:DEFAULT_VISIBLE,reset:s.reset+1}));setChosen(null);setDetails(false);setAbout(false);setPanel(null);closeOverlays();};
  const opener=useRef<HTMLElement|null>(null);
  const rememberOpener=(active:Element|null=document.activeElement)=>{
   opener.current=active?.closest('.tools-menu')?document.querySelector('.menu-trigger'):
@@ -131,19 +132,28 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const focusTarget=()=>opener.current?.isConnected && opener.current.getClientRects().length
   ?opener.current:Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Search anatomy"]')).find(el=>el.getClientRects().length);
  const sectionPanel=section==='Clinical'?'diseases':section==='Materia Medica'?'remedies':null;
+ // Set while a drawer opened from the clinical tab's links is showing: closing it reopens that tab.
+ const clinicalOrigin=useRef<Exclude<Destination,'Study'>|null>(null);
  const closePanel=()=>{
+  if(clinicalOrigin.current){
+   // Close, Escape and Back all return to the inspector the drawer was opened from.
+   setSection(clinicalOrigin.current);clinicalOrigin.current=null;
+   setPanel(null);setDetailTab('clinical');setDetails(true);
+   return;
+  }
   // Closing the destination's own index returns to Explore, so no tab stays selected without its panel.
   if(panel===sectionPanel){setPanel(null);setSection('Explore');}else setPanel(sectionPanel);
   focusTarget()?.focus();
  };
  const openPanel=(next:NonNullable<typeof panel>,trigger:HTMLElement)=>{
-  rememberOpener(trigger);setDetails(false);closeOverlays();setPanel(p=>p===next?sectionPanel:next);
+  clinicalOrigin.current=null;rememberOpener(trigger);setDetails(false);closeOverlays();setPanel(p=>p===next?sectionPanel:next);
  };
  useEffect(()=>{
   if(!panel)return;
   if(panel!=='search')document.querySelector<HTMLElement>('[data-open-panel] .panel-heading button')?.focus();
  },[panel]);
  const navigate=(next:Destination,trigger:HTMLButtonElement)=>{
+  clinicalOrigin.current=null;
   if(next==='Study'){
    if(!learning)openLearning(trigger);
    return;
@@ -202,16 +212,17 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  </>;
  const openClinicalPanel=(next:'diseases'|'remedies'|'repertory'|'favorites',trigger:HTMLElement)=>{
   const destination=next==='remedies'||next==='repertory'?'Materia Medica':'Clinical';
-  rememberOpener(trigger);setDetails(false);closeOverlays();setSection(destination);setPanel(next);setRemedyMode(next==='remedies'?'compare':'index');
-  // The link closes with the inspector, so focus returns to the destination tab.
-  opener.current=document.querySelector<HTMLElement>(`.shell-nav button:nth-child(${destination==='Clinical'?2:3})`);
+  rememberOpener(trigger);setDetails(false);closeOverlays();clinicalOrigin.current=section;setSection(destination);setPanel(next);setRemedyMode(next==='remedies'?'compare':'index');
  };
  const clinicalLinks=<nav className="clinical-links" aria-label="Clinical study tools">
-  <Button variant="ghost" onClick={e=>openClinicalPanel('diseases',e.currentTarget)}><ListTree size={14} aria-hidden="true"/>Disease index</Button>
-  <Button variant="ghost" onClick={e=>openClinicalPanel('remedies',e.currentTarget)}><Pill size={14} aria-hidden="true"/>Compare remedies</Button>
-  <Button variant="ghost" onClick={e=>openClinicalPanel('repertory',e.currentTarget)}><Sparkles size={14} aria-hidden="true"/>Repertory matcher</Button>
-  <Button variant="ghost" onClick={e=>openClinicalPanel('favorites',e.currentTarget)}><Star size={14} aria-hidden="true"/>Exam favourites<span className="small-number">{favorites.length}</span></Button>
+  {/* Names start with "Open" so they stay distinct from the toolbar's own Repertory matcher and Exam favorites buttons. */}
+  <Button variant="ghost" aria-label="Open disease index" onClick={e=>openClinicalPanel('diseases',e.currentTarget)}><ListTree size={14} aria-hidden="true"/>Disease index</Button>
+  <Button variant="ghost" aria-label="Open remedy comparison" onClick={e=>openClinicalPanel('remedies',e.currentTarget)}><Pill size={14} aria-hidden="true"/>Compare remedies</Button>
+  <Button variant="ghost" aria-label="Open repertory matcher" onClick={e=>openClinicalPanel('repertory',e.currentTarget)}><Sparkles size={14} aria-hidden="true"/>Repertory matcher</Button>
+  <Button variant="ghost" aria-label={`Open exam favorites (${favorites.length})`} onClick={e=>openClinicalPanel('favorites',e.currentTarget)}><Star size={14} aria-hidden="true"/>Exam favorites<span className="small-number" aria-hidden="true">{favorites.length}</span></Button>
  </nav>;
+ // Search and the clinical drawers suspend the isolation chip; closing them restores it unchanged.
+ const drawerOpen=panel==='search'||panel==='diseases'||panel==='remedies'||panel==='repertory'||panel==='favorites';
  const inspectorOpen=!fullscreen.active&&!learning&&details&&!!chosen;
  const inspectorState=!inspectorOpen?'none':sheetMode?detent:inspectorCollapsed?'collapsed':'open';
  // Desktop and tablet keep the systems panel as a rail while a narrow stage also shows the inspector.
@@ -234,7 +245,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    onPointerMove={fullscreen.active?fullscreen.wake:undefined} onPointerDown={fullscreen.active?fullscreen.wake:undefined} ref={studio} data-layout={layout} data-systems={systemsState} data-inspector={inspectorState}>
   <div className="safe-area-probe" aria-hidden="true"/>
   {fullscreen.active&&<Button ref={fullscreen.exitButton} variant="ghost" className="fullscreen-exit glass" aria-label="Exit full screen" title="Exit full screen (Escape)" onClick={()=>{closeOverlays();fullscreen.exit();}}><Minimize size={18}/></Button>}
-  {!learning&&panel!=='search'&&state.isolate&&chosen&&<div className="isolation-tools glass">
+  {!learning&&!drawerOpen&&state.isolate&&chosen&&<div className="isolation-tools glass">
    <Button variant="ghost" title={`Show surrounding anatomy: ${chosen.name}`} aria-label="Remove isolation" aria-describedby="isolation-name" onClick={()=>setState(s=>({...s,isolate:false}))}>
     <span id="isolation-name">Isolated: {chosen.name}</span><X size={16}/>
    </Button>

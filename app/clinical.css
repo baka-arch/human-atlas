@@ -349,8 +349,8 @@ html.night .studio .inspector .quiz-reveal {
   color: var(--muted-foreground);
 }
 .studio > .clinical-drawer .disease-group:first-child h3 { padding-top: 2px; }
-.studio > .clinical-drawer :is(.disease-group button,.remedy-index-row),
-html.night .studio > .clinical-drawer :is(.disease-group button,.remedy-index-row) {
+.studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row),
+html.night .studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row) {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -368,12 +368,12 @@ html.night .studio > .clinical-drawer :is(.disease-group button,.remedy-index-ro
   white-space: normal;
   height: auto;
 }
-.studio > .clinical-drawer .disease-group button > span:first-child,
+.studio > .clinical-drawer .disease-group > button > span:first-child,
 .studio > .clinical-drawer .remedy-index-name { min-width: 0; overflow-wrap: anywhere; }
 @media (hover:hover) {
-  .studio > .clinical-drawer :is(.disease-group button,.remedy-index-row):hover { background: var(--hover-fill); border-radius: var(--radius-control); }
+  .studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row):hover { background: var(--hover-fill); border-radius: var(--radius-control); }
 }
-.studio > .clinical-drawer :is(.disease-group button,.remedy-index-row):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-control); }
+.studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-control); }
 .studio > .clinical-drawer :is(.rx-count,.remedy-index-row .small-number) {
   flex: none;
   padding: 1px var(--space-2);
@@ -383,11 +383,13 @@ html.night .studio > .clinical-drawer :is(.disease-group button,.remedy-index-ro
   font-size: var(--text-label);
   white-space: nowrap;
 }
-.studio > .clinical-drawer .fav-row { display: flex; align-items: center; gap: var(--space-1); border-bottom: 1px solid var(--border); }
-.studio > .clinical-drawer .fav-row button:first-child { flex: 1; justify-content: flex-start; border: 0; }
-.studio > .clinical-drawer .fav-row button:first-child svg { color: var(--historical-ink); }
-.studio > .clinical-drawer .fav-row button:first-child .small-number { margin-left: auto; background: none; }
-.studio > .clinical-drawer .fav-row .icon-button { width: 44px; border: 0; border-radius: 50%; color: var(--muted-foreground); }
+.studio > .clinical-drawer .fav-row { display: flex; align-items: center; gap: var(--space-1); margin: 0; border-bottom: 1px solid var(--border); }
+/* The name takes the row and wraps; the remove control stays a fixed 44px circle in both themes. */
+.studio > .clinical-drawer .fav-row > button:first-child,
+html.night .studio > .clinical-drawer .fav-row > button:first-child { flex: 1 1 auto; min-width: 0; justify-content: flex-start; border-bottom: 0; }
+.studio > .clinical-drawer .fav-row > button:first-child svg { color: var(--historical-ink); }
+.studio > .clinical-drawer .fav-row > button:first-child .small-number { margin-left: auto; background: none; }
+.studio > .clinical-drawer .fav-row > .icon-button { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted-foreground); }
 
 /* Remedy comparison: two cards side by side when the drawer has room, stacked otherwise. */
 .studio > .clinical-drawer .compare-wrap { gap: var(--space-3); container-type: inline-size; }
