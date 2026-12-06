@@ -46,6 +46,7 @@ with sync_playwright() as pw:
       PluginHeaders:[
         {name:'Preferences',methods:['get','set','remove'].map(name=>({name,rtype:'promise'}))},
         {name:'App',methods:['getState','minimizeApp','removeListener'].map(name=>({name,rtype:'promise'})).concat([{name:'addListener',rtype:'callback'}])},
+        {name:'SystemBars',methods:['setStyle','hide','show'].map(name=>({name,rtype:'promise'}))},
         {name:'AtlasFiles',methods:[{name:'save',rtype:'promise'}]}
       ],
       nativeCallback(plugin,method,options,callback){
@@ -96,6 +97,13 @@ with sync_playwright() as pw:
     assert page.evaluate("localStorage.getItem('bhms-theme')==='night'")
     assert page.evaluate("localStorage.getItem('atlas.migration.source.bhms-theme')==='night'")
     assert page.evaluate("atlasRendering().chunks.every(c=>c==='resident')")
+    page.get_by_role('button',name='Full screen',exact=True).click()
+    expect(page.locator('.studio')).to_have_attribute('data-fullscreen','true')
+    page.wait_for_function("nativeCalls.some(c=>c[0]==='SystemBars'&&c[1]==='hide')")
+    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    expect(page.locator('.studio')).not_to_have_attribute('data-fullscreen','true')
+    page.wait_for_function("nativeCalls.some(c=>c[0]==='SystemBars'&&c[1]==='show')")
+    assert not page.evaluate("nativeCalls.some(c=>c[1]==='minimizeApp')")
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
     page.get_by_role("button",name="Isolate structure",exact=True).click()
     trace={"after_isolate":camera_state(page)}

@@ -340,3 +340,56 @@ html.night .studio .model-credit, html.night .studio .model-credit button { colo
 @media (prefers-reduced-motion: reduce) {
   .studio .detail-sheet, .studio .studio-dock, .studio .views-popover { transition: none !important; animation: none !important; }
 }
+
+/* Isolation presentation and distraction-free fullscreen. */
+.studio .isolation-tools {
+ position:absolute;
+ z-index:21;
+ top:calc(var(--stage-top) + var(--edge) + 48px);
+ left:var(--occ-left);
+ display:flex;
+ align-items:center;
+ gap:var(--space-2);
+ max-width:calc(100% - var(--occ-left) - var(--edge) - 56px);
+ padding-inline:var(--space-2);
+ border-radius:var(--radius-panel);
+ font-size:var(--text-label);
+}
+.isolation-tools button:not([data-slot=switch]) {height:auto;min-height:44px;min-width:0;padding:4px;text-align:start;white-space:normal;overflow-wrap:anywhere;}
+.isolation-tools label {display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding-inline:var(--space-2);cursor:pointer;}
+.isolation-tools label > span {min-width:8.5em;}
+.studio[data-fullscreen] {
+ --stage-top:env(safe-area-inset-top);
+ --stage-left:0px;
+ --occ-left:calc(var(--edge) + env(safe-area-inset-left));
+ --occ-right:calc(var(--edge) + env(safe-area-inset-right));
+ --sheet-h:0px;
+ --tab-h:env(safe-area-inset-bottom);
+}
+.studio[data-fullscreen] > :is(.app-shell,.layers-panel,.search-panel,.disease-panel,.repertory-panel-wrap,.scene-caption):not([hidden]),
+.studio[data-fullscreen] .stage-hint,
+.studio[data-fullscreen] .dock-layers,
+.studio[data-fullscreen] .explorer-toolbar [aria-label="Dissection tools"] {display:none;}
+.studio[data-fullscreen] .studio-footer {
+ inset:auto auto calc(var(--edge) + env(safe-area-inset-bottom)) var(--occ-left);
+}
+.studio[data-fullscreen] .isolation-tools {top:calc(var(--stage-top) + var(--edge));}
+.studio .fullscreen-exit {
+ position:absolute;
+ top:calc(var(--stage-top) + var(--edge));
+ right:calc(var(--edge) + env(safe-area-inset-right));
+ z-index:23;
+ width:44px;
+ height:44px;
+}
+.studio[data-fullscreen] .studio-dock:has(.explorer-toolbar) {bottom:calc(60px + env(safe-area-inset-bottom));}
+.studio[data-fullscreen] .bottom-dock {transition:opacity 180ms ease-out;}
+.studio[data-fullscreen][data-dimmed] .bottom-dock:not(:focus-within) {opacity:.28;}
+@media(prefers-reduced-motion:reduce) {
+ .studio[data-fullscreen] .bottom-dock {transition:none;}
+}
+
+@media (max-width:600px) {
+ .studio .isolation-tools {max-width:calc(100% - var(--occ-left) - var(--edge) - 60px);}
+}
+.studio .toolbar-icon[aria-label="Full screen"] {min-width:44px;min-height:44px;}

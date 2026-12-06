@@ -125,3 +125,9 @@ Remaining for Phase 3 (next checkpoint and follow-ups)
 - Frame timing on a named phone before and after, and the maintainer's APK check of A2 to A4.
 - The tablet systems panel and desktop collapse animations are instant; a 180ms fade and 12px slide (P-6f) can be added without moving the camera.
 - Phase 2 items still assigned to Phase 4 and 5 are unchanged.
+
+## Clinical Immersion Phase 3B
+
+Branch `design/clinical-immersion-explorer-p3b` starts at `2269c50`, after PRs #31 and #32. The isolation chip can restore surrounding anatomy without clearing the selected concept. Its per-profile switch changes only the batched material's tint uniform. Fullscreen uses the browser root API with an in-page fallback and Capacitor SystemBars on Android. Escape and Android Back restore the explorer layout. BodyParts3D attribution remains accessible, and model controls dim after three idle seconds.
+
+Validation in progress. Use /tmp/ha3b for current logs, production captures and source geometry hash comparison. Physical Android behavior requires device verification.

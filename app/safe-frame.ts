@@ -9,7 +9,7 @@ export interface Frame {left:number;top:number;right:number;bottom:number}
 /** Interface surfaces that sit over the stage. Hidden or off-screen ones are ignored. */
 export const FRAME_OBSTACLES=[
  '.app-shell','.shell-nav','.layers-panel','.detail-sheet','.learning-panel','.studio-dock','.studio-footer','.scene-caption',
- '.search-panel','.disease-panel','.repertory-panel-wrap','.ambient-widget','.tools-menu',
+ '.isolation-tools','.fullscreen-exit','.search-panel','.disease-panel','.repertory-panel-wrap','.ambient-widget','.tools-menu',
 ].join(',');
 
 /** Gap kept between the model and any surface. */

@@ -1,6 +1,6 @@
 export const profileRegistryKey='human-atlas.profiles.v1';
 export const profileBackupKey='human-atlas.profiles.backup.v1';
-export const profileDataKeys=['bhms-exam-favorites','human-atlas.learning.v1','human-atlas.spotter.v1'] as const;
+export const profileDataKeys=['bhms-exam-favorites','human-atlas.learning.v1','human-atlas.spotter.v1','atlas-isolation-colours'] as const;
 export type ProfileDataKey=typeof profileDataKeys[number];
 export interface LocalProfile {id:string;displayName:string;kind:'local';createdAt:string}
 export interface ProfileRegistry {version:1;activeId:string;legacyOwnerId:string|null;profiles:LocalProfile[]}

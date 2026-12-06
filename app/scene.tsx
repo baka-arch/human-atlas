@@ -15,7 +15,7 @@ import {PointerTap} from './pointer-tap';
 import {SYSTEMS,type Atlas,type SceneState} from './anatomy';
 import {measureSafeFrame,observeSafeFrame,type Frame} from './safe-frame';
 export type ChunkState="pending"|"resident"|"failed";
-interface ViewerState extends SceneState {quality:Quality;learning:boolean;removed:Set<string>;plane:SectionPlane;annotation?:string;conceptKey?:string;overlay:string|null}
+interface ViewerState extends SceneState {quality:Quality;tintFactor:number;learning:boolean;removed:Set<string>;plane:SectionPlane;annotation?:string;conceptKey?:string;overlay:string|null}
 interface Props {atlas:Atlas;state:ViewerState;onSelect:(id:string)=>void;onChunks:(states:ChunkState[],retry:(index:number)=>void)=>void;onError:(s:string)=>void}
 export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(state),select=useRef(onSelect);
@@ -63,6 +63,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   let packingWidth=1,packingHeight=1;
   const markerPositions=new Float32Array(atlas.parts.length*3),markerGeometry=new T.BufferGeometry();markerGeometry.setAttribute('position',new T.BufferAttribute(markerPositions,3));
   const markerMaterial=new T.PointsMaterial({color:0x64748b,size:5,sizeAttenuation:false,transparent:true,opacity:.72,depthTest:false});
+  const selectionTint={value:latest.current.tintFactor};
   markerMaterial.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;');};
   const markers=new T.Points(markerGeometry,markerMaterial);markers.frustumCulled=false;markers.renderOrder=10;markers.visible=false;scene.add(markers);
   const hover=document.createElement('div');hover.className='part-hover';hover.setAttribute('role','tooltip');hover.hidden=true;el.appendChild(hover);
@@ -80,12 +81,13 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const materialFor=(system:string)=>{
    const m=new T.MeshStandardMaterial({color:SYSTEMS.find(s=>s.id===system)?.color??'#aebbb8',metalness:.08,roughness:.53,side:T.DoubleSide,transparent:system==='integumentary',opacity:system==='integumentary'?.1:1,depthWrite:system!=='integumentary'});
    m.onBeforeCompile=shader=>{
+    shader.uniforms.selectionTint=selectionTint;
     shader.uniforms.partState={value:partTexture};shader.uniforms.selectionState={value:selectionTexture};shader.uniforms.stateWidth={value:width};
     shader.vertexShader='attribute float partIndex; uniform sampler2D partState; uniform sampler2D selectionState; uniform float stateWidth; varying float partVisible; varying float partSelected;\n'+shader.vertexShader;
     shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvec2 stateUv = vec2((partIndex + 0.5) / stateWidth, 0.5); vec4 state = texture2D(partState, stateUv); transformed += state.xyz; partVisible = state.w; partSelected = texture2D(selectionState, stateUv).r;');
-    shader.fragmentShader='varying float partVisible; varying float partSelected;\n'+shader.fragmentShader;
+    shader.fragmentShader='uniform float selectionTint; varying float partVisible; varying float partSelected;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif (partVisible < 0.5) discard;');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.85, 0.78), partSelected * 0.75);');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.85, 0.78), partSelected * selectionTint);');
    };materials.push(m);return m;
   };
   const mats=new Map(SYSTEMS.map(s=>[s.id,materialFor(s.id)]));
@@ -332,6 +334,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    // interval so movement still completes on slow software renderers.
    const dt=activeLastFrame?elapsed:Math.min(elapsed,1/60);
    if(preference!==s.quality){preference=s.quality;adaptive.interrupt();applyResolution();}
+   if(selectionTint.value!==s.tintFactor){selectionTint.value=s.tintFactor;dirty=true;}
    const shifting=stepProjection();
 
    if(s.learning&&!studyCamera.current){

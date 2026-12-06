@@ -117,7 +117,7 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
-          for suite in foundations explorer; do
+          for suite in foundations explorer presentation; do
             echo "::group::$suite browser regression"
             python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173
             echo "::endgroup::"
