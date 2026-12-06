@@ -68,23 +68,33 @@ function settledRect(el:Element){
  return {left:r.left+dx,top:r.top+dy,right:r.right+dx,bottom:r.bottom+dy,width:r.width,height:r.height};
 }
 
+/** Visible surfaces in viewport coordinates, with the transform path reserved for callouts. */
+export function stageObstacles(selector=FRAME_OBSTACLES,swept=false):Frame[]{
+ const obstacles:Frame[]=[];
+ for(const el of document.querySelectorAll(selector)){
+  if(!visible(el))continue;
+  // Surfaces in the dock and footer are measured individually: their wrapper spans the stage.
+  const parts=el.matches('.studio-dock,.studio-footer')?[...el.children].filter(visible):[el];
+  for(const part of parts){
+   const end=settledRect(part);
+   if(end.width<1||end.height<1)continue;
+   const start=swept?part.getBoundingClientRect():end;
+   obstacles.push({
+    left:Math.min(start.left,end.left),top:Math.min(start.top,end.top),
+    right:Math.max(start.right,end.right),bottom:Math.max(start.bottom,end.bottom),
+   });
+  }
+ }
+ return obstacles;
+}
+
 /** Stage rectangle (the canvas host) less the safe-area insets and every visible obstacle. */
 export function measureSafeFrame(stage:HTMLElement):Frame{
  const host=stage.getBoundingClientRect();
  let frame:Frame={left:host.left,top:host.top,right:host.right,bottom:host.bottom};
  const insets=document.querySelector('.safe-area-probe')?.getBoundingClientRect();
  if(insets&&insets.width>0&&insets.height>0)frame={left:Math.max(frame.left,insets.left),top:Math.max(frame.top,insets.top),right:Math.min(frame.right,insets.right),bottom:Math.min(frame.bottom,insets.bottom)};
- const obstacles:Frame[]=[];
- for(const el of document.querySelectorAll(FRAME_OBSTACLES)){
-  if(!visible(el))continue;
-  // Surfaces in the dock and footer are measured individually: their wrapper spans the stage.
-  const parts=el.matches('.studio-dock,.studio-footer')?[...el.children].filter(visible):[el];
-  for(const part of parts){
-   const r=settledRect(part);
-   if(r.width<1||r.height<1)continue;
-   obstacles.push({left:r.left,top:r.top,right:r.right,bottom:r.bottom});
-  }
- }
+ const obstacles=stageObstacles();
  // Translate into the stage's own coordinates.
  const local=carveFrame(frame,obstacles);
  return {left:local.left-host.left,top:local.top-host.top,right:local.right-host.left,bottom:local.bottom-host.top};

@@ -29,7 +29,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   let cachedPage=false,controlsChanged=false,interacting=false;
   const adaptive=new AdaptiveQuality();
   let preference=latest.current.quality;
-  let activeLastFrame=false,callbacks=0;
+  let activeLastFrame=false,callbacks=0,annotationDirty=true;
   function wake(){
    if(!disposed&&!frame&&!paused&&!appInactive()&&!cachedPage)frame=requestAnimationFrame(animate);
   }
@@ -75,6 +75,8 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    return best;
   };
   const label=viewportLabel(el,id=>select.current(id));
+  const partIndices=new Map(atlas.parts.map((part,index)=>[part.id,index]));
+  const requestAnnotation=()=>{annotationDirty=true;wake();};
   const section=new T.Plane(),planes=[section];
   const extent=new T.Box3();bounds.forEach(box=>extent.union(box));
   renderer.localClippingEnabled=true;
@@ -96,22 +98,49 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const pickerMaterial=new T.MeshBasicMaterial({side:T.DoubleSide});
   const diagnostics=new URLSearchParams(location.search).has('atlasDiagnostics');
   const start=performance.now(), intervals:number[]=[];
-  let renderSubmitMs=0;
+  let renderSubmitMs=0,annotationMs=0;
   // Section plane applied by the most recent draw (labels are resolved in the same draw).
   let drawnSection:SectionPlane|null=null;
   let firstVisible:number|null=null, firstSelectable:number|null=null, complete:number|null=null, previousFrame=0;
+  const boxCorner=new T.Vector3(),translation=new T.Vector3(),worldBounds=new T.Box3();
+  const visibleBounds=(indices:Iterable<number>)=>{
+   worldBounds.makeEmpty();
+   for(const i of indices){
+    if(!data[i*4+3])continue;
+    const offset=translation.fromArray(data,i*4);
+    worldBounds.expandByPoint(boxCorner.copy(bounds[i].min).add(offset));
+    worldBounds.expandByPoint(boxCorner.copy(bounds[i].max).add(offset));
+   }
+   return worldBounds;
+  };
+  const screenBox=(box:T.Box3,rejectNear=false):Frame|null=>{
+   if(box.isEmpty())return null;
+   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+   for(let c=0;c<8;c++){
+    boxCorner.set(c&1?box.max.x:box.min.x,c&2?box.max.y:box.min.y,c&4?box.max.z:box.min.z);
+    if(rejectNear){
+     boxCorner.applyMatrix4(camera.matrixWorldInverse);
+     // A box that crosses the near plane has no bounded perspective projection.
+     if(boxCorner.z>=-camera.near)return null;
+     boxCorner.applyMatrix4(camera.projectionMatrix);
+    }else boxCorner.project(camera);
+    const x=(boxCorner.x+1)*el.clientWidth/2,y=(1-boxCorner.y)*el.clientHeight/2;
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+   }
+   return {left,top,right,bottom};
+  };
+  const selectedIndices=(s:ViewerState)=>s.selected.flatMap(id=>{
+   const i=partIndices.get(id);
+   return i===undefined?[]:[i];
+  });
   const snapshot=()=>{
    const sorted=[...intervals].sort((a,b)=>a-b);
    // Translation sampled from the vertex shader's part-state texture (atlas metres).
    let maxVisibleOffset=0;
    pickers.forEach((_,i)=>{const k=4*i;if(data[k+3])maxVisibleOffset=Math.max(maxVisibleOffset,Math.hypot(data[k],data[k+1],data[k+2]));});
    // Projected screen bounds (stage pixels) of the visible model and the selection.
-   const screenBox=(only:Set<string>|null)=>{const box=new T.Box3();atlas.parts.forEach((p,i)=>{if(data[i*4+3]&&(!only||only.has(p.id)))box.union(bounds[i].clone().translate(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])));});
-    if(box.isEmpty())return null;let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;const v=new T.Vector3();
-    for(let c=0;c<8;c++){v.set(c&1?box.max.x:box.min.x,c&2?box.max.y:box.min.y,c&4?box.max.z:box.min.z).project(camera);const x=(v.x+1)*el.clientWidth/2,y=(1-v.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
-    return {left,top,right,bottom};};
-   const selection=latest.current.selected.length?new Set(latest.current.selected):null;
-   return {modelBounds:screenBox(null),selectionBounds:selection&&screenBox(selection),quality:preference,effectiveQuality:preference==='Auto'?adaptive.level:preference,qualityReason:preference==='Auto'?adaptive.reason:'Manual preference',drawingBuffer:[renderer.domElement.width,renderer.domElement.height],callbacks,cameraPosition:camera.position.toArray(),cameraTarget:controls.target.toArray(),safeFrame:{...safeFrame},fitFrame:base&&{...base},fittedContent:content,projection:{...shown,settled:shiftStart<0,userScale},manualCamera:manual,loopIdle:frame===0&&!interacting,renderSubmitMs,renderFrame:renderer.info.render.frame,removed:latest.current.removed.size,section:latest.current.plane,drawnSection,maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
+   const selection=selectedIndices(latest.current);
+   return {modelBounds:screenBox(visibleBounds(partIndices.values())),selectionBounds:selection.length?screenBox(visibleBounds(selection)):null,quality:preference,effectiveQuality:preference==='Auto'?adaptive.level:preference,qualityReason:preference==='Auto'?adaptive.reason:'Manual preference',drawingBuffer:[renderer.domElement.width,renderer.domElement.height],callbacks,cameraPosition:camera.position.toArray(),cameraTarget:controls.target.toArray(),safeFrame:{...safeFrame},fitFrame:base&&{...base},fittedContent:content,projection:{...shown,settled:shiftStart<0,userScale},manualCamera:manual,loopIdle:frame===0&&!interacting,renderSubmitMs,annotationMs,renderFrame:renderer.info.render.frame,removed:latest.current.removed.size,section:latest.current.plane,drawnSection,maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
     fps:intervals.length?1000*intervals.length/intervals.reduce((a,b)=>a+b,0):null,
     calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,resources:{...renderer.info.memory},
     chunks:[...states],heapBytes:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
@@ -215,8 +244,8 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   /** Explicit camera fits use the current frame as their base and draw it unscaled. */
   const fitFrame=()=>{base={...safeFrame};manual=false;const f=base;return {width:Math.max(96,f.right-f.left),height:Math.max(96,f.bottom-f.top)};};
   const bodyBox=new T.Box3();atlas.parts.forEach(p=>bodyBox.union(new T.Box3(new T.Vector3().fromArray(p.bounds[0]),new T.Vector3().fromArray(p.bounds[1]))));
-  controls.addEventListener('start',()=>{manual=true;interacting=true;});
-  controls.addEventListener('end',()=>{interacting=false;});
+  controls.addEventListener('start',()=>{manual=true;interacting=true;label.hide();});
+  controls.addEventListener('end',()=>{interacting=false;requestAnnotation();});
   // Keep however far a manual move zooms past a frame fit, so later layout changes respect it.
   controls.addEventListener('change',()=>{if(manual)userScale=Math.max(1,shown.zoom/Math.max(1e-3,fitZoom(contentBounds())));});
   // Orbit damping stops drawing once a step is below OrbitControls' threshold but
@@ -273,7 +302,10 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    // otherwise the projection alone keeps the model inside the new frame.
    if(!manual){if(latest.current.isolate)lastIsolate='';else fit(latest.current.view,amount);}else retarget(false);
    wake();};const observer=new ResizeObserver(resize);observer.observe(el);
-  const stopFrameObserver=observeSafeFrame(()=>measureFrame(true));
+  const stopFrameObserver=observeSafeFrame(()=>{
+   measureFrame(true);
+   if(latest.current.annotation)requestAnnotation();
+  });
   const raycaster=new T.Raycaster(),pointer=new T.Vector2(),tap=new PointerTap(),worldBox=new T.Box3(),hitPoint=new T.Vector3();
   function surfaceHit(ray:T.Raycaster){
    let nearest=Infinity,result:{index:number;point:T.Vector3}|undefined;
@@ -289,20 +321,27 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   }
   const labelRay=new T.Raycaster(),sample=new T.Vector3(),sampleUV=new T.Vector2();
   function annotate(s:ViewerState){
-   label.hide();
-   if(!s.annotation||!s.selected.length)return;
-   const selected=new Set(s.selected);
-   const candidates=atlas.parts.map((p,i)=>i).filter(i=>selected.has(atlas.parts[i].id)&&pickers[i]&&data[4*i+3]);
-   // Bound raycasts even for concepts containing hundreds of meshes.
-   for(let n=0;n<Math.min(8,candidates.length*2);n++){
-    const i=candidates[Math.floor(n/2)*Math.max(1,Math.floor(candidates.length/4))],mesh=pickers[i]!;
+   if(!s.annotation||s.learning||interacting||controls.autoRotate||!s.selected.length){label.hide();return;}
+   const indices=selectedIndices(s),selected=new Set(indices);
+   const projected=screenBox(visibleBounds(indices),true);
+   const place=projected&&label.prepare(s.annotation,projected);
+   if(!place){label.hide();return;}
+   const candidates=indices.filter(i=>pickers[i]&&data[4*i+3]);
+   // Sample at most eight rays, spread across visible resident members and their vertices.
+   const count=Math.min(4,candidates.length);
+   for(let n=0;n<8&&count;n++){
+    const i=candidates[Math.floor((n%count)*candidates.length/count)],mesh=pickers[i]!;
     const vertices=mesh.geometry.getAttribute('position');
-    sample.fromBufferAttribute(vertices,n%2?Math.floor(vertices.count/2):0).add(mesh.position).project(camera);
+    const fraction=[0,.5,.25,.75,.125,.625,.375,.875][Math.floor(n/count)];
+    sample.fromBufferAttribute(vertices,Math.floor(vertices.count*fraction)).add(mesh.position).project(camera);
     if(Math.abs(sample.x)>1||Math.abs(sample.y)>1||Math.abs(sample.z)>1)continue;
     sampleUV.set(sample.x,sample.y);labelRay.setFromCamera(sampleUV,camera);
     const hit=surfaceHit(labelRay);
-    if(hit&&selected.has(atlas.parts[hit.index].id)&&label.place(s.annotation,atlas.parts[hit.index].id,s.conceptKey??'',(sample.x+1)*el.clientWidth/2,(1-sample.y)*el.clientHeight/2))return;
+    if(!hit||!selected.has(hit.index))continue;
+    sample.copy(hit.point).project(camera);
+    if(place(atlas.parts[hit.index].id,s.conceptKey??'',(sample.x+1)*el.clientWidth/2,(1-sample.y)*el.clientHeight/2))return;
    }
+   label.hide();
   }
   // While a canvas gesture is active, let further fingers reach the canvas instead of the floating label.
   const syncGesture=()=>el.classList.toggle('canvas-gesture',tap.pending);
@@ -404,17 +443,23 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
     }
     previousFrame=now;
    }
-   if(dirty){const submitStart=diagnostics?performance.now():0;renderer.render(scene,camera);annotate(s);if(diagnostics){renderSubmitMs=performance.now()-submitStart;drawnSection=s.plane;}if(diagnostics&&firstVisible===null&&batches.some(b=>b.mesh.visible)){firstVisible=performance.now()-start;firstSelectable=firstVisible;}targets=[];if(amount>.45&&!s.plane.enabled){const hasSolid=atlas.parts.some((p,i)=>pickers[i]&&p.system!=='integumentary'&&data[i*4+3]>.5);atlas.parts.forEach((p,i)=>{if(!pickers[i]||data[i*4+3]<.5||(hasSolid&&p.system==='integumentary'))return;let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;for(let corner=0;corner<8;corner++){projected.set(p.bounds[(corner&1)?1:0][0]+data[i*4],p.bounds[(corner&2)?1:0][1]+data[i*4+1],p.bounds[(corner&4)?1:0][2]+data[i*4+2]).project(camera);const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}projected.copy(centers[i]).add(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])).project(camera);if(projected.z< -1||projected.z>1)return;targets.push({index:i,x:(projected.x+1)*el.clientWidth/2,y:(1-projected.y)*el.clientHeight/2,left,right,top,bottom});});}dirty=false;}
+   const updateAnnotation=dirty||annotationDirty;
+   if(dirty){const submitStart=diagnostics?performance.now():0;renderer.render(scene,camera);if(diagnostics){renderSubmitMs=performance.now()-submitStart;drawnSection=s.plane;}if(diagnostics&&firstVisible===null&&batches.some(b=>b.mesh.visible)){firstVisible=performance.now()-start;firstSelectable=firstVisible;}targets=[];if(amount>.45&&!s.plane.enabled){const hasSolid=atlas.parts.some((p,i)=>pickers[i]&&p.system!=='integumentary'&&data[i*4+3]>.5);atlas.parts.forEach((p,i)=>{if(!pickers[i]||data[i*4+3]<.5||(hasSolid&&p.system==='integumentary'))return;let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;for(let corner=0;corner<8;corner++){projected.set(p.bounds[(corner&1)?1:0][0]+data[i*4],p.bounds[(corner&2)?1:0][1]+data[i*4+1],p.bounds[(corner&4)?1:0][2]+data[i*4+2]).project(camera);const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}projected.copy(centers[i]).add(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])).project(camera);if(projected.z< -1||projected.z>1)return;targets.push({index:i,x:(projected.x+1)*el.clientWidth/2,y:(1-projected.y)*el.clientHeight/2,left,right,top,bottom});});}dirty=false;}
 
+   if(updateAnnotation){
+    const started=diagnostics?performance.now():0;
+    annotate(s);annotationDirty=false;
+    if(diagnostics)annotationMs=performance.now()-started;
+   }
    if(moving||shifting||controls.autoRotate||lastState===null)wake();
    if(!frame&&!controlsChanged&&!interacting)settleControls();
    controlsChanged=false;
    activeLastFrame=frame!==0;
    if(!activeLastFrame)adaptive.interrupt();
   }
-  invalidate.current=wake;
+  invalidate.current=requestAnnotation;
   const cancelGesture=()=>{tap.cancelAll(renderer.domElement);syncGesture();};
-  const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();cancelGesture();};
+  const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();cancelGesture();interacting=false;label.hide();annotationDirty=true;};
   const visibility=()=>{if(appInactive())suspend();else wake();};
   const hide=()=>{cachedPage=true;suspend();};
   const show=()=>{cachedPage=false;wake();};
