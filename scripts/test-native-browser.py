@@ -139,7 +139,7 @@ with sync_playwright() as pw:
         raise
     page.evaluate("nativeEvents.backButton({canGoBack:false})")
     page.wait_for_function("nativeCalls.some(c=>c[1]==='minimizeApp')")
-    # Native Back unwinds the current sheet, section panel and destination before minimizing.
+    # Native Back unwinds the current sheet, then the section index together with its destination, before minimizing.
     def back():
         page.evaluate("nativeEvents.backButton({canGoBack:false})")
     def minimized():
@@ -152,9 +152,8 @@ with sync_playwright() as pw:
     expect(page.locator('.detail-sheet')).to_have_count(0)
     expect(page.locator('.disease-panel')).to_be_visible()
     back()
+    # Closing the destination's own index returns to Explore in the same step (Phase 4).
     expect(page.locator('.disease-panel')).to_have_count(0)
-    expect(page.get_by_role('button',name='Clinical',exact=True)).to_have_attribute('aria-current','page')
-    back()
     expect(page.get_by_role('button',name='Explore',exact=True)).to_have_attribute('aria-current','page')
     assert minimized()==exits
     back()

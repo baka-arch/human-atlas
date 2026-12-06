@@ -75,12 +75,12 @@ export default function RepertoryMatcher(){
  };
  return <div className="repertory-panel">
   <HistoricalNotice/>
-  <div className="remedy-index-mode">
-   <button type="button" className={mode==='multi'?'active':''} onClick={()=>setMode('multi')}><SlidersHorizontal size={13}/>Multi-Symptom</button>
-   <button type="button" className={mode==='keywords'?'active':''} onClick={()=>setMode('keywords')}><Search size={13}/>Keywords</button>
+  <div className="remedy-index-mode" role="group" aria-label="Matching mode">
+   <button type="button" className={mode==='multi'?'active':''} aria-pressed={mode==='multi'} onClick={()=>setMode('multi')}><SlidersHorizontal size={14} aria-hidden="true"/>Multi-Symptom</button>
+   <button type="button" className={mode==='keywords'?'active':''} aria-pressed={mode==='keywords'} onClick={()=>setMode('keywords')}><Search size={14} aria-hidden="true"/>Keywords</button>
   </div>
   {mode==='keywords'?<div className="repertory-panel">
-   <div className="repertory-input-wrap"><Search size={16}/><input autoFocus className="repertory-input" value={query} placeholder='e.g. "burning relieved by heat"…' onChange={e=>setQuery(e.target.value)} aria-label="Repertory keywords"/></div>
+   <div className="repertory-input-wrap"><Search size={16} aria-hidden="true"/><input autoFocus className="repertory-input" value={query} placeholder='e.g. "burning relieved by heat"…' onChange={e=>setQuery(e.target.value)} aria-label="Repertory keywords"/></div>
    <div className="repertory-chips">{REPERTORY_SUGGESTIONS.map(({phrase},n)=><button key={phrase} type="button" title={suggestionCitation(REPERTORY_SUGGESTIONS[n])} className={query===phrase?'active':''} onClick={()=>setQuery(query===phrase?'':phrase)}>{phrase}</button>)}</div>
    {query&&<p className="repertory-count">{hits.length?`${hits.length} matching remed${hits.length===1?'y':'ies'}`:'No remedies match those keywords — try fewer or broader terms.'}</p>}
    <div className="repertory-results">
@@ -93,9 +93,9 @@ export default function RepertoryMatcher(){
    </div>
   </div>:<div className="repertory-panel">
    <div className="symptom-builder">
-    <div className="repertory-input-wrap"><Plus size={16}/><input className="repertory-input" value={draft} placeholder="Add a symptom — e.g. burning relieved by heat" onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSymptom(draft);}}} aria-label="Add a symptom to match"/></div>
+    <div className="repertory-input-wrap"><Plus size={16} aria-hidden="true"/><input className="repertory-input" value={draft} placeholder="Add a symptom — e.g. burning relieved by heat" onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSymptom(draft);}}} aria-label="Add a symptom to match"/></div>
     {suggestions.length>0&&<div className="symptom-suggest">{suggestions.map(s=><button type="button" key={s} onClick={()=>addSymptom(s)}>{s}</button>)}</div>}
-    {symptoms.length>0&&<div className="symptom-chips">{symptoms.map(s=><span key={s} className="symptom-chip"><button type="button" className="symptom-chip-x" aria-label={`Remove ${s}`} onClick={()=>setSymptoms(list=>list.filter(x=>x!==s))}><X size={12}/></button>{s}</span>)}</div>}
+    {symptoms.length>0&&<div className="symptom-chips">{symptoms.map(s=><span key={s} className="symptom-chip"><button type="button" className="symptom-chip-x" aria-label={`Remove ${s}`} title={`Remove ${s}`} onClick={()=>setSymptoms(list=>list.filter(x=>x!==s))}><X size={14} aria-hidden="true"/></button><span>{s}</span></span>)}</div>}
     {symptoms.length>0&&<p className="repertory-count">{multiHits.length?`${multiHits.length} remed${multiHits.length===1?'y covers':'ies cover'} ALL ${symptoms.length} symptom${symptoms.length===1?'':'s'} — searched Boericke 1927 + Allen's Keynotes 1899 (${ALLEN_REMEDIES.length} remedies)`:`No remedy covers all ${symptoms.length} symptoms — try removing one chip.`}</p>}
    </div>
    <div className="repertory-results">

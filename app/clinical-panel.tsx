@@ -1,5 +1,5 @@
 import {useProfile} from './profile-context';
-import {useMemo,useState} from 'react';
+import {useMemo,useState,type ReactNode} from 'react';
 import {BookOpen,Pill,Stethoscope,Star,Brain,Check,X,Eye,Lightbulb} from 'lucide-react';
 import {Accordion,AccordionContent,AccordionItem,AccordionTrigger} from '@/components/ui/accordion';
 import {Badge} from '@/components/ui/badge';
@@ -23,7 +23,7 @@ function StarButton({organ,pathology}:{organ:string;pathology?:string}){
  const key=`${organ}::${pathology??''}`;
  const profile=useProfile();
  const active=isFavorite(key,profile.id);
- return <button type="button" className={`fav-star ${active?'active':''}`} aria-label={`Favorite ${pathology??organ}`} aria-pressed={active} onClick={()=>toggleFavorite({key,organ,pathology},profile.id)}><Star size={14} fill={active?'currentColor':'none'}/></button>;
+ return <button type="button" className={`fav-star ${active?'active':''}`} aria-label={`Favorite ${pathology??organ}`} aria-pressed={active} title={`Favorite ${pathology??organ}`} onClick={()=>toggleFavorite({key,organ,pathology},profile.id)}><Star size={16} fill={active?'currentColor':'none'} aria-hidden="true"/></button>;
 }
 
 function QuizMode({pathologies}:{pathologies:Pathology[]}){
@@ -55,12 +55,12 @@ function QuizMode({pathologies}:{pathologies:Pathology[]}){
  </div>;
 }
 
-export default function ClinicalPanel({organName,clinical,pathology}:{organName?:string;clinical?:OrganClinical;pathology?:string}){
+export default function ClinicalPanel({organName,clinical,pathology,links}:{organName?:string;clinical?:OrganClinical;pathology?:string;links?:ReactNode}){
  const [quiz,setQuiz]=useState(false);
- if(!clinical)return <div className="clinical-empty"><Stethoscope size={22}/><p>No BHMS clinical data mapped to <strong>{organName??'this structure'}</strong> yet.</p><p>Try the heart, lungs, stomach, liver, kidneys, intestines, brain, bladder, pancreas or skin.</p></div>;
+ if(!clinical)return <div className="clinical-empty"><Stethoscope size={22}/><p>No BHMS clinical data mapped to <strong>{organName??'this structure'}</strong> yet.</p><p>Try the heart, lungs, stomach, liver, kidneys, intestines, brain, bladder, pancreas or skin.</p>{links}</div>;
  return <div className="clinical-panel">
   <div className="clinical-intro">
-   <div className="clinical-intro-row"><Badge variant="secondary" className="clinical-grade">2nd Year BHMS</Badge><div className="clinical-intro-actions"><button type="button" className={`quiz-toggle ${quiz?'active':''}`} aria-pressed={quiz} onClick={()=>setQuiz(q=>!q)}><Brain size={13}/>{quiz?'Exit Quiz Mode':'Quiz Mode'}</button><StarButton organ={clinical.organ}/></div></div>
+   <div className="clinical-intro-row"><Badge variant="secondary" className="clinical-grade">2nd Year BHMS</Badge><div className="clinical-intro-actions"><button type="button" className={`quiz-toggle ${quiz?'active':''}`} aria-pressed={quiz} onClick={()=>setQuiz(q=>!q)}><Brain size={14} aria-hidden="true"/>{quiz?'Exit Quiz Mode':'Quiz Mode'}</button><StarButton organ={clinical.organ}/></div></div>
    <p>Pathology &amp; indicated remedies for the <strong>{clinical.organ.toLowerCase()}</strong>, with keynotes quoted from Boericke's Pocket Manual (9th ed., 1927) and Allen's Keynotes (2nd ed., 1899). These remedy associations do not establish clinical efficacy.</p>
    <HistoricalNotice/>
   </div>
@@ -75,7 +75,7 @@ export default function ClinicalPanel({organName,clinical,pathology}:{organName?
      {p.remedies.length>0&&<h4 className="clinical-section-label historical">Historical homeopathic teaching</h4>}
      <div className="remedy-list">
       {p.remedies.map(r=><div className="remedy-card" key={r.name}>
-       <div className="remedy-head"><Pill size={14}/><h4>{r.name}</h4></div>
+       <div className="remedy-head"><Pill size={14} aria-hidden="true"/><h4>{r.name}</h4></div>
        <ProvenanceBadge record={r} kind="historical-homeopathy"/>
        <KeynoteList remedy={r}/>
        <Relationships remedy={r}/>
@@ -84,6 +84,7 @@ export default function ClinicalPanel({organName,clinical,pathology}:{organName?
     </AccordionContent>
    </AccordionItem>)}
   </Accordion>}
-  <p className="clinical-foot"><BookOpen size={12}/> Sources: W. Boericke, Pocket Manual of Homoeopathic Materia Medica, 9th ed., 1927 · H. C. Allen, Keynotes and Characteristics, 2nd ed., 1899. Pathology summaries: modern medical explanations from MedlinePlus, NIDDK, CDC and HHS Office on Women's Health pages, not yet medically reviewed.</p>
+  {links}
+  <p className="clinical-foot"><BookOpen size={12} aria-hidden="true"/> Sources: W. Boericke, Pocket Manual of Homoeopathic Materia Medica, 9th ed., 1927 · H. C. Allen, Keynotes and Characteristics, 2nd ed., 1899. Pathology summaries: modern medical explanations from MedlinePlus, NIDDK, CDC and HHS Office on Women's Health pages, not yet medically reviewed.</p>
  </div>;
 }

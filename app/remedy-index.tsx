@@ -1,5 +1,5 @@
-import {useMemo,useState} from 'react';
-import {ArrowLeftRight,Search} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {ArrowLeftRight,List,Search} from 'lucide-react';
 import {Badge} from '@/components/ui/badge';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS,type Remedy} from './bhms-pathology-data';
 import {ALLEN_REMEDIES,type AllenRemedy,type AllenSymptom} from './allen-remedies';
@@ -37,27 +37,30 @@ function RemedyColumn({name,onPick,active}:{name:string;onPick:(n:string)=>void;
  </div>;
 }
 
-export default function RemedyIndex(){
+export default function RemedyIndex({initialMode='index'}:{initialMode?:'index'|'compare'}){
  const [query,setQuery]=useState('');
- const [mode,setMode]=useState<'index'|'compare'>('index');
+ const [mode,setMode]=useState<'index'|'compare'>(initialMode);
  const [left,setLeft]=useState('Nux Vomica'),[right,setRight]=useState('Pulsatilla');
  const names=useMemo(()=>REMEDY_NAMES.filter(n=>n.toLowerCase().includes(query.toLowerCase())),[query]);
  const allenFor=(n:string)=>ALLEN_REMEDIES.find(r=>r.name===n);
- return <div className="remedy-index">
+ // Short screens scroll the whole view; a new view starts at its top.
+ const root=useRef<HTMLDivElement>(null);
+ useEffect(()=>{root.current?.scrollTo?.({top:0});},[mode]);
+ return <div className="remedy-index" ref={root}>
   <HistoricalNotice/>
-  <div className="repertory-input-wrap"><Search size={16}/><input className="repertory-input" value={query} placeholder="Look up a remedy…" onChange={e=>setQuery(e.target.value)} aria-label="Search remedies"/></div>
-  <div className="remedy-index-mode">
-   <button type="button" className={mode==='index'?'active':''} onClick={()=>setMode('index')}>Index</button>
-   <button type="button" className={mode==='compare'?'active':''} onClick={()=>setMode('compare')}><ArrowLeftRight size={13}/>Compare</button>
+  <div className="repertory-input-wrap"><Search size={16} aria-hidden="true"/><input className="repertory-input" value={query} placeholder="Look up a remedy…" onChange={e=>setQuery(e.target.value)} aria-label="Search remedies"/></div>
+  <div className="remedy-index-mode" role="group" aria-label="Remedy view">
+   <button type="button" className={mode==='index'?'active':''} aria-pressed={mode==='index'} onClick={()=>setMode('index')}><List size={14} aria-hidden="true"/>Index</button>
+   <button type="button" className={mode==='compare'?'active':''} aria-pressed={mode==='compare'} onClick={()=>setMode('compare')}><ArrowLeftRight size={14} aria-hidden="true"/>Compare</button>
   </div>
   {mode==='index'?<div className="repertory-results remedy-index-list">
    {names.map(n=>{const inDictionary=BHMS_NAMES.has(n);const allen=allenFor(n);const count=inDictionary?ALL_ENTRIES.filter(e=>e.remedy.name===n).length:(allen?.symptoms.length??0);return <button type="button" className="remedy-index-row" key={n} onClick={()=>{setMode('compare');setLeft(n);}}>
-    <span>{n}{!inDictionary&&<i className="allen-tag">Allen's</i>}</span><span className="small-number">{inDictionary?`${count} indication${count===1?'':'s'}`:`${count} keynotes`}</span></button>;})}
+    <span className="remedy-index-name">{n}{!inDictionary&&<i className="allen-tag">Allen's</i>}</span><span className="small-number">{inDictionary?`${count} indication${count===1?'':'s'}`:`${count} keynotes`}</span></button>;})}
    {names.length===0&&<p className="favorites-empty">No remedy matches “{query}”.</p>}
   </div>:<div className="compare-wrap">
    <div className="compare-pickers">
     <select value={left} onChange={e=>setLeft(e.target.value)} aria-label="First remedy">{REMEDY_NAMES.map(n=><option key={n} value={n}>{n}</option>)}</select>
-    <button type="button" className="compare-swap" aria-label="Swap remedies" onClick={()=>{setLeft(right);setRight(left);}}><ArrowLeftRight size={14}/></button>
+    <button type="button" className="compare-swap" aria-label="Swap remedies" title="Swap remedies" onClick={()=>{setLeft(right);setRight(left);}}><ArrowLeftRight size={16} aria-hidden="true"/></button>
     <select value={right} onChange={e=>setRight(e.target.value)} aria-label="Second remedy">{REMEDY_NAMES.map(n=><option key={n} value={n}>{n}</option>)}</select>
    </div>
    <div className="compare-columns">
