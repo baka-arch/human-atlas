@@ -46,7 +46,11 @@ export default function ProfileApp(){
   if(switching&&profile){
    try{
     const draft=JSON.parse(readProfileData(profile.id,'human-atlas.spotter.v1')??'null');
-    if(draft?.session&&!draft.session.finished&&!window.confirm('Switch local profile? This session will stay saved. Timed examinations keep their deadline.'))return;
+    if(draft?.session&&!draft.session.finished){
+     const timed=draft.session.mode==='Examination'&&Number.isSafeInteger(draft.session.deadline);
+     const message='Switch local profile? This session will stay saved.'+(timed?' The examination timer will keep running until its deadline.':'');
+     if(!window.confirm(message))return;
+    }
    }catch{/* The learning reader handles malformed draft records. */}
   }
   setBusy(true);setError('');

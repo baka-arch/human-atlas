@@ -529,32 +529,21 @@ html.night .desktop-tools button.active{background:var(--accent);color:var(--pri
 .atlas-label{position:absolute;z-index:1;max-width:min(220px,45vw);font-size:var(--text-label);padding:5px 9px;border-radius:var(--radius-chip);background:var(--background);color:var(--foreground);pointer-events:auto}
 .atlas-leader{position:absolute;height:1px;background:var(--foreground);transform-origin:0 0;pointer-events:none}
 
-.learning-panel{position:absolute;right:16px;top:16px;width:min(340px,45vw);max-height:calc(100dvh - 32px);overflow:auto;z-index:30;padding:14px;border-radius:var(--radius-control);background:var(--background);color:var(--foreground);font-size:var(--text-body)}
-.learning-panel :is(h3,h4,fieldset,article,p,nav,details){margin-block:.6rem}
-.learning-panel h3,.learning-panel h4{font-weight:600}
-.learning-panel label{display:block;margin:.5rem 0}
-.learning-panel :is(select,input:not([type=radio])){max-width:100%;color:inherit;background:var(--background);border:1px solid var(--border);border-radius:var(--radius-compact);padding:5px}
-.learning-panel button{padding:6px 9px;border:1px solid var(--border);border-radius:var(--radius-chip);margin:2px}
-.learning-panel button[aria-pressed=true],.learning-panel button[aria-current=step]{outline:2px solid var(--primary)}
-.learning-panel article a{text-decoration:underline}
-@media(max-width:767px) and (orientation:portrait){.learning-panel{inset:auto 8px 8px;width:auto;max-height:48dvh}}
 
 .graphics-setting{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .graphics-setting select{background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius-chip);min-height:44px;padding:0 10px}
 @media(max-width:767px),(max-height:600px) and (orientation:landscape){
  .studio{height:100dvh}
- .tools-menu,.dissection-controls,.learning-panel,.search-panel,.disease-panel{overscroll-behavior:contain}
+ .tools-menu,.dissection-controls,.search-panel,.disease-panel{overscroll-behavior:contain}
  .tools-menu{max-height:calc(100dvh - 96px - env(safe-area-inset-bottom));overflow-y:auto}
- .dissection-controls :is(button,label,summary),.learning-panel :is(button,select,input:not([type=radio])),.top-actions .icon-button{min-height:44px}
+ .dissection-controls :is(button,label,summary),.top-actions .icon-button{min-height:44px}
  .top-actions .icon-button{min-width:44px}
- .learning-panel{bottom:max(8px,env(safe-area-inset-bottom),var(--keyboard-inset,0px));max-height:min(55dvh,calc(100dvh - var(--keyboard-inset,0px) - 16px))}
  .search-panel:focus-within{top:max(8px,env(safe-area-inset-top));max-height:calc(100dvh - var(--keyboard-inset,0px) - 16px);overflow:auto}
- .learning-panel input,.search-panel input{font-size:var(--text-input-touch)}
+ .search-panel input{font-size:var(--text-input-touch)}
  .explode-control [data-slot=slider]{min-height:44px}
 }
 @media(max-width:767px) and (orientation:portrait){
  .tools-menu{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
- .learning-panel{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
 }
 @media(max-width:767px) and (orientation:portrait),(max-width:767px) and (min-height:601px){
  .search-panel:focus-within{top:calc(60px + env(safe-area-inset-top));max-height:calc(100dvh - var(--keyboard-inset,0px) - 68px - env(safe-area-inset-top))}
@@ -562,8 +551,7 @@ html.night .desktop-tools button.active{background:var(--accent);color:var(--pri
 @media(max-width:767px){
  .tools-menu{position:fixed;top:max(72px,calc(env(safe-area-inset-top) + 56px));width:auto}
  .dissection-controls{min-height:0}
- .learning-panel,.tools-menu{overflow-wrap:anywhere}
- .learning-panel select{width:100%}
+ .tools-menu{overflow-wrap:anywhere}
 }
 .historical-notice{display:flex;align-items:flex-start;gap:6px;font-size:var(--text-label);line-height:1.4;color:var(--historical-ink);background:var(--historical-bg);border-radius:var(--radius-chip);padding:6px var(--space-2);margin:var(--space-1) 0}
 .historical-notice svg{flex:none;margin-top:2px}

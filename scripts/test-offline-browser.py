@@ -102,6 +102,7 @@ def run(context, origin):
     }"""), 'The bundled Inter face must load in a new offline page'
     assert page.evaluate("async () => (await fetch('/fonts/Inter-LICENSE.txt')).ok"), 'The font licence must be cached'
     page.get_by_role('button',name='Study & Spotter').click()
+    page.get_by_role('button',name='Study cards',exact=True).click()
     expect(page.get_by_role('article')).to_contain_text('BodyParts3D 4.0')
     page.get_by_role('button',name='Spotter',exact=True).click()
     page.get_by_label('Mode',exact=True).select_option('Examination')

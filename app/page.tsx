@@ -53,10 +53,12 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const [audio,setAudio]=useState(false);
  const mayLeaveStudy=useRef<(()=>boolean)|null>(null);
  const [learning,setLearning]=useState(false);
+ const [assessing,setAssessing]=useState(false);
  const [studyTarget,setStudyTarget]=useState<string[]|null>(null);
+ const [startWithCard,setStartWithCard]=useState(false);
  const learningActive=useRef(false),learningOpener=useRef<HTMLElement|null>(null);
- const openLearning=(trigger:HTMLElement)=>{learningOpener.current=trigger;learningActive.current=true;setLearning(true);closeOverlays();};
- const closeLearning=()=>{learningActive.current=false;setStudyTarget(null);setLearning(false);requestAnimationFrame(()=>{if(learningOpener.current?.isConnected)learningOpener.current.focus();else (detailTitle.current??document.querySelector<HTMLElement>('.layer-presets button'))?.focus();});};
+ const openLearning=(trigger:HTMLElement,startWithCard=false)=>{setStartWithCard(startWithCard);learningOpener.current=trigger;learningActive.current=true;setLearning(true);closeOverlays();};
+ const closeLearning=()=>{learningActive.current=false;setStudyTarget(null);setLearning(false);closeOverlays();requestAnimationFrame(()=>{if(learningOpener.current?.isConnected)learningOpener.current.focus();else (detailTitle.current??document.querySelector<HTMLElement>('.layer-presets button'))?.focus();});};
  const detailTitle=useRef<HTMLHeadingElement>(null);
  const [atlas,setAtlas]=useState<Atlas|null>(null),[state,setState]=useState(initial),[progress,setProgress]=useState(0),[error,setError]=useState(''),[panel,setPanel]=useState<'layers'|'search'|'diseases'|'repertory'|'remedies'|'favorites'|'dissection'|null>(null),[detailTab,setDetailTab]=useState<'anatomy'|'clinical'>('anatomy'),[details,setDetails]=useState(false),[about,setAbout]=useState(false),[query,setQuery]=useState(''),[chosen,setChosen]=useState<Inspection|null>(null);
  const {layout,roomy}=useExplorerLayout(),sheetMode=sheetLayout(layout),sideMode=!sheetMode;
@@ -76,7 +78,6 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  useEffect(()=>{const abort=new AbortController();setProgress(0);setError('');setAtlas(null);setChosen(null);setDetails(false);setState({...initial,visible:DEFAULT_VISIBLE});
   offlineStartup.then(()=>fetch(MODEL_URL,{signal:abort.signal})).then(async r=>{if(!r.ok)throw new Error('The anatomy catalogue could not be loaded.');await verifyNativeResponse(MODEL_URL,r);return r.json();}).then(data=>setAtlas(data as Atlas)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
   return()=>abort.abort();},[]);
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!fullscreen.active&&!learningActive.current&&e.key==='/'&&!document.querySelector('[aria-modal=true]')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)){e.preventDefault();rememberOpener();closeOverlays();setPanel('search');setDetails(false);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[fullscreen.active]);
  const parts=useMemo(()=>new Map(atlas?.parts.map(p=>[p.id,p])),[atlas]);
  const [entries,setEntries]=useState<OrganClinical[]>();
  const [studyError,setStudyError]=useState(false);
@@ -145,9 +146,30 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   if(panel===sectionPanel){setPanel(null);setSection('Explore');}else setPanel(sectionPanel);
   focusTarget()?.focus();
  };
- const openPanel=(next:NonNullable<typeof panel>,trigger:HTMLElement)=>{
-  clinicalOrigin.current=null;rememberOpener(trigger);setDetails(false);closeOverlays();setPanel(p=>p===next?sectionPanel:next);
+ const leaveStudy=()=>{
+  if(mayLeaveStudy.current && !mayLeaveStudy.current())return false;
+  learningActive.current=false;setStudyTarget(null);setLearning(false);
+  return true;
  };
+ const openPanel=(next:NonNullable<typeof panel>,trigger:Element|null,toggle=true)=>{
+  const fromStudy=learningActive.current;
+  if(fromStudy){
+   if(assessing||!leaveStudy())return;
+   setSection('Explore');
+  }
+  clinicalOrigin.current=null;rememberOpener(trigger);setDetails(false);closeOverlays();setPanel(p=>toggle&&!fromStudy&&p===next?sectionPanel:next);
+ };
+ useEffect(()=>{
+  const key=(event:KeyboardEvent)=>{
+   if(fullscreen.active||assessing||event.key!=='/'||event.ctrlKey||event.metaKey||event.altKey||
+     document.querySelector('[aria-modal=true]')||
+     (event.target instanceof HTMLElement&&event.target.closest('input,textarea,[contenteditable=true]')))return;
+   event.preventDefault();
+   openPanel('search',document.activeElement,false);
+  };
+  window.addEventListener('keydown',key);
+  return ()=>window.removeEventListener('keydown',key);
+ },[fullscreen.active,assessing,sectionPanel]);
  useEffect(()=>{
   if(!panel)return;
   if(panel!=='search')document.querySelector<HTMLElement>('[data-open-panel] .panel-heading button')?.focus();
@@ -158,10 +180,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    if(!learning)openLearning(trigger);
    return;
   }
-  if(learning){
-   if(mayLeaveStudy.current && !mayLeaveStudy.current())return;
-   learningActive.current=false;setStudyTarget(null);setLearning(false);
-  }
+  if(learning&&!leaveStudy())return;
   rememberOpener(trigger);closeOverlays();setAbout(false);setDetails(false);
   setSection(next);
   setPanel(next==='Clinical'?'diseases':next==='Materia Medica'?'remedies':null);setRemedyMode('index');
@@ -172,14 +191,13 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  useEffect(()=>{
   const dismiss=(event:Event)=>{
    if(event.defaultPrevented)return;
-   if(learningActive.current){
-    // Learning handles Back in capture phase once its lazy module has mounted.
-    closeLearning();event.preventDefault();return;
-   }
    if(about){setAbout(false);}
    else if(audio){setAudio(false);}
    else if(menu){setMenu(false);document.querySelector<HTMLElement>('.menu-trigger')?.focus();}
    else if(viewsOpen){setViewsOpen(false);document.querySelector<HTMLElement>('.views-toggle')?.focus();}
+   else if(learningActive.current){
+    if(!mayLeaveStudy.current||mayLeaveStudy.current())closeLearning();
+   }
    else if(fullscreen.active){fullscreen.exit();}
    else if(details){setDetails(false);setPanel(sectionPanel);focusTarget()?.focus();}
    else if(panel){closePanel();}
@@ -189,8 +207,8 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   };
   const escape=(event:KeyboardEvent)=>{
    // Dialogs and the combobox own their keyboard dismissal and focus restoration.
-   if(event.key!=='Escape'||about||(details&&!fullscreen.active)||document.querySelector('[aria-modal=true]'))return;
-   if(fullscreen.active||menu||audio||viewsOpen||panel) dismiss(event);
+   if(event.key!=='Escape'||about||(details&&!fullscreen.active&&!learningActive.current)||document.querySelector('[aria-modal=true]'))return;
+   if(fullscreen.active||menu||audio||viewsOpen||(!learningActive.current&&panel)) dismiss(event);
   };
   document.addEventListener('atlas-back',dismiss);
   window.addEventListener('keydown',escape);
@@ -205,10 +223,12 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   {import.meta.env.PROD&&offlineControl}
   <Button variant="ghost" className="core-tool" title={themeLabel} aria-label={themeLabel} onClick={theme.toggle}>{theme.night?<Sun/>:<Moon/>}<span>Theme</span></Button>
   <Button variant="ghost" className="core-tool" title="Local profiles" aria-label="Manage local profiles" onClick={()=>{onManageProfile();closeOverlays();}}><UserRound/><span>{profile.displayName||'Guest profile'}</span></Button>
+  {!learning&&<>
   <Button variant="ghost" title="Repertory matcher" aria-label="Repertory matcher" onClick={e=>openPanel('repertory',e.currentTarget)}><Sparkles/><span>Repertory</span></Button>
   <Button variant="ghost" title={`Exam favorites (${favorites.length})`} aria-label="Exam favorites" onClick={e=>openPanel('favorites',e.currentTarget)}><Star/><span>Favorites ({favorites.length})</span>{favorites.length>0&&<i className="tool-count" aria-hidden="true">{favorites.length}</i>}</Button>
   <Button variant="ghost" title={platformLabel} aria-label={platformLabel} onClick={()=>{setState(s=>({...s,hidePlatform:!s.hidePlatform}));setMenu(false);}}>{state.hidePlatform?<Disc/>:<CircleOff/>}<span>{platformLabel}</span></Button>
   <Button variant="ghost" title="About this atlas" aria-label="About this atlas" onClick={()=>{rememberOpener();closeOverlays();setAbout(true);}}><Info/><span>About this atlas</span></Button>
+  </>}
  </>;
  const openClinicalPanel=(next:'diseases'|'remedies'|'repertory'|'favorites',trigger:HTMLElement)=>{
   const destination=next==='remedies'||next==='repertory'?'Materia Medica':'Clinical';
@@ -254,9 +274,9 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    </label>
   </div>}
   {atlas&&<AnatomyScene atlas={atlas} state={{...state,quality,tintFactor:state.isolate&&originalColours&&!learning?0:.75,...(studyTarget?{selected:studyTarget,isolate:true,explode:0,rotate:false,view:'front' as const}:{}),learning,removed:history.present,plane,annotation:labels&&!learning?chosen?.name:undefined,conceptKey:chosen?.conceptIds.join(','),overlay:fullscreen.active?null:panel,inspectorOpen:learning?!!studyTarget:inspectorOpen}} onSelect={learning?()=>{}:choosePart} onChunks={(states,retry)=>{setChunks(states);retryChunk.current=retry;setProgress(Math.round(100*states.filter(s=>s==='resident').length/states.length));}} onError={setError}/>}
-  {learning&&atlas&&<StudyContent><Learning atlas={atlas} parts={parts} chunks={error?[]:chunks} visible={state.visible} removed={history.present} isolated={state.isolate?state.selected:null} clipped={plane.enabled} initialId={chosen?.meshId??chosen?.conceptIds[0]} onTarget={setStudyTarget} close={closeLearning} mayLeave={mayLeaveStudy}/></StudyContent>}
+  {learning&&atlas&&<StudyContent><Learning atlas={atlas} parts={parts} chunks={error?[]:chunks} visible={state.visible} removed={history.present} isolated={state.isolate?state.selected:null} clipped={plane.enabled} startWithCard={startWithCard} initialId={chosen?.meshId??chosen?.conceptIds[0]} onTarget={setStudyTarget} onAssessmentChange={setAssessing} close={closeLearning} mayLeave={mayLeaveStudy}/></StudyContent>}
   <Shell destination={learning?'Study':section} navigate={navigate} name={profile.displayName??''} canStudy={!!atlas}
-    search={trigger=>openPanel('search',trigger)} searching={panel==='search'} menu={menu}
+    search={trigger=>openPanel('search',trigger)} searching={!learning&&panel==='search'} searchDisabled={assessing} menu={menu}
     toggleMenu={()=>{setMenu(!menu);setAudio(false);setViewsOpen(false);}} audio={audio}
     toggleAudio={open=>{setAudio(open);setMenu(false);setViewsOpen(false);}} tools={tools} navLast={layout==='phone'}/>
   {!learning&&<><div className="vignette"/>
@@ -296,7 +316,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   </>}
   {progress<100&&!error&&<div className="loading glass" role="status"><Activity size={18}/><div><strong>Preparing the anatomy</strong><span>{progress}% · {chunks.filter(s=>s==='pending').length} chunks pending · Loading {atlas?.parts.length.toLocaleString()??'2,234'} pieces</span>{chunks.map((status,i)=>status==='failed'&&<Button key={i} onClick={()=>retryChunk.current(i)}>Retry chunk {i+1}</Button>)}<div className="loading-track"><i style={{width:`${progress}%`}}/></div></div></div>}
   {error&&<div className="loading glass error" role="alert"><p>{error}</p>{!navigator.onLine&&<p className="offline-hint">You appear to be offline. Reconnect and select “Download for offline” to store the anatomy on this device.</p>}<Button variant="ghost" onClick={()=>location.reload()}>Reload viewer</Button></div>}
-  <Sheet open={inspectorOpen} modal={false} disablePointerDismissal onOpenChange={open=>{setDetails(open);if(!open){if(!panel)setSection('Explore');focusTarget()?.focus();}}}><SheetContent finalFocus={()=>learningActive.current||resetClosedDetail.current||document.querySelector('[data-open-panel]')?false:focusTarget()} initialFocus={()=>fullscreen.restoringFocus.current?false:detailTitle.current} container={studio} data-detent={sheetMode?detent:undefined} data-collapsed={sideMode&&inspectorCollapsed||undefined} className={`detail-sheet inspector glass ${state.isolate?'is-isolated':''}`} showCloseButton={true}>{sheetMode&&<div className="sheet-grabber" aria-hidden="true" onPointerDown={e=>startSheetDrag(e,setDetent)}/>}<div className="detail-header" onPointerDown={sheetMode?e=>startSheetDrag(e,setDetent):undefined}><div className="eyebrow"><span className="detail-accent" style={{background:system?.color}}/>{chosen?.conceptIds.length ? system?.name??'ANATOMY' : 'CLINICAL STUDY ONLY'}</div><SheetTitle ref={detailTitle} tabIndex={-1} className="structure-title">{chosen?.name}</SheetTitle><p className="detail-meta">{chosen?.conceptIds.length?`${state.selected.length.toLocaleString()} ${state.selected.length===1?'piece':'pieces'}`:'No 3D target'}</p><div className="detail-actions"><Button className={`primary-action ${state.isolate?'active':''}`} aria-label={isolateLabel} title={isolateLabel} disabled={!selectedParts.some(p=>!history.present.has(p.id))} onClick={()=>setState(s=>({...s,isolate:s.selected.length>0&&!s.isolate,explode:0}))}><Focus size={17}/><span>{state.isolate?'Show surrounding':'Isolate'}</span></Button><Button variant="ghost" className="study-card-action" disabled={!chosen?.conceptIds.length} onClick={e=>openLearning(e.currentTarget)}><GraduationCap size={17}/>Study card</Button><Button variant="ghost" className="secondary-action" onClick={()=>{setState(s=>({...s,selected:[],isolate:false}));setDetails(false);}}>Clear selection</Button></div>{sheetMode?<Button variant="ghost" className="inspector-toggle icon-button" aria-label={detent==='full'?'Collapse details':'Expand details'} title={detent==='full'?'Collapse details':'Expand details'} aria-keyshortcuts="ArrowUp ArrowDown" onClick={()=>setDetent(d=>d==='full'?'peek':nextDetent(d,1))} onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();setDetent(d=>nextDetent(d,e.key==='ArrowUp'?1:-1));}}}>{detent==='full'?<ChevronDown size={18}/>:<ChevronUp size={18}/>}</Button>:<Button variant="ghost" className="inspector-toggle icon-button" aria-expanded={!inspectorCollapsed} aria-label={inspectorCollapsed?'Show inspector':'Collapse inspector'} title={inspectorCollapsed?'Show inspector':'Collapse inspector'} onClick={()=>setInspectorCollapsed(c=>!c)}>{inspectorCollapsed?<PanelRightOpen size={18}/>:<PanelRightClose size={18}/>}</Button>}</div><div className="detail-body" inert={(sheetMode&&detent==='peek')||(sideMode&&inspectorCollapsed)}>{selectedParts.some(p=>history.present.has(p.id))&&<p role="status">{selectedParts.filter(p=>history.present.has(p.id)).length} selected pieces removed by dissection</p>}{plane.enabled&&<p>Active section: {plane.orientation}</p>}{selectedParts.some(p=>chunks[p.chunk]!=='resident')&&<p role="status">{selectedParts.filter(p=>chunks[p.chunk]==='resident').length} of {selectedParts.length} selected pieces loaded · {selectedParts.filter(p=>chunks[p.chunk]==='failed').length} unavailable</p>}<Tabs value={detailTab} onValueChange={v=>setDetailTab(v as 'anatomy'|'clinical')} className="detail-tabs"><TabsList className="detail-tab-list"><TabsTrigger value="anatomy" disabled={!chosen?.conceptIds.length}>Anatomy</TabsTrigger><TabsTrigger value="clinical">Clinical &amp; Materia Medica</TabsTrigger></TabsList><TabsContent value="anatomy"><div className="detail-scroll" key={`${chosen?.conceptIds.join(', ')}-${state.isolate}`}><SheetDescription className="structure-description">{chosen&&selected?explanation(chosen.name,selected.system):''}</SheetDescription>{chosen&&!EXPLANATIONS[chosen.name.toLowerCase()]&&<span className="context-note">System overview · structure identified from source anatomy</span>}{chosen&&selected&&(()=>{const record=explanationRecord(chosen.name,selected.system);return record?.sources.length?<p className="context-note anatomy-sources" role="note">Sources: {record.sources.map((source,i)=><span key={source.work}>{i>0&&' · '}{source.url?<a href={source.url} target="_blank" rel="noreferrer">{source.work}</a>:source.work}</span>)}. {ANATOMY_NOTICE}</p>:null;})()}<div className="structure-meta"><span>Atlas reference<strong>{chosen?.conceptIds.join(', ')}</strong></span><span>Selected pieces<strong>{state.selected.length.toLocaleString()}</strong></span></div>{selectedParts.length>1&&<div className="member-list"><h3>Included structures</h3>{selectedParts.slice(0,50).map(p=><Button variant="ghost" key={p.id} onClick={()=>choosePart(p.id)}><span>{p.name}</span><ChevronRight size={14}/></Button>)}{selectedParts.length>50&&<p>And {selectedParts.length-50} more modeled pieces.</p>}</div>}<a className="source-link" href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noreferrer">View anatomical source <ArrowUpRight size={14}/></a></div></TabsContent><TabsContent value="clinical"><div className="detail-scroll clinical-scroll"><SheetDescription className="sr-only">Clinical pathology and homeopathic materia medica for the selected organ.</SheetDescription>{chosen && !chosen.conceptIds.length && <p className="disease-note">Clinical study only. No verified 3D target is available for this record in this atlas.</p>}{!entries?studyStatus:<StudyContent><ClinicalPanel key={JSON.stringify([chosen?.name,chosen?.pathology])} organName={chosen?.name} clinical={chosen?.clinical??navigation.forConcept(chosen?.conceptIds[0])} pathology={chosen?.pathology} links={clinicalLinks}/></StudyContent>}</div></TabsContent></Tabs></div></SheetContent></Sheet>
+  <Sheet open={inspectorOpen} modal={false} disablePointerDismissal onOpenChange={open=>{setDetails(open);if(!open){if(!panel)setSection('Explore');focusTarget()?.focus();}}}><SheetContent finalFocus={()=>learningActive.current||resetClosedDetail.current||document.querySelector('[data-open-panel]')?false:focusTarget()} initialFocus={()=>fullscreen.restoringFocus.current?false:detailTitle.current} container={studio} data-detent={sheetMode?detent:undefined} data-collapsed={sideMode&&inspectorCollapsed||undefined} className={`detail-sheet inspector glass ${state.isolate?'is-isolated':''}`} showCloseButton={true}>{sheetMode&&<div className="sheet-grabber" aria-hidden="true" onPointerDown={e=>startSheetDrag(e,setDetent)}/>}<div className="detail-header" onPointerDown={sheetMode?e=>startSheetDrag(e,setDetent):undefined}><div className="eyebrow"><span className="detail-accent" style={{background:system?.color}}/>{chosen?.conceptIds.length ? system?.name??'ANATOMY' : 'CLINICAL STUDY ONLY'}</div><SheetTitle ref={detailTitle} tabIndex={-1} className="structure-title">{chosen?.name}</SheetTitle><p className="detail-meta">{chosen?.conceptIds.length?`${state.selected.length.toLocaleString()} ${state.selected.length===1?'piece':'pieces'}`:'No 3D target'}</p><div className="detail-actions"><Button className={`primary-action ${state.isolate?'active':''}`} aria-label={isolateLabel} title={isolateLabel} disabled={!selectedParts.some(p=>!history.present.has(p.id))} onClick={()=>setState(s=>({...s,isolate:s.selected.length>0&&!s.isolate,explode:0}))}><Focus size={17}/><span>{state.isolate?'Show surrounding':'Isolate'}</span></Button><Button variant="ghost" className="study-card-action" disabled={!chosen?.conceptIds.length} onClick={e=>openLearning(e.currentTarget,true)}><GraduationCap size={17}/>Study card</Button><Button variant="ghost" className="secondary-action" onClick={()=>{setState(s=>({...s,selected:[],isolate:false}));setDetails(false);}}>Clear selection</Button></div>{sheetMode?<Button variant="ghost" className="inspector-toggle icon-button" aria-label={detent==='full'?'Collapse details':'Expand details'} title={detent==='full'?'Collapse details':'Expand details'} aria-keyshortcuts="ArrowUp ArrowDown" onClick={()=>setDetent(d=>d==='full'?'peek':nextDetent(d,1))} onKeyDown={e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();setDetent(d=>nextDetent(d,e.key==='ArrowUp'?1:-1));}}}>{detent==='full'?<ChevronDown size={18}/>:<ChevronUp size={18}/>}</Button>:<Button variant="ghost" className="inspector-toggle icon-button" aria-expanded={!inspectorCollapsed} aria-label={inspectorCollapsed?'Show inspector':'Collapse inspector'} title={inspectorCollapsed?'Show inspector':'Collapse inspector'} onClick={()=>setInspectorCollapsed(c=>!c)}>{inspectorCollapsed?<PanelRightOpen size={18}/>:<PanelRightClose size={18}/>}</Button>}</div><div className="detail-body" inert={(sheetMode&&detent==='peek')||(sideMode&&inspectorCollapsed)}>{selectedParts.some(p=>history.present.has(p.id))&&<p role="status">{selectedParts.filter(p=>history.present.has(p.id)).length} selected pieces removed by dissection</p>}{plane.enabled&&<p>Active section: {plane.orientation}</p>}{selectedParts.some(p=>chunks[p.chunk]!=='resident')&&<p role="status">{selectedParts.filter(p=>chunks[p.chunk]==='resident').length} of {selectedParts.length} selected pieces loaded · {selectedParts.filter(p=>chunks[p.chunk]==='failed').length} unavailable</p>}<Tabs value={detailTab} onValueChange={v=>setDetailTab(v as 'anatomy'|'clinical')} className="detail-tabs"><TabsList className="detail-tab-list"><TabsTrigger value="anatomy" disabled={!chosen?.conceptIds.length}>Anatomy</TabsTrigger><TabsTrigger value="clinical">Clinical &amp; Materia Medica</TabsTrigger></TabsList><TabsContent value="anatomy"><div className="detail-scroll" key={`${chosen?.conceptIds.join(', ')}-${state.isolate}`}><SheetDescription className="structure-description">{chosen&&selected?explanation(chosen.name,selected.system):''}</SheetDescription>{chosen&&!EXPLANATIONS[chosen.name.toLowerCase()]&&<span className="context-note">System overview · structure identified from source anatomy</span>}{chosen&&selected&&(()=>{const record=explanationRecord(chosen.name,selected.system);return record?.sources.length?<p className="context-note anatomy-sources" role="note">Sources: {record.sources.map((source,i)=><span key={source.work}>{i>0&&' · '}{source.url?<a href={source.url} target="_blank" rel="noreferrer">{source.work}</a>:source.work}</span>)}. {ANATOMY_NOTICE}</p>:null;})()}<div className="structure-meta"><span>Atlas reference<strong>{chosen?.conceptIds.join(', ')}</strong></span><span>Selected pieces<strong>{state.selected.length.toLocaleString()}</strong></span></div>{selectedParts.length>1&&<div className="member-list"><h3>Included structures</h3>{selectedParts.slice(0,50).map(p=><Button variant="ghost" key={p.id} onClick={()=>choosePart(p.id)}><span>{p.name}</span><ChevronRight size={14}/></Button>)}{selectedParts.length>50&&<p>And {selectedParts.length-50} more modeled pieces.</p>}</div>}<a className="source-link" href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noreferrer">View anatomical source <ArrowUpRight size={14}/></a></div></TabsContent><TabsContent value="clinical"><div className="detail-scroll clinical-scroll"><SheetDescription className="sr-only">Clinical pathology and homeopathic materia medica for the selected organ.</SheetDescription>{chosen && !chosen.conceptIds.length && <p className="disease-note">Clinical study only. No verified 3D target is available for this record in this atlas.</p>}{!entries?studyStatus:<StudyContent><ClinicalPanel key={JSON.stringify([chosen?.name,chosen?.pathology])} organName={chosen?.name} clinical={chosen?.clinical??navigation.forConcept(chosen?.conceptIds[0])} pathology={chosen?.pathology} links={clinicalLinks}/></StudyContent>}</div></TabsContent></Tabs></div></SheetContent></Sheet>
   <Sheet open={!learning&&about} onOpenChange={setAbout}><SheetContent finalFocus={()=>document.querySelector('[data-open-panel]')?false:focusTarget()} className="about-sheet glass"><div className="eyebrow">SOURCE & SCOPE</div><SheetTitle className="structure-title">A body, revealed.</SheetTitle><SheetDescription>Explore the adult male reference anatomy from BodyParts3D.</SheetDescription><div className="about-copy"><label className="graphics-setting">Graphics quality <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}>{qualityModes.map(mode=><option key={mode}>{mode}</option>)}</select></label><p><strong>Male · BodyParts3D</strong><br/>2,234 individual meshes and 3,432 named concepts from an adult male reference anatomy.</p><p>This reference does not contain every human structure or variation. Named concepts can contain multiple pieces; each source mesh is rendered once.</p><p>Colors and system groupings are designed for exploration. The geometry is simplified for the web, and short explanations provide general educational context. This is an anatomical reference, not a diagnostic or surgical tool.</p><HistoricalNotice/><h3>Source</h3><p>BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.</p><a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html" target="_blank" rel="noreferrer">Dataset license <ArrowUpRight size={14}/></a><a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html" target="_blank" rel="noreferrer">Original geometry & metadata <ArrowUpRight size={14}/></a><a href="https://academic.oup.com/nar/article/37/suppl_1/D782/1000752" target="_blank" rel="noreferrer">Read the source publication <ArrowUpRight size={14}/></a></div></SheetContent></Sheet>
  </main>;
 }
