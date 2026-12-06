@@ -6,6 +6,7 @@
 /* Plain CSS, not markup: its container queries would otherwise generate utility classes. */
 @source not "./explorer.css";
 @source not "./clinical.css";
+@source not "./profiles.css";
 @custom-variant dark (&:is(.dark *));
 /* Clinical Immersion foundations. Component geometry and responsive breakpoints
    stay in the rules below. All theme-dependent roles are defined here. */
@@ -347,7 +348,6 @@ html.night .explode-label output{background:var(--muted);border-color:var(--bord
 html.night .structure-description{color:var(--muted-foreground)!important}
 html.night .structure-meta{color:var(--muted-foreground)}
 html.night .panel-heading .small-number{background:var(--muted);color:var(--muted-foreground)}html.night .clinical-index,html.night .disease-group h3{color:var(--muted-foreground)}
-.profile-sheet button[class~=bg-primary]{color:var(--primary-foreground)}
 
 /* Multi-symptom builder */
 .symptom-builder{display:flex;flex-direction:column;gap:9px}
@@ -578,53 +578,15 @@ html.night .historical-notice,html.night .provenance-badge{background:var(--hist
 html.night .provenance-badge.reviewed-medical{background:var(--success-bg);color:var(--success-ink)}
 html.night .provenance-page{color:var(--subtle-foreground)}
 
-/* Local profile entry */
+/* Local profile entry: welcome, profile sheet and pilot account live in app/profiles.css. */
 .profile-app{width:100%;height:100%}
-.profile-welcome{overflow:auto;display:grid;grid-template-rows:1fr auto;place-items:center;padding:max(28px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(54px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));background:var(--background);color:var(--primary)}
-.welcome-layout{display:grid;grid-template-columns:1fr 1fr;gap:clamp(var(--space-8),7vw,110px);align-items:center;width:min(1040px,100%)}
-.welcome-brand{display:inline-flex;align-items:center;gap:14px;font-size:var(--text-title);font-weight:600;color:inherit;text-decoration:none;margin-bottom:40px}
-.welcome-brand img{border-radius:var(--radius-panel)}
-.welcome-intro h1{font-size:var(--text-display);line-height:1.08;letter-spacing:-.04em;margin:0 0 var(--space-6);max-width:520px;font-weight:500}
-.welcome-intro p{font-size:var(--text-input-touch);line-height:1.65;max-width:380px;color:var(--muted-foreground);margin:var(--space-3) 0}
-.welcome-intro .welcome-lead{font-size:var(--text-title);color:inherit}
-.welcome-form{border:1px solid var(--surface);border-radius:var(--radius-sheet);padding:clamp(22px,4vw,40px);box-shadow:var(--shadow-raised);background:var(--surface)}
-.welcome-form>svg{color:var(--primary);margin-bottom:var(--space-4)}
-.welcome-form h2{font-size:var(--text-display);letter-spacing:-.03em;margin:0 0 var(--space-3);font-weight:500}
-.welcome-form p{font-size:var(--text-body);line-height:1.65;color:var(--muted-foreground);margin:0 0 25px}
-.welcome-form label,.profile-sheet label{display:block;font-size:var(--text-body);font-weight:500;margin:var(--space-3) 0 var(--space-2)}
-.welcome-form label span{font-weight:400;color:var(--muted-foreground)}
-.welcome-form input,.profile-sheet input{width:100%;min-width:0;min-height:48px;padding:var(--space-3) 14px;border-radius:var(--radius-control);background:var(--surface);border:1px solid var(--input);color:inherit;font:inherit;font-size:var(--text-input-touch)}
-.welcome-form input:focus-visible,.profile-sheet input:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
-.welcome-form .profile-primary{width:100%;margin-top:var(--space-6);min-height:48px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);display:flex;justify-content:space-between;padding:var(--space-3) 18px}
-.welcome-form .profile-guest{width:100%;min-height:48px;margin-top:var(--space-2)}
-.welcome-theme{justify-self:end;align-self:end;font-size:var(--text-control);min-height:44px;padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);color:inherit;background:transparent}
-.profile-sheet{width:min(420px,100vw)!important;max-width:none!important;padding:28px!important;overflow-y:auto;overscroll-behavior:contain;gap:var(--space-5)!important}
-.profile-sheet form button{min-height:44px;margin-top:var(--space-3)}
-.profile-list{display:grid;gap:var(--space-2);margin:var(--space-5) 0}
-.profile-list button{min-height:48px;justify-content:flex-start;gap:10px;white-space:normal;text-align:left;overflow-wrap:anywhere}
-.profile-list button[aria-pressed=true]{border:1px solid var(--primary);background:var(--hover-fill);opacity:1}
-.profile-current{margin-left:auto;font-size:var(--text-label);color:var(--primary)}
-.profile-error{color:var(--destructive)!important;margin-top:var(--space-3)!important}
-.profile-storage-warning{position:fixed;z-index:70;bottom:0;left:0;right:0;padding:var(--space-2) var(--space-4);font-size:var(--text-control);background:var(--historical-bg);color:var(--historical-ink);text-align:center}
-html.night .welcome-form{background:var(--surface);border-color:var(--border)}
-html.night .welcome-intro p,html.night .welcome-form p,html.night .welcome-form label span{color:var(--muted-foreground)}
-html.night .welcome-form input,html.night .profile-sheet input{background:var(--muted);color:var(--foreground);border-color:var(--input)}
-@media(max-width:767px){.welcome-layout{grid-template-columns:1fr;gap:28px;max-width:450px}.welcome-brand{margin-bottom:var(--space-6)}.welcome-intro h1{font-size:var(--text-display);margin-bottom:var(--space-4)}.welcome-intro .welcome-lead{font-size:var(--text-title)}.welcome-intro p{font-size:var(--text-body)}.welcome-form{border-radius:var(--radius-panel)}.welcome-form>svg{display:none}.profile-sheet{padding:22px max(22px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left))!important}}
-@media(max-height:600px) and (orientation:landscape){.welcome-layout{grid-template-columns:1fr 1fr;max-width:1000px;gap:var(--space-6)}.welcome-brand{margin-bottom:var(--space-4)}.welcome-intro h1{font-size:var(--text-display)}.welcome-form{padding:22px}.profile-sheet{height:100dvh!important}}
 .desktop-tools .profile-trigger span{display:none}
 .tools-menu .profile-trigger span{white-space:normal;overflow-wrap:anywhere}
-.profile-welcome{height:calc(100dvh - var(--keyboard-inset,0px));align-items:safe center}
-.profile-sheet{height:calc(100dvh - var(--keyboard-inset,0px))!important;max-height:calc(100dvh - var(--keyboard-inset,0px))}
-.profile-sheet [data-slot=sheet-title]{color:inherit}
-html.night .profile-sheet,html.night .profile-sheet button:not([class~=bg-primary]){color:var(--foreground)}
-html.night .profile-sheet button[class~=bg-primary]{color:var(--primary-foreground)}
-html.night .profile-sheet [data-slot=sheet-description]{color:var(--muted-foreground)}
-html.night .profile-current{color:var(--primary)}
 .anatomy-sources a{text-decoration:underline;text-underline-offset:2px}
 
 html,body{background:var(--background);color:var(--foreground)}
 
-.about-sheet,.profile-sheet{border-radius:var(--radius-sheet)}
+.about-sheet{border-radius:var(--radius-sheet)}
 
 .top-actions button,.primary-action,.secondary-action,.view-controls button,.anatomy-choice [data-slot=select-trigger],.search-panel [data-slot=input-group],.quiz-toggle,.repertory-chips button{border-radius:var(--radius-pill)}
 

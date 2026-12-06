@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
-from browser_profile import complete_onboarding, profile_key
+from browser_profile import complete_onboarding, profile_key, audit_surface, assert_focus_ring, REFERENCE_VIEWPORTS
 
 root = Path(sys.argv[1]).resolve()
 origin = 'https://pilot.example.org'
@@ -268,5 +268,82 @@ with sync_playwright() as pw:
     restart_signed_out()
     assert calls.count('token')==2, 'Cleared OAuth callback was exchanged again'
     print('Native bridge sign-out passed offline, after HTTP 503 and during a held refresh. Learning data preserved.')
+    # Clinical Immersion Phase 7 presentation of the pilot account, with the same
+    # synthetic auth server. These are simulated states, not live provider checks.
+    user['email']='student@example.org'
+    for theme in ('day','night'):
+        context=browser.new_context(service_workers='block',viewport={'width':1440,'height':900},reduced_motion='reduce')
+        context.add_init_script("if(!localStorage.getItem('bhms-theme'))localStorage.setItem('bhms-theme','%s')"%theme)
+        context.route('**/*',respond)
+        page=context.new_page()
+        page.goto(origin+'/')
+        complete_onboarding(page)
+        direct=page.get_by_role('button',name='Manage local profiles',exact=True)
+        if not direct.first.is_visible():
+            page.get_by_role('button',name='Study tools menu',exact=True).click()
+        page.get_by_role('button',name='Manage local profiles',exact=True).first.click()
+        account=page.get_by_role('region',name='Optional account')
+        expect(account).to_be_visible()
+        def audit(state):
+            for width,height in REFERENCE_VIEWPORTS:
+                page.set_viewport_size({'width':width,'height':height})
+                page.wait_for_timeout(100)
+                audit_surface(page,'.profile-sheet',f'account {state} {width}x{height} {theme}')
+            page.set_viewport_size({'width':1440,'height':900})
+        audit('signed out')
+        assert_focus_ring(page,page.get_by_label('Email address'),'email field '+theme)
+        # Offline: a notice appears, nothing is disabled (sign-in still reports its own failure).
+        context.set_offline(True)
+        expect(account.get_by_text('You are offline.',exact=False)).to_be_visible()
+        expect(page.get_by_role('button',name='Send email code')).to_be_enabled()
+        expect(page.get_by_role('button',name='Continue with Google')).to_be_enabled()
+        audit('offline')
+        context.set_offline(False)
+        expect(account.get_by_text('You are offline.',exact=False)).to_have_count(0)
+        # Loading: a held request marks the section busy and disables every action.
+        held=[]
+        page.route(api+'/auth/v1/otp*',lambda route:held.append(route))
+        page.get_by_label('Email address').fill(user['email'])
+        page.get_by_role('button',name='Send email code').click()
+        expect(account).to_have_attribute('aria-busy','true')
+        expect(page.get_by_role('button',name='Send email code')).to_be_disabled()
+        expect(page.get_by_role('button',name='Continue with Google')).to_be_disabled()
+        expect(account.locator('.account-spinner')).to_have_count(1)
+        assert page.evaluate("getComputedStyle(document.querySelector('.account-spinner')).animationName")=='none', 'Reduced motion must stop the spinner'
+        for _ in range(200):
+            if held: break
+            page.wait_for_timeout(50)
+        assert len(held)==1, held
+        held[0].fulfill(json={})
+        page.unroute(api+'/auth/v1/otp*')
+        expect(page.get_by_label('One-time code')).to_be_visible()
+        expect(account).to_have_attribute('aria-busy','false')
+        expect(page.get_by_label('Email address')).to_have_attribute('readonly','')
+        expect(account.get_by_role('status')).to_have_text('Check your email for a one-time code.')
+        audit('code sent')
+        # Error: a rejected code is announced in the error tone and marks the field invalid.
+        page.route(api+'/auth/v1/verify*',lambda route:route.fulfill(status=400,json={'error':'invalid'}))
+        page.get_by_label('One-time code').fill('000000')
+        page.get_by_role('button',name='Verify code').click()
+        status=account.get_by_role('status')
+        expect(status).to_contain_text('Account action could not be completed')
+        expect(status).to_have_attribute('data-tone','error')
+        expect(page.get_by_label('One-time code')).to_have_attribute('aria-invalid','true')
+        audit('error')
+        page.unroute(api+'/auth/v1/verify*')
+        # Cancellation: Change email returns to an editable address with no code field.
+        page.get_by_role('button',name='Change email').click()
+        expect(page.get_by_label('One-time code')).to_have_count(0)
+        expect(page.get_by_label('Email address')).not_to_have_attribute('readonly','')
+        page.get_by_role('button',name='Send email code').click()
+        page.get_by_label('One-time code').fill('654321')
+        page.get_by_role('button',name='Verify code').click()
+        expect(page.get_by_text('Signed in as '+user['email'],exact=True)).to_be_visible()
+        expect(status).not_to_have_attribute('data-tone','error')
+        audit('signed in')
+        page.get_by_role('button',name='Sign out or switch account').click()
+        expect(page.get_by_role('button',name='Send email code')).to_be_enabled()
+        context.close()
+    print('Phase 7 account presentation (simulated): 8 viewports x 2 themes in signed-out, offline, code-sent, error and signed-in states; busy, error tone, cancellation and reduced-motion spinner.')
     browser.close()
 print('Mock OTP, Google S256 exchange, account switch, memory-only session, late identity response, rejected callbacks, replay and Android bridge restart passed.')

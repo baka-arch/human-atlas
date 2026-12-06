@@ -14,3 +14,50 @@ def profile_key(page,logical):
     profile_id=page.locator('[data-profile-id]').get_attribute('data-profile-id')
     assert profile_id, 'Expected an active local profile'
     return f'human-atlas.profile.v1.{profile_id}.{logical}'
+
+
+SURFACE_AUDIT = """(selector)=>{
+    const root=document.querySelector(selector);
+    if(!root)return {missing:true};
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+    const context=canvas.getContext('2d');
+    const rgba=color=>{context.clearRect(0,0,1,1);context.fillStyle=color;context.fillRect(0,0,1,1);return [...context.getImageData(0,0,1,1).data];};
+    const blend=(under,over)=>under.map((v,i)=>v*(1-over[3]/255)+over[i]*over[3]/255);
+    const luminance=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+    const shown=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden';};
+    const problems=[];
+    const bounds=root.getBoundingClientRect();
+    if(bounds.left<-0.5||bounds.right>innerWidth+0.5)problems.push({outside:[bounds.left,bounds.right,innerWidth]});
+    if(root.scrollWidth>root.clientWidth+1)problems.push({overflowX:root.scrollWidth-root.clientWidth});
+    for(const e of root.querySelectorAll('button,input,a[href]')){
+        if(!shown(e))continue;
+        const r=e.getBoundingClientRect();
+        if(r.height<43.5||r.width<43.5)problems.push({target:e.getAttribute('aria-label')||e.textContent.trim()||e.id,w:r.width,h:r.height});
+        if(r.right>bounds.right+0.5||r.left<bounds.left-0.5)problems.push({clipped:e.textContent.trim()||e.id});
+    }
+    for(const e of root.querySelectorAll('h1,h2,h3,p,label,button,input,[data-slot=sheet-title],[data-slot=sheet-description],.profile-name,.profile-current,.account-badge')){
+        if(!shown(e)||!(e.textContent.trim()||e.value))continue;
+        let background=[255,255,255];const chain=[];
+        for(let n=e;n;n=n.parentElement)chain.unshift(n);
+        for(const n of chain)background=blend(background,rgba(getComputedStyle(n).backgroundColor));
+        const foreground=blend(background,rgba(getComputedStyle(e).color));
+        const a=luminance(foreground),b=luminance(background),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+        if(ratio<4.5)problems.push({contrast:(e.textContent.trim()||e.value).slice(0,40),ratio:Math.round(ratio*100)/100});
+    }
+    return {problems,overflowPage:document.documentElement.scrollWidth>innerWidth};
+}"""
+
+REFERENCE_VIEWPORTS=[(1440,900),(1280,768),(834,1112),(768,1024),(390,844),(844,390),(800,360),(320,568)]
+
+
+def audit_surface(page,selector,label):
+    """Viewport fit, 44px targets, no sideways overflow and AA text contrast for one surface."""
+    result=page.evaluate(SURFACE_AUDIT,selector)
+    assert not result.get('missing'),(label,'missing',selector)
+    assert not result['problems'] and not result['overflowPage'],(label,result)
+
+
+def assert_focus_ring(page,locator,label):
+    locator.focus()
+    style=page.evaluate("""e=>{const s=getComputedStyle(e);return {style:s.outlineStyle,width:parseFloat(s.outlineWidth)}}""",locator.element_handle())
+    assert style['style']!='none' and style['width']>=2,(label,style)

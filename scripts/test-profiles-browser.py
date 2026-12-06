@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 from playwright.sync_api import sync_playwright, expect
-from browser_profile import complete_onboarding, profile_key
+from browser_profile import complete_onboarding, profile_key, audit_surface, assert_focus_ring, REFERENCE_VIEWPORTS
 
 origin=sys.argv[1].rstrip('/')
 with sync_playwright() as pw:
@@ -221,6 +221,70 @@ with sync_playwright() as pw:
         expect(denied.get_by_role('alert')).to_be_visible()
         denied.get_by_role('button',name='Continue for this visit',exact=True).click()
         expect(denied.locator('[data-atlas-entry="viewer"]')).to_be_visible()
+        # Clinical Immersion Phase 7 presentation: welcome and profile manager at the
+        # eight reference viewports in both themes. Geometry is irrelevant here.
+        long_name='Alexandria Catherine Montgomery-Wellington Smythe'
+        for theme in ('day','night'):
+            ui_context=browser.new_context(viewport={'width':1440,'height':900},reduced_motion='reduce')
+            ui_context.add_init_script("if(!localStorage.getItem('bhms-theme'))localStorage.setItem('bhms-theme','%s')"%theme)
+            ui=ui_context.new_page()
+            ui.route('**/models/**',lambda route:route.abort())
+            ui.goto(origin,wait_until='domcontentloaded')
+            expect(ui.get_by_role('heading',name='Welcome to Human Atlas',exact=True)).to_be_visible()
+            assert ('night' in (ui.locator('html').get_attribute('class') or ''))==(theme=='night')
+            for width,height in REFERENCE_VIEWPORTS:
+                ui.set_viewport_size({'width':width,'height':height})
+                label=f'welcome {width}x{height} {theme}'
+                audit_surface(ui,'.welcome-bar',label)
+                audit_surface(ui,'.welcome-form',label)
+                audit_surface(ui,'.welcome-intro',label)
+            field=ui.get_by_label('Preferred display name',exact=False)
+            assert_focus_ring(ui,field,'welcome name '+theme)
+            ui.keyboard.press('Tab')
+            expect(ui.get_by_role('button',name='Start exploring',exact=True)).to_be_focused()
+            assert_focus_ring(ui,ui.get_by_role('button',name='Start exploring',exact=True),'welcome primary '+theme)
+            field.fill(long_name)
+            assert len(field.input_value())==40
+            field.press('Enter')
+            expect(ui.locator('[data-atlas-entry="viewer"]')).to_be_visible()
+            def open_manager():
+                direct=ui.get_by_role('button',name='Manage local profiles',exact=True)
+                if not direct.first.is_visible():
+                    ui.get_by_role('button',name='Study tools menu',exact=True).click()
+                ui.get_by_role('button',name='Manage local profiles',exact=True).first.click()
+                expect(ui.get_by_role('dialog',name='Local profiles')).to_be_visible()
+            open_manager()
+            ui.get_by_label('New local profile',exact=True).fill('Bob')
+            ui.get_by_role('button',name='Add local profile',exact=True).click()
+            expect(ui.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+            open_manager()
+            sheet=ui.locator('.profile-sheet')
+            # Deletion is intentionally not part of Phase 7: no control may remove a profile.
+            names=sheet.get_by_role('button').all_inner_texts()+[b.get_attribute('aria-label') or '' for b in sheet.get_by_role('button').all()]
+            assert not any(word in n.lower() for n in names for word in ('delete','remove')),names
+            for width,height in REFERENCE_VIEWPORTS:
+                ui.set_viewport_size({'width':width,'height':height})
+                ui.wait_for_timeout(100)
+                label=f'profile sheet {width}x{height} {theme}'
+                audit_surface(ui,'.profile-sheet',label)
+                rows=ui.evaluate("""()=>[...document.querySelectorAll('.profile-sheet .profile-list [data-slot=button]')].map(row=>{
+                    const r=row.getBoundingClientRect(),name=row.querySelector('.profile-name'),chip=row.querySelector('.profile-current')?.getBoundingClientRect();
+                    return {text:name.textContent,title:name.title,truncated:name.scrollWidth>name.clientWidth,inside:!chip||(chip.left>=r.left&&chip.right<=r.right+0.5),pressed:row.getAttribute('aria-pressed')};})""")
+                assert all(row['inside'] for row in rows),(label,rows)
+                long=[row for row in rows if row['text'].startswith('Alexandria')]
+                assert long and long[0]['title']==long_name[:40],(label,rows)
+                assert [row['pressed'] for row in rows].count('true')==1,(label,rows)
+            # A phone keyboard shrinks the sheet; the focused field stays in view.
+            ui.set_viewport_size({'width':390,'height':844})
+            ui.evaluate("document.documentElement.style.setProperty('--keyboard-inset','336px')")
+            new_field=ui.get_by_label('New local profile',exact=True)
+            new_field.focus()
+            new_field.evaluate("e=>e.scrollIntoView({block:'nearest'})")
+            box=new_field.bounding_box()
+            assert box['y']>=0 and box['y']+box['height']<=844-336+1,box
+            assert_focus_ring(ui,new_field,'new profile field '+theme)
+            ui_context.close()
+        print('Phase 7 welcome and profile manager: 8 viewports x 2 themes fit, 44px targets, AA contrast, focus rings, long names, single current row, no delete control, keyboard inset.',flush=True)
         print('Profiles passed: onboarding viewports, names, guest persistence, legacy history/draft migration, interrupted migration retry, registry backup, exam isolation, cross-tab ownership and unavailable storage.',flush=True)
     except Exception:
         for c in browser.contexts:

@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
-import {ArrowRight,Plus,UserRound} from 'lucide-react';
+import {ArrowRight,Check,Moon,Plus,Sun,UserRound} from 'lucide-react';
 import Home from './page';
 import {ProfileContext} from './profile-context';
 import {createProfile,readProfiles,readProfileData,renameProfile,selectProfile} from './profile-store';
@@ -59,57 +59,72 @@ export default function ProfileApp(){
   finally{setBusy(false);}
  }
  function manage(){const active=document.activeElement as HTMLElement;opener.current=active?.closest('.tools-menu')?document.querySelector('.menu-trigger'):active;setName(profile?.displayName??'');setError('');setManaging(true);}
- const errorMessage=error&&<p className="profile-error" role="alert">{error}</p>;
+ const errorMessage=error&&<p className="profile-error" id="profile-error" role="alert">{error}</p>;
+ const described=error?'profile-error':undefined;
  const storageNotice=storageWarning&&<p className="profile-storage-warning" role="status">{visitor?'Device storage is unavailable. Changes will last only for this visit.':'Some device storage writes failed. Check available storage and retry saving. Some changes may last only for this visit.'}</p>;
  if(!profile)return <main className="profile-welcome" data-atlas-entry="welcome">
   {storageNotice}
+  <header className="welcome-bar">
+   <a className="welcome-brand" href="/ATTRIBUTION.md" aria-label="Human Atlas source and attribution"><img src="/favicon-180.png" width="40" height="40" alt=""/><span>Human Atlas</span></a>
+   <button type="button" className="welcome-theme" aria-label={theme.night?'Switch to day theme':'Switch to night-study theme'} onClick={theme.toggle}>{theme.night?<Sun size={18} aria-hidden="true"/>:<Moon size={18} aria-hidden="true"/>}<span>{theme.night?'Day theme':'Night theme'}</span></button>
+  </header>
   <div className="welcome-layout">
    <section className="welcome-intro">
-    <a className="welcome-brand" href="/ATTRIBUTION.md" aria-label="Human Atlas source and attribution"><img src="/favicon-180.png" width="64" height="64" alt=""/><span>Human Atlas</span></a>
     <h1>Welcome to Human Atlas</h1>
     <p className="welcome-lead">Make room for discovery.</p>
     <p>Explore anatomy in 3D, work through a dissection and build your study practice.</p>
    </section>
-   <section className="welcome-form glass" aria-label="Create your local profile">
-    <UserRound size={28} aria-hidden="true"/>
+   <section className="welcome-form" aria-label="Create your local profile">
+    <span className="profile-icon" aria-hidden="true"><UserRound size={20}/></span>
     <h2>Your study space</h2>
     <p>Local profiles keep favorites, study history and exam drafts separate on this device. They are not signed-in accounts.</p>
-    <form onSubmit={event=>{event.preventDefault();void perform(()=>createProfile(name));}}>
+    <form onSubmit={event=>{event.preventDefault();void perform(()=>createProfile(name));}} aria-busy={busy}>
      <label htmlFor="welcome-name">Preferred display name <span>(optional)</span></label>
-     <input id="welcome-name" autoComplete="nickname" maxLength={40} value={name} onChange={event=>setName(event.target.value)} placeholder="How would you like to be called?"/>
+     <input id="welcome-name" autoComplete="nickname" maxLength={40} value={name} onChange={event=>setName(event.target.value)} placeholder="How would you like to be called?" aria-describedby={described} aria-invalid={!!error||undefined}/>
      {errorMessage}
-     <Button className="profile-primary" type="submit" disabled={busy}>Start exploring <ArrowRight size={17}/></Button>
-     <Button className="profile-guest" variant="ghost" type="button" disabled={busy} onClick={()=>void perform(()=>createProfile(''))}>Continue as guest</Button>
+     <Button className="profile-primary" type="submit" disabled={busy}>Start exploring <ArrowRight size={18} aria-hidden="true"/></Button>
+     <Button className="profile-guest" variant="outline" type="button" disabled={busy} onClick={()=>void perform(()=>createProfile(''))}>Continue as guest</Button>
     </form>
-    {error&&<Button variant="ghost" onClick={()=>{setVisitor({id:crypto.randomUUID(),displayName:'',kind:'local',createdAt:new Date().toISOString()});setStorageWarning(true);}}>Continue for this visit</Button>}
-    {registry&&<div className="profile-list" aria-label="Existing local profiles">{registry.profiles.map(p=><Button variant="ghost" key={p.id} onClick={()=>void perform(()=>selectProfile(p.id))}>Use {p.displayName||'Guest'}</Button>)}</div>}
+    {error&&<Button className="profile-visit" variant="ghost" onClick={()=>{setVisitor({id:crypto.randomUUID(),displayName:'',kind:'local',createdAt:new Date().toISOString()});setStorageWarning(true);}}>Continue for this visit</Button>}
+    {registry&&<div className="profile-list" aria-label="Existing local profiles">{registry.profiles.map(p=><Button variant="ghost" key={p.id} onClick={()=>void perform(()=>selectProfile(p.id))}><span className="profile-avatar" aria-hidden="true">{initial(p.displayName)}</span><span className="profile-name">Use {p.displayName||'Guest'}</span></Button>)}</div>}
    </section>
   </div>
-  <button className="welcome-theme" aria-label={theme.night?'Switch to day theme':'Switch to night-study theme'} onClick={theme.toggle}>{theme.night?'Day theme':'Night theme'}</button>
  </main>;
  return <div className="profile-app" data-atlas-entry="viewer" data-profile-id={profile.id}>
   <ProfileContext.Provider value={profile}><Home key={profile.id} onManageProfile={manage}/></ProfileContext.Provider>
   {storageNotice}
   <Sheet open={managing} onOpenChange={open=>{if(!busy)setManaging(open);}}>
-   <SheetContent className="profile-sheet glass" finalFocus={()=>opener.current?.isConnected?opener.current:Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Manage local profiles"],.menu-trigger')).find(element=>element.getClientRects().length)??false}>
-    <SheetTitle>Local profiles</SheetTitle>
-    <SheetDescription>These profiles belong to this device. They do not sign in or synchronize across devices.</SheetDescription>
-    <form onSubmit={event=>{event.preventDefault();void perform(()=>renameProfile(profile.id,name));}}>
-     <label htmlFor="profile-edit-name">Display name</label>
-     <input id="profile-edit-name" autoComplete="nickname" maxLength={40} value={name} onChange={event=>setName(event.target.value)}/>
-     <Button type="submit" disabled={busy||!!visitor}>Save name</Button>
-    </form>
-    <div className="profile-list" aria-label="Available local profiles">
-     {registry?.profiles.map(p=><Button variant="ghost" key={p.id} aria-pressed={p.id===profile.id} disabled={busy||p.id===profile.id} onClick={()=>void perform(()=>selectProfile(p.id),true)}><UserRound size={16}/><span>{p.displayName||'Guest'}</span>{p.id===profile.id&&<span className="profile-current">Current</span>}</Button>)}
+   <SheetContent className="profile-sheet" aria-busy={busy} finalFocus={()=>opener.current?.isConnected?opener.current:Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Manage local profiles"],.menu-trigger')).find(element=>element.getClientRects().length)??false}>
+    <div className="profile-sheet-head">
+     <SheetTitle>Local profiles</SheetTitle>
+     <SheetDescription>These profiles belong to this device. They do not sign in or synchronize across devices.</SheetDescription>
     </div>
-    <form onSubmit={event=>{event.preventDefault();void perform(()=>createProfile(newName),true);}}>
-     <label htmlFor="profile-new-name">New local profile</label>
-     <input id="profile-new-name" maxLength={40} autoComplete="off" placeholder="Display name (optional)" value={newName} onChange={event=>setNewName(event.target.value)}/>
-     <Button type="submit" disabled={busy}><Plus size={16}/>Add local profile</Button>
-    </form>
-    {pilot&&<Suspense fallback={<p>Opening account…</p>}><Account/></Suspense>}
+    <section className="profile-section">
+     <div className="profile-identity"><span className="profile-avatar large" aria-hidden="true">{initial(profile.displayName)}</span><strong title={profile.displayName||undefined}>{profile.displayName||'Guest'}</strong></div>
+     <form className="profile-field" onSubmit={event=>{event.preventDefault();void perform(()=>renameProfile(profile.id,name));}}>
+      <label htmlFor="profile-edit-name">Display name</label>
+      <div className="profile-field-row">
+       <input id="profile-edit-name" autoComplete="nickname" maxLength={40} value={name} onChange={event=>setName(event.target.value)} aria-describedby={described}/>
+       <Button type="submit" disabled={busy||!!visitor}>Save name</Button>
+      </div>
+     </form>
+    </section>
+    <section className="profile-section">
+     <div className="profile-list" aria-label="Available local profiles">
+      {registry?.profiles.map(p=><Button variant="ghost" key={p.id} aria-pressed={p.id===profile.id} disabled={busy||p.id===profile.id} onClick={()=>void perform(()=>selectProfile(p.id),true)}><span className="profile-avatar" aria-hidden="true">{initial(p.displayName)}</span><span className="profile-name" title={p.displayName||undefined}>{p.displayName||'Guest'}</span>{p.id===profile.id&&<span className="profile-current"><Check size={14} aria-hidden="true"/>Current</span>}</Button>)}
+     </div>
+     <form className="profile-field" onSubmit={event=>{event.preventDefault();void perform(()=>createProfile(newName),true);}}>
+      <label htmlFor="profile-new-name">New local profile</label>
+      <div className="profile-field-row">
+       <input id="profile-new-name" maxLength={40} autoComplete="off" placeholder="Display name (optional)" value={newName} onChange={event=>setNewName(event.target.value)} aria-describedby={described}/>
+       <Button type="submit" variant="outline" disabled={busy}><Plus size={16} aria-hidden="true"/>Add local profile</Button>
+      </div>
+     </form>
+    </section>
     {errorMessage}
+    {pilot&&<Suspense fallback={<p className="account-loading" role="status">Opening account…</p>}><Account/></Suspense>}
    </SheetContent>
   </Sheet>
  </div>;
 }
+function initial(name:string){return Array.from(name.trim())[0]?.toLocaleUpperCase()??'G';}
