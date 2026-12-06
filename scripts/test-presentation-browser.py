@@ -124,11 +124,14 @@ with sync_playwright() as pw:
             button('Source & credits').click()
             expect(page.get_by_text('A body, revealed.')).to_be_visible()
             page.keyboard.press('Escape')
-        if height==390:
+        if height==390 and page.evaluate('document.fullscreenElement!==null'):
+            button('Show camera views').click()
+            expect(page.locator('.views-popover')).to_be_visible()
             page.evaluate('document.exitFullscreen()')
         else:
             page.keyboard.press('Escape')
         expect(wait).not_to_have_attribute('data-fullscreen','true')
+        expect(page.locator('.views-popover')).to_have_count(0)
         expect(page.locator('.detail-sheet')).to_be_visible()
         expect(opener).to_be_focused()
         print(f'{width}×{height} fullscreen, attribution and layout restoration passed.',flush=True)
@@ -151,4 +154,77 @@ with sync_playwright() as pw:
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
     button('Isolate structure').click()
     expect(page.get_by_role('switch',name='Original colours')).to_be_checked()
+    # Exercise the approved in-page fallback even on browsers with the Fullscreen API.
+    page.evaluate("Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false})")
+    studio = page.locator('.studio')
+    isolation = page.locator('.isolation-tools')
+    sheet = page.locator('.detail-sheet')
+    controls = page.locator('.views-popover')
+    remove = button('Remove isolation')
+
+    def isolate(concept):
+        selected = page.evaluate('id=>inspect_anatomical_structure.execute({id})',concept)
+        button('Isolate structure').click()
+        settle()
+        expect(isolation).to_be_visible()
+        return selected
+
+    for theme in ('day','night'):
+        page.evaluate("(night)=>document.documentElement.classList.toggle('night',night)",theme=='night')
+        for w,h,layout in [(1280,768,'desktop'),(844,390,'landscape'),(800,360,'landscape'),(320,568,'phone')]:
+            page.set_viewport_size({'width':w,'height':h})
+            expect(studio).to_have_attribute('data-layout',layout)
+            selected = isolate('FMA15900' if w==320 else 'FMA3874')
+            expect(sheet).to_be_visible()
+            chip, inspector = isolation.bounding_box(), sheet.bounding_box()
+            assert chip['x']+chip['width']<=inspector['x']+1 or chip['y']+chip['height']<=inspector['y']+1, (theme,w,chip,inspector)
+            expect(remove).to_have_accessible_description(f"Isolated: {selected['name']}")
+            assert remove.bounding_box()['width']>=44 and remove.bounding_box()['height']>=44
+            expect(original).to_be_in_viewport(ratio=1)
+            assert original.evaluate("""el=>['width','height'].every(prop=>
+                parseFloat(getComputedStyle(el,'::after')[prop])>=44)""")
+            # Hit-test the actual switch and prove the long name remains out of its way.
+            was_original=original.is_checked()
+            original.click()
+            expect(original).to_be_checked(checked=not was_original)
+            assert chip['height']<=48, (theme,w,chip)
+            if w==320:
+                frame=page.evaluate('atlasRendering().safeFrame')
+                assert frame['bottom']-frame['top']>=220,(theme,frame)
+
+        page.set_viewport_size({'width':390,'height':844})
+        button('Search anatomy').click()
+        expect(page.get_by_role('combobox')).to_be_focused()
+        expect(isolation).to_have_count(0)
+        page.get_by_role('combobox').press('Escape')
+        expect(isolation).to_be_visible()
+        assert original.is_checked()==(not was_original)
+
+        for w,h,layout in [(844,390,'landscape'),(1280,768,'desktop')]:
+            page.set_viewport_size({'width':w,'height':h})
+            expect(studio).to_have_attribute('data-layout',layout)
+            if layout=='desktop':
+                expect(page.locator('.stage-hint')).to_be_visible()
+                expect(button('Dissection tools')).to_be_visible()
+            button('Full screen').click()
+            expect(studio).to_have_attribute('data-fullscreen','true')
+            assert page.evaluate('document.fullscreenElement===null')
+            expect(page.locator('.stage-hint')).to_be_hidden()
+            button('Show camera views').click()
+            expect(controls).to_be_visible()
+            expect(button('Dissection tools')).to_have_count(0)
+            expect(page.get_by_role('region',name='Labels and dissection')).to_have_count(0)
+            page.keyboard.press('Escape')
+            expect(controls).to_have_count(0)
+            expect(button('Show camera views')).to_be_focused()
+            expect(studio).to_have_attribute('data-fullscreen','true')
+            page.keyboard.press('Escape')
+            expect(studio).not_to_have_attribute('data-fullscreen','true')
+            expect(button('Full screen')).to_be_focused()
+            button('Full screen').click()
+            button('Show camera views').click()
+            button('Exit full screen').click()
+            expect(controls).to_have_count(0)
+            expect(button('Full screen')).to_be_focused()
+        print(f'{theme}: long name, narrow phone, search and fallback fullscreen regressions passed.',flush=True)
     browser.close()

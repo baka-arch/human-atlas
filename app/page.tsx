@@ -154,6 +154,8 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   setPanel(next==='Clinical'?'diseases':next==='Materia Medica'?'remedies':null);
  };
  const closeOverlays=()=>{setMenu(false);setAudio(false);setViewsOpen(false);};
+ // Browser-driven fullscreen exits bypass the exit button.
+ useEffect(()=>{if(!fullscreen.active)setViewsOpen(false);},[fullscreen.active]);
  useEffect(()=>{
   const dismiss=(event:Event)=>{
    if(event.defaultPrevented)return;
@@ -162,10 +164,10 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
     closeLearning();event.preventDefault();return;
    }
    if(about){setAbout(false);}
-   else if(fullscreen.active){fullscreen.exit();}
    else if(audio){setAudio(false);}
    else if(menu){setMenu(false);document.querySelector<HTMLElement>('.menu-trigger')?.focus();}
    else if(viewsOpen){setViewsOpen(false);document.querySelector<HTMLElement>('.views-toggle')?.focus();}
+   else if(fullscreen.active){fullscreen.exit();}
    else if(details){setDetails(false);setPanel(sectionPanel);focusTarget()?.focus();}
    else if(panel){closePanel();}
    else if(section!=='Explore'){setSection('Explore');document.querySelector<HTMLElement>('.shell-nav button')?.focus();}
@@ -207,6 +209,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const rotateButton=<Button variant="ghost" disabled={state.explode>=.4} aria-label={state.rotate?'Pause rotation':'Rotate body'} title={state.rotate?'Pause rotation':'Auto rotate'} aria-pressed={state.rotate} className={`toolbar-icon ${state.rotate?'active':''}`} onClick={()=>setState(s=>({...s,rotate:!s.rotate}))}>{state.rotate?<Pause size={17}/>:<RotateCw size={17}/>}<span className="compact-text">Spin</span></Button>;
  const labelsButton=<Button variant="ghost" className={`toolbar-text ${labels?'active':''}`} aria-pressed={labels} aria-label="Structure labels" title="Structure labels" onClick={()=>setLabels(v=>!v)}><Tag size={17}/><span>Labels</span></Button>;
  const explodeControl=<div className="explode-control"><div className="explode-label"><label id="explode-label">Explode<span className="sr-only"> anatomy</span></label><output>{Math.round(state.explode*100)}<span>%</span></output></div><Slider aria-labelledby="explode-label" min={0} max={100} step={1} value={[state.explode*100]} onValueChange={v=>setState(s=>({...s,explode:(Array.isArray(v)?v[0]:v)/100,view:(Array.isArray(v)?v[0]:v)>80?'front':s.view,rotate:false}))}/><div className="slider-endpoints"><span>Assembled</span><span>Every piece</span></div></div>;
+ const dissectionButton=!fullscreen.active&&<Button variant="ghost" className="toolbar-text" aria-label="Dissection tools" title="Labels and dissection" aria-expanded={panel==='dissection'} onClick={e=>openPanel('dissection',e.currentTarget)}><Scissors size={17}/><span>Dissect</span></Button>;
  const resetButton=<Button variant="ghost" className="dock-reset toolbar-icon" onClick={reset} aria-label="Assemble and reset" title="Assemble and reset"><RotateCcw size={17}/><span className="compact-text">Reset</span></Button>;
  const fullscreenButton=<Button variant="ghost" className="toolbar-icon" aria-label="Full screen" title="Full screen" onClick={()=>{
   closeOverlays();fullscreen.enter();
@@ -215,10 +218,10 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    data-dimmed={fullscreen.active&&fullscreen.dimmed||undefined}
    onPointerMove={fullscreen.active?fullscreen.wake:undefined} onPointerDown={fullscreen.active?fullscreen.wake:undefined} ref={studio} data-layout={layout} data-systems={systemsState} data-inspector={inspectorState}>
   <div className="safe-area-probe" aria-hidden="true"/>
-  {fullscreen.active&&<Button ref={fullscreen.exitButton} variant="ghost" className="fullscreen-exit glass" aria-label="Exit full screen" title="Exit full screen (Escape)" onClick={fullscreen.exit}><Minimize size={18}/></Button>}
-  {!learning&&state.isolate&&chosen&&<div className="isolation-tools glass">
-   <Button variant="ghost" title="Show surrounding anatomy" aria-label="Remove isolation" onClick={()=>setState(s=>({...s,isolate:false}))}>
-    <span>Isolated: {chosen.name}</span><X size={16}/>
+  {fullscreen.active&&<Button ref={fullscreen.exitButton} variant="ghost" className="fullscreen-exit glass" aria-label="Exit full screen" title="Exit full screen (Escape)" onClick={()=>{closeOverlays();fullscreen.exit();}}><Minimize size={18}/></Button>}
+  {!learning&&panel!=='search'&&state.isolate&&chosen&&<div className="isolation-tools glass">
+   <Button variant="ghost" title={`Show surrounding anatomy: ${chosen.name}`} aria-label="Remove isolation" aria-describedby="isolation-name" onClick={()=>setState(s=>({...s,isolate:false}))}>
+    <span id="isolation-name">Isolated: {chosen.name}</span><X size={16}/>
    </Button>
    <label><span>{originalColours?'Original colours':'Selection tint'}</span>
     <Switch aria-label="Original colours" checked={originalColours} onCheckedChange={toggleColours}/>
@@ -250,20 +253,20 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   {compactControls?<div className="bottom-dock explorer-stack" role="toolbar" aria-label="Model controls" aria-orientation="vertical">
    <Button variant="ghost" className="dock-layers toolbar-icon" aria-expanded={panel==='layers'} onClick={e=>openPanel('layers',e.currentTarget)} aria-label="Open system layers" title="Systems"><Layers3 size={18}/></Button>
    {labelsButton}
-   <nav className={`view-controls ${viewsOpen?'open':''}`} aria-label="Camera controls"><Button variant="ghost" className="views-toggle toolbar-icon" aria-expanded={viewsOpen} aria-label={viewsOpen?'Hide camera views':'Show camera views'} title="Camera views and explode" onClick={()=>setViewsOpen(v=>!v)}>{viewsOpen?<X size={18}/>:<Rotate3d size={18}/>}</Button>{viewsOpen&&<div className="views-popover glass"><div className="views-row">{views}</div><div className="views-row">{rotateButton}<Button variant="ghost" className="toolbar-text" aria-label="Dissection tools" onClick={e=>openPanel('dissection',e.currentTarget)}><Scissors size={17}/><span>Dissect</span></Button></div>{explodeControl}</div>}</nav>
+   <nav className={`view-controls ${viewsOpen?'open':''}`} aria-label="Camera controls"><Button variant="ghost" className="views-toggle toolbar-icon" aria-expanded={viewsOpen} aria-label={viewsOpen?'Hide camera views':'Show camera views'} title="Camera views and explode" onClick={()=>setViewsOpen(v=>!v)}>{viewsOpen?<X size={18}/>:<Rotate3d size={18}/>}</Button>{viewsOpen&&<div className="views-popover glass"><div className="views-row">{views}</div><div className="views-row">{rotateButton}{dissectionButton}</div>{explodeControl}</div>}</nav>
    {resetButton}{!fullscreen.active&&fullscreenButton}
   </div>:<div className="bottom-dock explorer-toolbar" role="toolbar" aria-label="Model controls">
    <nav className={`view-controls ${viewsOpen?'open':''}`} aria-label="Camera controls"><Button variant="ghost" className="views-toggle toolbar-text" aria-expanded={viewsOpen} aria-label={viewsOpen?'Hide camera views':'Show camera views'} title="Camera views" onClick={()=>setViewsOpen(v=>!v)}><Box size={17}/><span>{viewNames[state.view]}</span><ChevronDown size={14}/></Button>{viewsOpen&&<div className="views-popover glass">{views}</div>}</nav>
    <i className="toolbar-separator"/>
    {rotateButton}{labelsButton}
-   <Button variant="ghost" className="toolbar-text" aria-label="Dissection tools" title="Labels and dissection" aria-expanded={panel==='dissection'} onClick={e=>openPanel('dissection',e.currentTarget)}><Scissors size={17}/><span>Dissect</span></Button>
+   {dissectionButton}
    <i className="toolbar-separator"/>
    {explodeControl}
    <i className="toolbar-separator"/>
    {resetButton}{!fullscreen.active&&fullscreenButton}
   </div>}
   </div>
-  <footer className="studio-footer"><span className="stage-hint">{state.explode>.8?'Drag to pan':'Drag to orbit'} <b>·</b> Pinch to zoom <b>·</b> Tap to inspect</span><p className="model-credit"><span><span className="credit-long">Model: </span>BodyParts3D, CC BY 4.0</span><b>·</b><Button variant="ghost" aria-label="Source & credits" onClick={()=>{rememberOpener();closeOverlays();if(!fullscreen.active){setDetails(false);setPanel(null);}setAbout(true);}}><span className="credit-long">Source &amp; credits</span><span className="credit-short">Credits</span> <ArrowUpRight size={12}/></Button></p></footer>
+  <footer className="studio-footer">{!fullscreen.active&&<span className="stage-hint">{state.explode>.8?'Drag to pan':'Drag to orbit'} <b>·</b> Pinch to zoom <b>·</b> Tap to inspect</span>}<p className="model-credit"><span><span className="credit-long">Model: </span>BodyParts3D, CC BY 4.0</span><b>·</b><Button variant="ghost" aria-label="Source & credits" onClick={()=>{rememberOpener();closeOverlays();if(!fullscreen.active){setDetails(false);setPanel(null);}setAbout(true);}}><span className="credit-long">Source &amp; credits</span><span className="credit-short">Credits</span> <ArrowUpRight size={12}/></Button></p></footer>
   </>}
   {progress<100&&!error&&<div className="loading glass" role="status"><Activity size={18}/><div><strong>Preparing the anatomy</strong><span>{progress}% · {chunks.filter(s=>s==='pending').length} chunks pending · Loading {atlas?.parts.length.toLocaleString()??'2,234'} pieces</span>{chunks.map((status,i)=>status==='failed'&&<Button key={i} onClick={()=>retryChunk.current(i)}>Retry chunk {i+1}</Button>)}<div className="loading-track"><i style={{width:`${progress}%`}}/></div></div></div>}
   {error&&<div className="loading glass error" role="alert"><p>{error}</p>{!navigator.onLine&&<p className="offline-hint">You appear to be offline. Reconnect and select “Download for offline” to store the anatomy on this device.</p>}<Button variant="ghost" onClick={()=>location.reload()}>Reload viewer</Button></div>}
