@@ -355,7 +355,7 @@ html.night .studio .model-credit, html.night .studio .model-credit button { colo
  border-radius:var(--radius-panel);
  font-size:var(--text-label);
 }
-.isolation-tools button:not([data-slot=switch]) {height:auto;min-height:44px;min-width:0;padding:4px;text-align:start;white-space:normal;overflow-wrap:anywhere;}
+.isolation-tools button:not([data-slot=switch]) {flex-shrink:1;height:auto;min-height:44px;min-width:0;padding:4px;text-align:start;white-space:normal;overflow-wrap:anywhere;}
 .isolation-tools label {display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding-inline:var(--space-2);cursor:pointer;}
 .isolation-tools label > span:not([data-slot]) {min-width:8.5em;}
 .studio[data-fullscreen] {
