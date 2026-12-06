@@ -170,6 +170,29 @@ html.night .studio .inspector .detail-tab-list { background: none; }
   .studio .detail-sheet[data-detent=peek] .detail-actions .primary-action { width: 44px; padding: 0; justify-content: center; }
 }
 
+/* Short phone half-detents have less space than the full-height sheet's grid.
+   Keep the controls in view; full detent wraps the original heading for reading. */
+@media (max-width:360px) and (max-height:680px) {
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-header { padding-bottom: var(--space-1); }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .structure-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-actions {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-actions button {
+    flex-shrink: 1;
+    min-width: 44px;
+    padding-inline: var(--space-1);
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-body { padding-top: var(--space-1); }
+}
+
 /* ---------- Model controls ---------- */
 .studio .studio-dock { display: block; position: absolute; inset: auto; pointer-events: none; z-index: 20; }
 .studio .studio-dock .bottom-dock { position: absolute; pointer-events: auto; transform: none; margin: 0; max-width: none; }

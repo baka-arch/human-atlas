@@ -130,8 +130,84 @@ def target_size(locator, label):
         check(box['width'] >= 44 and box['height'] >= 44, f'{label}: {el.get_attribute("aria-label") or el.inner_text()} is {box["width"]}x{box["height"]}')
 
 
+CONTROL_HIT = """el => {
+    const r=el.getBoundingClientRect();
+    const blocked=[[.5,.5],[.5,.15],[.5,.85],[.15,.5],[.85,.5]].flatMap(([x,y])=>{
+        const hit=document.elementFromPoint(r.left+r.width*x,r.top+r.height*y);
+        return el.contains(hit)?[]:[hit?.closest('button')?.getAttribute('aria-label') ?? hit?.className.baseVal ?? hit?.className ?? 'offscreen'];
+    });
+    return {width:r.width,height:r.height,top:r.top,bottom:r.bottom,blocked};
+}"""
+
+
+def inspector_title_contract(page, label, layout, narrow):
+    sheet = page.locator('.detail-sheet[data-open]')
+    heading = sheet.locator('.structure-title')
+    toggle = sheet.locator('.inspector-toggle')
+    study = sheet.get_by_role('button', name='Study card', exact=True)
+    close = sheet.get_by_role('button', name='Close', exact=True)
+    isolate = sheet.get_by_role('button', name='Isolate structure', exact=True)
+    clear = sheet.get_by_role('button', name='Clear selection', exact=True)
+    ids = ('FMA3874', 'FMA50146', 'FMA7148') if narrow else ('FMA3874',)
+
+    def reachable(controls, state):
+        for control in controls:
+            info = control.evaluate(CONTROL_HIT)
+            assert not info['blocked'], (label, concept, state, control.get_attribute('aria-label') or control.inner_text(), info)
+            if layout != 'desktop':
+                assert min(info['width'], info['height']) >= 44, (label, concept, state, info)
+
+    for concept in ids:
+        selected = page.evaluate("id=>inspect_anatomical_structure.execute({id})", concept)
+        expect(heading).to_have_accessible_name(selected['name'])
+        settle(page)
+        pose = page.evaluate(STATE)
+        if layout in ('phone', 'tablet'):
+            expect(sheet).to_have_attribute('data-detent', 'peek')
+            reachable((isolate, toggle, close), 'peek')
+            visible_bottom = page.locator('.shell-nav').bounding_box()['y'] if layout == 'phone' else page.viewport_size['height']
+            assert abs(visible_bottom-sheet.bounding_box()['y']-92) <= 1, (label, concept, 'peek height')
+            expect(study).to_be_hidden()
+            toggle.press('ArrowUp')
+            expect(sheet).to_have_attribute('data-detent', 'half')
+            reachable((isolate, study, toggle, close), 'half')
+            if narrow:
+                reachable((clear, sheet.get_by_role('tab', name='Clinical & Materia Medica')), 'half')
+                assert heading.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)") == 22
+                if concept == 'FMA7148':
+                    assert heading.evaluate("el=>el.scrollWidth<=el.clientWidth"), (label, 'short title clipped')
+                heading.focus()
+                page.keyboard.press('Tab')
+                expect(isolate).to_be_focused()
+                page.keyboard.press('Tab')
+                expect(study).to_be_focused()
+                assert study.evaluate("el=>el.matches(':focus-visible') && getComputedStyle(el).outlineStyle==='solid'")
+            camera_still(page, pose, f'{label} {concept} half')
+            toggle.press('ArrowUp')
+            expect(sheet).to_have_attribute('data-detent', 'full')
+            camera_still(page, pose, f'{label} {concept} full')
+            assert page.evaluate(STATE)['projection']['userScale'] == pose['projection']['userScale'], (label, concept, 'zoom changed')
+            assert heading.evaluate("el=>el.scrollHeight<=el.clientHeight+1 && el.scrollWidth<=el.clientWidth+1"), (label, concept, 'full title clipped')
+        reachable((isolate, study, toggle, close), 'full or docked')
+        if narrow and concept == 'FMA3874':
+            toggle.press('ArrowDown')
+            expect(sheet).to_have_attribute('data-detent', 'half')
+            isolate.click()
+            restore = sheet.get_by_role('button', name='Show surrounding anatomy', exact=True)
+            reachable((restore, study, clear, toggle, close), 'half isolated')
+            restore.click()
+            if label.endswith('night'):
+                study.press('Enter')
+            else:
+                study.click()
+            expect(page.get_by_role('region', name='Anatomy learning')).to_be_visible()
+            page.get_by_role('button', name='Close learning', exact=True).press('Enter')
+        close.press('Enter')
+        expect(sheet).to_have_count(0)
+
+
 VIEWPORTS = [(1440, 900, 'desktop'), (1366, 768, 'desktop'), (1280, 768, 'desktop'), (834, 1112, 'tablet'), (768, 1024, 'tablet'),
-             (390, 844, 'phone'), (844, 390, 'landscape'), (800, 360, 'landscape')]
+             (390, 844, 'phone'), (320, 568, 'phone'), (844, 390, 'landscape'), (800, 360, 'landscape')]
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
@@ -152,6 +228,10 @@ with sync_playwright() as pw:
             label = f'{width}x{height} {theme}'
             if theme == 'night':
                 page.evaluate("document.documentElement.classList.add('night')")
+            inspector_title_contract(page, label, layout, narrow=width == 320)
+            if width == 320:
+                print(f'{label}: long and short titles, three detents, controls and Study card passed', flush=True)
+                continue
             # Explore with nothing selected.
             frame_contract(page, label+' explore', selected=False)
             credit_visible(page, label+' explore')
@@ -261,7 +341,7 @@ with sync_playwright() as pw:
                 if opener != 'Search anatomy':
                     page.get_by_role('button', name='Explore', exact=True).first.click()
                 expect(page.locator('.studio > :is(.search-panel,.disease-panel,.repertory-panel-wrap)')).to_have_count(0)
-        if layout == 'phone':
+        if layout == 'phone' and width != 320:
             # Pointer drag: follows the finger, snaps by position and velocity, camera untouched.
             page.evaluate("inspect_anatomical_structure.execute({id:'FMA7148'})")
             sheet = page.locator('.detail-sheet')
