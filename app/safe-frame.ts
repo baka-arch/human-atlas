@@ -9,7 +9,7 @@ export interface Frame {left:number;top:number;right:number;bottom:number}
 /** Interface surfaces that sit over the stage. Hidden or off-screen ones are ignored. */
 export const FRAME_OBSTACLES=[
  '.app-shell','.shell-nav','.layers-panel','.detail-sheet','.learning-panel','.studio-dock','.studio-footer','.scene-caption',
- '.search-panel','.disease-panel','.repertory-panel-wrap','.ambient-widget','.tools-menu',
+ '.isolation-tools','.fullscreen-exit','.search-panel','.disease-panel','.repertory-panel-wrap','.ambient-widget','.tools-menu',
 ].join(',');
 
 /** Gap kept between the model and any surface. */
@@ -112,7 +112,7 @@ export function observeSafeFrame(onChange:()=>void){
  let frame=0;
  const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!document.querySelector('[data-sheet-dragging]'))onChange();});};
  const mutations=new MutationObserver(schedule);
- mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-detent','data-collapsed','data-open','hidden','inert','data-layout','data-inspector','data-systems','data-sheet-dragging']});
+ mutations.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-detent','data-collapsed','data-open','hidden','inert','data-layout','data-inspector','data-systems','data-sheet-dragging','data-fullscreen']});
  const sizes=new ResizeObserver(schedule);
  const track=()=>{sizes.disconnect();document.querySelectorAll(FRAME_OBSTACLES).forEach(el=>sizes.observe(el));};
  track();

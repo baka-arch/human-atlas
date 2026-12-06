@@ -340,3 +340,69 @@ html.night .studio .model-credit, html.night .studio .model-credit button { colo
 @media (prefers-reduced-motion: reduce) {
   .studio .detail-sheet, .studio .studio-dock, .studio .views-popover { transition: none !important; animation: none !important; }
 }
+
+/* Isolation presentation and distraction-free fullscreen. */
+.studio .isolation-tools {
+ position:absolute;
+ z-index:21;
+ top:calc(var(--stage-top) + var(--edge) + 48px);
+ left:var(--occ-left);
+ display:flex;
+ align-items:center;
+ gap:var(--space-2);
+ max-width:calc(100% - var(--occ-left) - var(--occ-right) - var(--isolation-control-room,0px));
+ padding-inline:var(--space-2);
+ border-radius:var(--radius-panel);
+ font-size:var(--text-label);
+}
+/* Reserve the side toolbar on compact layouts and the exit button in fullscreen. */
+.studio:is([data-layout=phone],[data-layout=landscape],[data-fullscreen]) {
+ --isolation-control-room:52px;
+}
+.isolation-tools button[aria-describedby="isolation-name"] {
+ flex-shrink:1;
+ height:44px;
+ min-width:44px;
+ padding:4px;
+ text-align:start;
+}
+#isolation-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+.isolation-tools label {flex:none;display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding-inline:var(--space-2);cursor:pointer;}
+.isolation-tools label > span:not([data-slot]) {min-width:8.5em;}
+.isolation-tools [data-slot=switch]::after {
+ inset:50% auto auto 50%;
+ width:44px;
+ height:44px;
+ transform:translate(-50%,-50%);
+}
+.studio[data-fullscreen] {
+ --stage-top:env(safe-area-inset-top);
+ --stage-left:0px;
+ --occ-left:calc(var(--edge) + env(safe-area-inset-left));
+ --occ-right:calc(var(--edge) + env(safe-area-inset-right));
+ --sheet-h:0px;
+ --tab-h:env(safe-area-inset-bottom);
+}
+.studio[data-fullscreen] > :is(.app-shell,.layers-panel,.search-panel,.disease-panel,.repertory-panel-wrap,.scene-caption):not([hidden]),
+.studio[data-fullscreen] .dock-layers {display:none;}
+.studio[data-fullscreen] .studio-footer {
+ inset:auto auto calc(var(--edge) + env(safe-area-inset-bottom)) var(--occ-left);
+}
+.studio[data-fullscreen] .isolation-tools {top:calc(var(--stage-top) + var(--edge));}
+.studio .fullscreen-exit {
+ position:absolute;
+ top:calc(var(--stage-top) + var(--edge));
+ right:calc(var(--edge) + env(safe-area-inset-right));
+ z-index:23;
+ width:44px;
+ height:44px;
+}
+.studio[data-fullscreen] .studio-dock:has(.explorer-toolbar) {bottom:calc(60px + env(safe-area-inset-bottom));}
+.studio[data-fullscreen] .bottom-dock {transition:opacity 180ms ease-out;}
+.studio[data-fullscreen][data-dimmed] .bottom-dock:not(:focus-within) {opacity:.28;}
+@media(prefers-reduced-motion:reduce) {
+ .studio[data-fullscreen] .bottom-dock {transition:none;}
+}
+
+.studio .toolbar-icon[aria-label="Full screen"] {min-width:44px;min-height:44px;}

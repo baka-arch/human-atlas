@@ -89,9 +89,17 @@ jobs:
           python scripts/check-auth-artifact.py "$RUNNER_TEMP/auth-pilot"
           python scripts/test-auth-browser.py "$RUNNER_TEMP/auth-pilot"
 
-  # The foundations and explorer layout suites run beside the main job. On hosted
-  # software WebGL each takes 7 to 19 minutes, which pushed the main job past its limit.
+  # Give the pixel regression its own runner and keep the existing explorer check name.
   explorer:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: explorer
+            suites: foundations explorer
+          - check: presentation
+            suites: presentation
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -110,16 +118,27 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install playwright==1.62.0
       - run: python -m playwright install --with-deps chromium
-      - name: Foundations and explorer layout regression
+      - name: Exercise browser regression
         shell: bash
+        env:
+          ATLAS_SUITES: ${{ matrix.suites }}
         run: |
           python -m http.server 4173 --bind 127.0.0.1 --directory dist &
           server=$!
           trap 'kill "$server"' EXIT
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
-          for suite in foundations explorer; do
+          for suite in $ATLAS_SUITES; do
             echo "::group::$suite browser regression"
-            python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173
+            log="$RUNNER_TEMP/$suite-browser.log"
+            if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
+              # Surface renderer diagnostics even when signed log downloads are unavailable.
+              diagnostic=$(tail -c 10000 "$log")
+              diagnostic=${diagnostic//'%'/'%25'}
+              diagnostic=${diagnostic//$'\r'/'%0D'}
+              diagnostic=${diagnostic//$'\n'/'%0A'}
+              echo "::error title=$suite browser regression::$diagnostic"
+              exit 1
+            fi
             echo "::endgroup::"
           done
 

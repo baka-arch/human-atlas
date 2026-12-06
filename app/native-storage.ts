@@ -18,6 +18,7 @@ function valid(key:string,value:string){
  if(key==='bhms-theme')return ['day','night'].includes(value);
  if(key==='atlas-quality')return ['Auto','Low','Balanced','Ultra'].includes(value);
  if(key==='atlas-labels')return ['true','false'].includes(value);
+ if(key==='atlas-isolation-colours')return value==='original'||value==='tint';
  try {
   const record=JSON.parse(value);
   if(key==='bhms-exam-favorites')return Array.isArray(record);

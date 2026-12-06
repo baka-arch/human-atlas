@@ -125,3 +125,19 @@ Remaining for Phase 3 (next checkpoint and follow-ups)
 - Frame timing on a named phone before and after, and the maintainer's APK check of A2 to A4.
 - The tablet systems panel and desktop collapse animations are instant; a 180ms fade and 12px slide (P-6f) can be added without moving the camera.
 - Phase 2 items still assigned to Phase 4 and 5 are unchanged.
+
+## Clinical Immersion Phase 3B
+
+Branch `design/clinical-immersion-explorer-p3b` starts at `2269c50`, after PRs #31 and #32. The isolation chip can restore surrounding anatomy without clearing the selected concept. Its per-profile switch changes only the batched material's tint uniform. Fullscreen uses the browser root API with an in-page fallback and Capacitor SystemBars on Android. Escape and Android Back restore the explorer layout. BodyParts3D attribution remains accessible, and model controls dim after three idle seconds.
+
+The production SwiftShader test changed 109,498 pixels on isolated FMA15900 while retaining its camera, projected bounds and catalogue identity. All 31 source model file hashes match the integration base. The focused fullscreen test covered desktop, tablet, portrait and short landscape, including the credit dialog, Escape, browser-driven exit and restored focus. The Android engineering and instrumentation APKs compiled. Packaged assets and the client credential scan passed. Strict provenance and the separate release authorization gates passed, with public release blocked for all three targets.
+
+Review [PR #33](https://github.com/baka-arch/human-atlas/pull/33) for the integrated results and latest revision. Local evidence is in /tmp/ha3b. Screenshots stay private and outside Git. The Android browser suite simulates the bridge. System bars, hardware Back and frame timing on a physical Android device remain to be verified.
+
+The safe-frame observer watches fullscreen changes explicitly. The resize path defers projection and buffer changes while the canvas is zero-sized. The Android configuration keeps Capacitor's native inset handling. The production presentation suite includes a transient zero-sized host regression.
+
+### PR #33 hosted pixel regression
+
+At `e612451`, foundations and explorer layout passed on the hosted runner. The presentation suite timed out in Chromium screenshot capture after viewer readiness and font loading. The underlying compositor or SwiftShader scheduling cause is unconfirmed. The test now reads the same selected region from the WebGL drawing buffer within the renderer's animation callback and verifies the sampled frame matches the settled render. The presentation suite has a separate hosted runner. Local evidence is in /tmp/ha33-fix and final checks are linked from PR #33.
+
+The PR #33 review also reproduced the long FMA3874 chip extending 244px into the short-landscape inspector, a 174px chip on a 320×568 phone, the compact fullscreen Dissection action, the desktop fullscreen hint, premature fallback fullscreen exit, and the chip remaining behind phone search. The chip now uses both stage boundaries and a single-line name with the full accessible description. Search suspends the chip and restores the same isolation and colour choice on close. Fullscreen removes Dissection and the hint from both toolbars and dismisses the camera popover first. The production presentation suite passes the requested sizes in day and night themes, checks 44px targets and asserts the narrow-phone safe frame is at least 220px high. See PR #33 for final hosted results.

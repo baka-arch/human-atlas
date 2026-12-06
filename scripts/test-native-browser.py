@@ -46,6 +46,7 @@ with sync_playwright() as pw:
       PluginHeaders:[
         {name:'Preferences',methods:['get','set','remove'].map(name=>({name,rtype:'promise'}))},
         {name:'App',methods:['getState','minimizeApp','removeListener'].map(name=>({name,rtype:'promise'})).concat([{name:'addListener',rtype:'callback'}])},
+        {name:'SystemBars',methods:['setStyle','hide','show'].map(name=>({name,rtype:'promise'}))},
         {name:'AtlasFiles',methods:[{name:'save',rtype:'promise'}]}
       ],
       nativeCallback(plugin,method,options,callback){
@@ -96,8 +97,19 @@ with sync_playwright() as pw:
     assert page.evaluate("localStorage.getItem('bhms-theme')==='night'")
     assert page.evaluate("localStorage.getItem('atlas.migration.source.bhms-theme')==='night'")
     assert page.evaluate("atlasRendering().chunks.every(c=>c==='resident')")
+    page.get_by_role('button',name='Full screen',exact=True).click()
+    expect(page.locator('.studio')).to_have_attribute('data-fullscreen','true')
+    page.wait_for_function("nativeCalls.some(c=>c[0]==='SystemBars'&&c[1]==='hide')")
+    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    expect(page.locator('.studio')).not_to_have_attribute('data-fullscreen','true')
+    page.wait_for_function("nativeCalls.some(c=>c[0]==='SystemBars'&&c[1]==='show')")
+    assert not page.evaluate("nativeCalls.some(c=>c[1]==='minimizeApp')")
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
     page.get_by_role("button",name="Isolate structure",exact=True).click()
+    colour=page.get_by_role('switch',name='Original colours')
+    colour.check()
+    colour_key=profile_key(page,'atlas-isolation-colours')
+    page.wait_for_function("key=>localStorage.getItem('mockNative.'+key)==='original'",arg=colour_key)
     trace={"after_isolate":camera_state(page)}
     try:
         page.evaluate("nativeEvents.backButton({canGoBack:false})")
@@ -152,10 +164,16 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="About this atlas",exact=True).click()
     page.get_by_label("Graphics quality").select_option("Low")
     page.wait_for_function("localStorage.getItem('mockNative.atlas-quality')==='Low'")
+    page.evaluate("key=>localStorage.removeItem(key)",colour_key)
     page.reload(wait_until="domcontentloaded")
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
     assert page.evaluate("atlasRendering().quality==='Low'")
     page.wait_for_function("localStorage.getItem('mockNative.atlas-quality')==='Low'")
+    assert page.evaluate("key=>localStorage.getItem('mockNative.'+key)",colour_key)=='original'
+    page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
+    page.get_by_role("button",name="Isolate structure",exact=True).click()
+    expect(colour).to_be_checked()
+    page.get_by_role("button",name="Assemble and reset",exact=True).click()
     page.get_by_role("button",name="Open system layers",exact=True).click()
     page.get_by_role("button",name="Study & Spotter",exact=True).click()
     page.get_by_role("button",name="Spotter",exact=True).click()

@@ -35,6 +35,7 @@ SURFACES = """() => {
   add('inspector', document.querySelector('.detail-sheet'));
   add('toolbar', document.querySelector('.studio-dock .bottom-dock'));
   add('credit', document.querySelector('.model-credit'));
+  add('isolation', document.querySelector('.isolation-tools'));
   for (const el of document.querySelectorAll('.studio > :is(.search-panel,.disease-panel,.repertory-panel-wrap)')) add('drawer', el);
   return out;
 }"""
