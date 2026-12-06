@@ -555,6 +555,9 @@ html.night .desktop-tools button.active{background:var(--accent);color:var(--pri
  .tools-menu{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
  .learning-panel{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
 }
+@media(max-width:767px) and (orientation:portrait),(max-width:767px) and (min-height:601px){
+ .search-panel:focus-within{top:calc(60px + env(safe-area-inset-top));max-height:calc(100dvh - var(--keyboard-inset,0px) - 68px - env(safe-area-inset-top))}
+}
 @media(max-width:767px){
  .tools-menu{position:fixed;top:max(72px,calc(env(safe-area-inset-top) + 56px));width:auto}
  .dissection-controls{min-height:0}
@@ -620,7 +623,8 @@ html.night .welcome-form input,html.night .profile-sheet input{background:var(--
 .profile-welcome{height:calc(100dvh - var(--keyboard-inset,0px));align-items:safe center}
 .profile-sheet{height:calc(100dvh - var(--keyboard-inset,0px))!important;max-height:calc(100dvh - var(--keyboard-inset,0px))}
 .profile-sheet [data-slot=sheet-title]{color:inherit}
-html.night .profile-sheet,html.night .profile-sheet button{color:var(--foreground)}
+html.night .profile-sheet,html.night .profile-sheet button:not([class~=bg-primary]){color:var(--foreground)}
+html.night .profile-sheet button[class~=bg-primary]{color:var(--primary-foreground)}
 html.night .profile-sheet [data-slot=sheet-description]{color:var(--muted-foreground)}
 html.night .profile-current{color:var(--primary)}
 .anatomy-sources a{text-decoration:underline;text-underline-offset:2px}
