@@ -78,6 +78,23 @@ with sync_playwright() as pw:
         expect(button('Show surrounding anatomy')).to_be_visible()
         settle()
 
+    def zoom_out(delta):
+        point=page.evaluate("""()=>{
+          const f=atlasRendering().safeFrame;
+          for(const y of [.25,.5,.75])for(const x of [.25,.5,.75]){
+            const p=[f.left+(f.right-f.left)*x,f.top+(f.bottom-f.top)*y];
+            if(document.elementFromPoint(...p)?.tagName==='CANVAS')return p;
+          }
+          return null;
+        }""")
+        assert point, 'No canvas point available for wheel zoom'
+        page.mouse.move(*point)
+        before=state()['cameraPosition']
+        page.mouse.wheel(0,delta)
+        page.wait_for_function("before=>atlasRendering().cameraPosition.some((x,i)=>Math.abs(x-before[i])>1e-5)",arg=before)
+        page.evaluate('atlasSettleCamera()')
+        settle()
+
     def draw_samples():
         samples=[]
         for _ in range(5):
@@ -123,12 +140,7 @@ with sync_playwright() as pw:
         settle()
 
         # Leave a gutter around the isolated model, including on short screens.
-        page.mouse.move(600,400)
-        before_wheel=state()['cameraPosition']
-        page.mouse.wheel(0,580)
-        page.wait_for_function("before=>atlasRendering().cameraPosition.some((x,i)=>Math.abs(x-before[i])>1e-5)",arg=before_wheel)
-        page.evaluate('atlasSettleCamera()')
-        settle()
+        zoom_out(580)
         pose=state()
         for width,height in VIEWPORTS:
             page.set_viewport_size({'width':width,'height':height})
@@ -180,10 +192,8 @@ with sync_playwright() as pw:
         for cid in ('FMA7088','FMA3874'):
             entry=inspect(cid)
             isolate()
-            page.mouse.move(600,380)
-            page.mouse.wheel(0,780)
-            page.evaluate('atlasSettleCamera()')
-            settle()
+            # A positive wrapping fixture needs a genuine gutter around the organ.
+            zoom_out(1850)
             check(cid,visible=True)
             expect(label).to_contain_text(entry['name'],ignore_case=True)
         # A modal covering the stage leaves no permissible label or leader.

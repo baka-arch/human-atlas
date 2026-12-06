@@ -174,7 +174,7 @@ with sync_playwright() as pw:
                     return parseFloat(canvas.style.width)===width && atlasRendering().renderFrame>seq;
                 }""",arg=[seq,width])
                 d=page.evaluate("atlasRendering()")
-                if j>=2: times.append(d["renderSubmitMs"])
+                if j>=2: times.append(d["renderSubmitMs"]+d["annotationMs"])
             print("labels+section",enabled,"median CPU submit+label ms",median(times),"calls",d["calls"],"triangles",d["triangles"],flush=True)
         plane.uncheck()
         close()
