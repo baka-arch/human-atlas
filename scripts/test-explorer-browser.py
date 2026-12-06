@@ -130,7 +130,7 @@ def target_size(locator, label):
         check(box['width'] >= 44 and box['height'] >= 44, f'{label}: {el.get_attribute("aria-label") or el.inner_text()} is {box["width"]}x{box["height"]}')
 
 
-VIEWPORTS = [(1440, 900, 'desktop'), (1366, 768, 'desktop'), (1280, 768, 'desktop'), (834, 1112, 'tablet'),
+VIEWPORTS = [(1440, 900, 'desktop'), (1366, 768, 'desktop'), (1280, 768, 'desktop'), (834, 1112, 'tablet'), (768, 1024, 'tablet'),
              (390, 844, 'phone'), (844, 390, 'landscape'), (800, 360, 'landscape')]
 
 with sync_playwright() as pw:
@@ -184,13 +184,25 @@ with sync_playwright() as pw:
                     toggle.click()
                     expect(sheet).to_have_attribute('data-detent', detent)
                     camera_still(page, before, f'{label} {detent}')
-                    if detent != 'full':
+                    if detent == 'full':
+                        # The camera nav explicitly sets visibility, so checking its parent
+                        # alone would miss an exposed, focusable child.
+                        expect(page.locator('.studio-dock .views-toggle')).to_be_hidden()
+                        expect(page.get_by_role('navigation', name='Camera controls')).to_have_count(0)
+                    else:
                         frame_contract(page, f'{label} {detent}')
+                        expect(button('Show camera views')).to_be_visible()
+                        target_size(button('Show camera views'), f'{label} {detent}')
                     credit_visible(page, f'{label} {detent}')
                     check(page.locator('.detail-body[inert]').count() == 0, f'{label}: content inert at {detent}')
                 expect(toggle).to_have_attribute('aria-label', 'Collapse details')
                 toggle.press('ArrowDown')
                 expect(sheet).to_have_attribute('data-detent', 'half')
+                camera_controls = button('Show camera views')
+                camera_controls.press('Enter')
+                expect(page.locator('.views-popover')).to_be_visible()
+                button('Hide camera views').press('Enter')
+                expect(camera_controls).to_be_focused()
                 toggle.press('ArrowDown')
                 expect(sheet).to_have_attribute('data-detent', 'peek')
             else:

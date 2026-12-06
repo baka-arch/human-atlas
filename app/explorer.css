@@ -195,7 +195,6 @@ html.night .studio .views-popover { background: var(--surface); border-color: va
 .studio[data-layout=tablet] .studio-dock { left: calc(var(--edge) + env(safe-area-inset-left)); right: calc(var(--edge) + env(safe-area-inset-right)); }
 .studio[data-layout=tablet] .layers-panel:not([data-collapsed]) { bottom: calc(2 * var(--edge) + 56px + var(--sheet-h) + env(safe-area-inset-bottom)); }
 .studio[data-layout=tablet] .studio-dock { transform: translateY(calc(-1 * var(--sheet-h))); transition: transform 220ms cubic-bezier(.2,.8,.2,1); }
-.studio[data-layout=tablet][data-inspector=full] .studio-dock { visibility: hidden; }
 .studio .explorer-toolbar {
   position: relative !important;
   inset: auto !important;
@@ -241,7 +240,8 @@ html.night .studio .views-popover { background: var(--surface); border-color: va
 .studio:is([data-layout=phone],[data-layout=landscape]) .studio-dock { inset: auto var(--occ-right) calc(var(--tab-h) + var(--edge)) auto; }
 .studio[data-layout=landscape] .studio-dock { bottom: calc(var(--edge) + env(safe-area-inset-bottom)); }
 .studio[data-layout=phone] .studio-dock { transform: translateY(calc(-1 * var(--sheet-h))); transition: transform 220ms cubic-bezier(.2,.8,.2,1); }
-.studio[data-layout=phone][data-inspector=full] .studio-dock { visibility: hidden; }
+/* The full reading detent hides the whole toolbar, including camera controls. */
+.studio:is([data-layout=tablet],[data-layout=phone])[data-inspector=full] .studio-dock { display: none; }
 .studio .explorer-stack {
   position: relative !important;
   inset: auto !important;
