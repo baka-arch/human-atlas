@@ -2,6 +2,7 @@ from browser_profile import complete_onboarding, profile_key
 """Study, interruption, assessment and local revision on the production build."""
 import json
 import os
+import re
 import sys
 import time
 from playwright.sync_api import expect, sync_playwright
@@ -99,6 +100,7 @@ with sync_playwright() as pw:
         page.get_by_label("Identification",exact=True).select_option("Multiple choice")
         page.get_by_label("Questions",exact=True).fill("2")
         button("Start session").click()
+        expect(button("Search anatomy")).to_be_disabled()
         page.keyboard.press("/")
         expect(page.get_by_role("combobox")).to_have_count(0)
         expect(page.locator(".detail-sheet[data-open],.atlas-label:visible,.part-hover:visible")).to_have_count(0)
@@ -111,7 +113,8 @@ with sync_playwright() as pw:
         with page.expect_event("dialog") as prompt:
             page.once("dialog",lambda dialog:dialog.dismiss())
             button("Clinical").click()
-        assert "deadline" in prompt.value.message
+        assert "Pause this examination" in prompt.value.message
+        assert "deadline" not in prompt.value.message
         expect(button("Study")).to_have_attribute("aria-current","page")
         assert session()==saved
         button("Pause and exit").click()
@@ -228,6 +231,60 @@ with sync_playwright() as pw:
         expect(page.get_by_role('region',name='Anatomy learning')).to_contain_text('unanswered: 1')
         assert session()['deadline']==1000 and session()['finished']
         button('Close learning').click()
+        # Reach the same Study utilities through the desktop row or compact menu.
+        for theme in ('day','night'):
+            page.set_viewport_size({'width':1440,'height':900})
+            desired='Switch to night-study theme' if theme=='night' else 'Switch to day theme'
+            if button(desired).is_visible():
+                button(desired).click()
+            for w,h in [(1440,900),(1280,768),(834,1112),(768,1024),(390,844),(844,390),(800,360),(320,568)]:
+                page.set_viewport_size({'width':w,'height':h})
+                button('Study').press('Enter')
+                utility=page.get_by_role('group',name='Atlas tools')
+                expect(utility).to_be_visible()
+                search=button('Search anatomy')
+                expect(search).to_be_enabled()
+                expect(search).to_be_in_viewport(ratio=1)
+                button('Ambient study sound').press('Enter')
+                expect(page.get_by_role('region',name='Ambient study sound player')).to_be_visible()
+                button('Hide ambience widget').press('Enter')
+                menu=button('Study tools menu')
+                if menu.is_visible():
+                    menu.press('Enter')
+                expect(utility.locator('.offline-status')).to_have_accessible_name(re.compile('offline',re.I))
+                expect(utility.locator('.offline-status')).to_be_in_viewport()
+                alternate='Switch to day theme' if theme=='night' else 'Switch to night-study theme'
+                button(alternate).press('Enter')
+                assert page.locator('html').evaluate("el=>el.classList.contains('night')")==(theme=='day')
+                alternate='Switch to night-study theme' if theme=='night' else 'Switch to day theme'
+                button(alternate).press('Enter')
+                button('Manage local profiles').press('Enter')
+                expect(page.get_by_role('heading',name='Local profiles')).to_be_visible()
+                page.keyboard.press('Escape')
+                expect(page.get_by_role('heading',name='Local profiles')).to_have_count(0)
+                if w==1440:
+                    page.keyboard.press('/')
+                else:
+                    search.press('Enter')
+                expect(page.get_by_role('combobox')).to_be_focused()
+                expect(panel).to_have_count(0)
+                page.keyboard.press('Escape')
+        # Use valid saved records to cover each real departure prompt without waiting
+        # for several separate exam timers or changing production deadline handling.
+        for mode,minutes in [('Practice',None),('Revision',None),('Examination',None),('Examination',10)]:
+            draft={**expired,'mode':mode,'finished':False,'deadline':None if minutes is None else int(time.time()*1000)+minutes*60000}
+            page.evaluate('([k,v])=>localStorage.setItem(k,JSON.stringify({version:1,session:v}))',[draft_key,draft])
+            button('Study').click()
+            button('Resume session').click()
+            expect(button('Search anatomy')).to_be_disabled()
+            with page.expect_event('dialog') as pause:
+                page.once('dialog',lambda dialog:dialog.dismiss())
+                button('Explore').click()
+            assert mode.lower() in pause.value.message.lower()
+            assert ('deadline' in pause.value.message)==(minutes is not None)
+            assert session()==draft
+            button('Pause and exit').click()
+            assert session()==draft
         print("Study cards, practice, exam recovery, WebMCP masking, progress export/reset and responsive learning passed.")
     except Exception:
         print(page.url,page.locator('body').inner_text()[-1800:],flush=True)

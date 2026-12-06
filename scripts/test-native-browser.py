@@ -192,6 +192,13 @@ with sync_playwright() as pw:
     pending=page.evaluate("key=>JSON.parse(localStorage.getItem('atlas.pending.'+key))",draft_key)
     assert json.loads(pending['value'])['session']['questions'][0]['answer']==chosen_answer
     print('Asynchronous Preferences failure warned in UI; original native draft and pending recovery journal retained.',flush=True)
+    # While Study is active, platform Back closes utility overlays before pausing.
+    page.get_by_role("button",name="Study tools menu",exact=True).click()
+    page.get_by_role("button",name="Manage local profiles",exact=True).click()
+    expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_be_visible()
+    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_have_count(0)
+    expect(page.get_by_role("button",name="Submit examination",exact=True)).to_be_visible()
     page.once("dialog",lambda dialog:dialog.dismiss())
     page.evaluate("nativeEvents.backButton({canGoBack:false})")
     expect(page.get_by_role("region",name="Anatomy learning")).to_be_visible()

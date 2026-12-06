@@ -53,11 +53,12 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const [audio,setAudio]=useState(false);
  const mayLeaveStudy=useRef<(()=>boolean)|null>(null);
  const [learning,setLearning]=useState(false);
+ const [assessing,setAssessing]=useState(false);
  const [studyTarget,setStudyTarget]=useState<string[]|null>(null);
  const [startWithCard,setStartWithCard]=useState(false);
  const learningActive=useRef(false),learningOpener=useRef<HTMLElement|null>(null);
  const openLearning=(trigger:HTMLElement,startWithCard=false)=>{setStartWithCard(startWithCard);learningOpener.current=trigger;learningActive.current=true;setLearning(true);closeOverlays();};
- const closeLearning=()=>{learningActive.current=false;setStudyTarget(null);setLearning(false);requestAnimationFrame(()=>{if(learningOpener.current?.isConnected)learningOpener.current.focus();else (detailTitle.current??document.querySelector<HTMLElement>('.layer-presets button'))?.focus();});};
+ const closeLearning=()=>{learningActive.current=false;setStudyTarget(null);setLearning(false);closeOverlays();requestAnimationFrame(()=>{if(learningOpener.current?.isConnected)learningOpener.current.focus();else (detailTitle.current??document.querySelector<HTMLElement>('.layer-presets button'))?.focus();});};
  const detailTitle=useRef<HTMLHeadingElement>(null);
  const [atlas,setAtlas]=useState<Atlas|null>(null),[state,setState]=useState(initial),[progress,setProgress]=useState(0),[error,setError]=useState(''),[panel,setPanel]=useState<'layers'|'search'|'diseases'|'repertory'|'remedies'|'favorites'|'dissection'|null>(null),[detailTab,setDetailTab]=useState<'anatomy'|'clinical'>('anatomy'),[details,setDetails]=useState(false),[about,setAbout]=useState(false),[query,setQuery]=useState(''),[chosen,setChosen]=useState<Inspection|null>(null);
  const {layout,roomy}=useExplorerLayout(),sheetMode=sheetLayout(layout),sideMode=!sheetMode;
@@ -77,7 +78,6 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  useEffect(()=>{const abort=new AbortController();setProgress(0);setError('');setAtlas(null);setChosen(null);setDetails(false);setState({...initial,visible:DEFAULT_VISIBLE});
   offlineStartup.then(()=>fetch(MODEL_URL,{signal:abort.signal})).then(async r=>{if(!r.ok)throw new Error('The anatomy catalogue could not be loaded.');await verifyNativeResponse(MODEL_URL,r);return r.json();}).then(data=>setAtlas(data as Atlas)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
   return()=>abort.abort();},[]);
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!fullscreen.active&&!learningActive.current&&e.key==='/'&&!document.querySelector('[aria-modal=true]')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)){e.preventDefault();rememberOpener();closeOverlays();setPanel('search');setDetails(false);}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[fullscreen.active]);
  const parts=useMemo(()=>new Map(atlas?.parts.map(p=>[p.id,p])),[atlas]);
  const [entries,setEntries]=useState<OrganClinical[]>();
  const [studyError,setStudyError]=useState(false);
@@ -146,9 +146,30 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   if(panel===sectionPanel){setPanel(null);setSection('Explore');}else setPanel(sectionPanel);
   focusTarget()?.focus();
  };
- const openPanel=(next:NonNullable<typeof panel>,trigger:HTMLElement)=>{
-  clinicalOrigin.current=null;rememberOpener(trigger);setDetails(false);closeOverlays();setPanel(p=>p===next?sectionPanel:next);
+ const leaveStudy=()=>{
+  if(mayLeaveStudy.current && !mayLeaveStudy.current())return false;
+  learningActive.current=false;setStudyTarget(null);setLearning(false);
+  return true;
  };
+ const openPanel=(next:NonNullable<typeof panel>,trigger:Element|null,toggle=true)=>{
+  const fromStudy=learningActive.current;
+  if(fromStudy){
+   if(assessing||!leaveStudy())return;
+   setSection('Explore');
+  }
+  clinicalOrigin.current=null;rememberOpener(trigger);setDetails(false);closeOverlays();setPanel(p=>toggle&&!fromStudy&&p===next?sectionPanel:next);
+ };
+ useEffect(()=>{
+  const key=(event:KeyboardEvent)=>{
+   if(fullscreen.active||assessing||event.key!=='/'||event.ctrlKey||event.metaKey||event.altKey||
+     document.querySelector('[aria-modal=true]')||
+     (event.target instanceof HTMLElement&&event.target.closest('input,textarea,[contenteditable=true]')))return;
+   event.preventDefault();
+   openPanel('search',document.activeElement,false);
+  };
+  window.addEventListener('keydown',key);
+  return ()=>window.removeEventListener('keydown',key);
+ },[fullscreen.active,assessing,sectionPanel]);
  useEffect(()=>{
   if(!panel)return;
   if(panel!=='search')document.querySelector<HTMLElement>('[data-open-panel] .panel-heading button')?.focus();
@@ -159,10 +180,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    if(!learning)openLearning(trigger);
    return;
   }
-  if(learning){
-   if(mayLeaveStudy.current && !mayLeaveStudy.current())return;
-   learningActive.current=false;setStudyTarget(null);setLearning(false);
-  }
+  if(learning&&!leaveStudy())return;
   rememberOpener(trigger);closeOverlays();setAbout(false);setDetails(false);
   setSection(next);
   setPanel(next==='Clinical'?'diseases':next==='Materia Medica'?'remedies':null);setRemedyMode('index');
@@ -173,14 +191,13 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  useEffect(()=>{
   const dismiss=(event:Event)=>{
    if(event.defaultPrevented)return;
-   if(learningActive.current){
-    // Learning handles Back in capture phase once its lazy module has mounted.
-    closeLearning();event.preventDefault();return;
-   }
    if(about){setAbout(false);}
    else if(audio){setAudio(false);}
    else if(menu){setMenu(false);document.querySelector<HTMLElement>('.menu-trigger')?.focus();}
    else if(viewsOpen){setViewsOpen(false);document.querySelector<HTMLElement>('.views-toggle')?.focus();}
+   else if(learningActive.current){
+    if(!mayLeaveStudy.current||mayLeaveStudy.current())closeLearning();
+   }
    else if(fullscreen.active){fullscreen.exit();}
    else if(details){setDetails(false);setPanel(sectionPanel);focusTarget()?.focus();}
    else if(panel){closePanel();}
@@ -190,8 +207,8 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   };
   const escape=(event:KeyboardEvent)=>{
    // Dialogs and the combobox own their keyboard dismissal and focus restoration.
-   if(event.key!=='Escape'||about||(details&&!fullscreen.active)||document.querySelector('[aria-modal=true]'))return;
-   if(fullscreen.active||menu||audio||viewsOpen||panel) dismiss(event);
+   if(event.key!=='Escape'||about||(details&&!fullscreen.active&&!learningActive.current)||document.querySelector('[aria-modal=true]'))return;
+   if(fullscreen.active||menu||audio||viewsOpen||(!learningActive.current&&panel)) dismiss(event);
   };
   document.addEventListener('atlas-back',dismiss);
   window.addEventListener('keydown',escape);
@@ -206,10 +223,12 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   {import.meta.env.PROD&&offlineControl}
   <Button variant="ghost" className="core-tool" title={themeLabel} aria-label={themeLabel} onClick={theme.toggle}>{theme.night?<Sun/>:<Moon/>}<span>Theme</span></Button>
   <Button variant="ghost" className="core-tool" title="Local profiles" aria-label="Manage local profiles" onClick={()=>{onManageProfile();closeOverlays();}}><UserRound/><span>{profile.displayName||'Guest profile'}</span></Button>
+  {!learning&&<>
   <Button variant="ghost" title="Repertory matcher" aria-label="Repertory matcher" onClick={e=>openPanel('repertory',e.currentTarget)}><Sparkles/><span>Repertory</span></Button>
   <Button variant="ghost" title={`Exam favorites (${favorites.length})`} aria-label="Exam favorites" onClick={e=>openPanel('favorites',e.currentTarget)}><Star/><span>Favorites ({favorites.length})</span>{favorites.length>0&&<i className="tool-count" aria-hidden="true">{favorites.length}</i>}</Button>
   <Button variant="ghost" title={platformLabel} aria-label={platformLabel} onClick={()=>{setState(s=>({...s,hidePlatform:!s.hidePlatform}));setMenu(false);}}>{state.hidePlatform?<Disc/>:<CircleOff/>}<span>{platformLabel}</span></Button>
   <Button variant="ghost" title="About this atlas" aria-label="About this atlas" onClick={()=>{rememberOpener();closeOverlays();setAbout(true);}}><Info/><span>About this atlas</span></Button>
+  </>}
  </>;
  const openClinicalPanel=(next:'diseases'|'remedies'|'repertory'|'favorites',trigger:HTMLElement)=>{
   const destination=next==='remedies'||next==='repertory'?'Materia Medica':'Clinical';
@@ -255,9 +274,9 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    </label>
   </div>}
   {atlas&&<AnatomyScene atlas={atlas} state={{...state,quality,tintFactor:state.isolate&&originalColours&&!learning?0:.75,...(studyTarget?{selected:studyTarget,isolate:true,explode:0,rotate:false,view:'front' as const}:{}),learning,removed:history.present,plane,annotation:labels&&!learning?chosen?.name:undefined,conceptKey:chosen?.conceptIds.join(','),overlay:fullscreen.active?null:panel,inspectorOpen:learning?!!studyTarget:inspectorOpen}} onSelect={learning?()=>{}:choosePart} onChunks={(states,retry)=>{setChunks(states);retryChunk.current=retry;setProgress(Math.round(100*states.filter(s=>s==='resident').length/states.length));}} onError={setError}/>}
-  {learning&&atlas&&<StudyContent><Learning atlas={atlas} parts={parts} chunks={error?[]:chunks} visible={state.visible} removed={history.present} isolated={state.isolate?state.selected:null} clipped={plane.enabled} startWithCard={startWithCard} initialId={chosen?.meshId??chosen?.conceptIds[0]} onTarget={setStudyTarget} close={closeLearning} mayLeave={mayLeaveStudy}/></StudyContent>}
+  {learning&&atlas&&<StudyContent><Learning atlas={atlas} parts={parts} chunks={error?[]:chunks} visible={state.visible} removed={history.present} isolated={state.isolate?state.selected:null} clipped={plane.enabled} startWithCard={startWithCard} initialId={chosen?.meshId??chosen?.conceptIds[0]} onTarget={setStudyTarget} onAssessmentChange={setAssessing} close={closeLearning} mayLeave={mayLeaveStudy}/></StudyContent>}
   <Shell destination={learning?'Study':section} navigate={navigate} name={profile.displayName??''} canStudy={!!atlas}
-    search={trigger=>openPanel('search',trigger)} searching={panel==='search'} menu={menu}
+    search={trigger=>openPanel('search',trigger)} searching={!learning&&panel==='search'} searchDisabled={assessing} menu={menu}
     toggleMenu={()=>{setMenu(!menu);setAudio(false);setViewsOpen(false);}} audio={audio}
     toggleAudio={open=>{setAudio(open);setMenu(false);setViewsOpen(false);}} tools={tools} navLast={layout==='phone'}/>
   {!learning&&<><div className="vignette"/>

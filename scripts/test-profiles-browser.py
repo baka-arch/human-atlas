@@ -105,7 +105,6 @@ with sync_playwright() as pw:
         page.get_by_label('Questions',exact=True).fill('1')
         page.get_by_role('button',name='Start session',exact=True).click()
         page.get_by_label('Anatomical identification').fill('Alice draft answer')
-        page.get_by_role('button',name='Pause and exit',exact=True).click()
         alice_draft=page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1'))
         alice_history_key=profile_key(page,'human-atlas.learning.v1')
         alice_history=page.evaluate('key=>JSON.parse(localStorage.getItem(key))',alice_history_key)
@@ -114,6 +113,10 @@ with sync_playwright() as pw:
         page.once('dialog',lambda dialog:dialog.dismiss())
         page.get_by_role('button',name='Bob',exact=False).click()
         assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice
+        page.keyboard.press('Escape')
+        expect(page.get_by_role('region',name='Anatomy learning')).to_be_visible()
+        assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1'))==alice_draft
+        manage()
         page.once('dialog',lambda dialog:dialog.accept())
         page.get_by_role('button',name='Bob',exact=False).click()
         expect(page.locator('.profile-greeting')).to_have_text('Welcome, Bob')

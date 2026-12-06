@@ -27,8 +27,8 @@ function StudyCard({card,parts}:{card:Card;parts:Map<string,Part>}){
  <a href={source} target="_blank" rel="noreferrer">Source catalogue</a></article>;
 }
 interface Props {atlas:Atlas;parts:Map<string,Part>;chunks:readonly string[];visible:string[];removed:Set<string>;isolated:string[]|null;clipped:boolean;
- mayLeave:Ref<()=>boolean>;initialId?:string;startWithCard:boolean;onTarget:(ids:string[]|null)=>void;close:()=>void}
-export default function Learning({atlas,parts,chunks,visible,removed,isolated,clipped,initialId,startWithCard,onTarget,close,mayLeave}:Props){
+ mayLeave:Ref<()=>boolean>;initialId?:string;startWithCard:boolean;onTarget:(ids:string[]|null)=>void;onAssessmentChange:(active:boolean)=>void;close:()=>void}
+export default function Learning({atlas,parts,chunks,visible,removed,isolated,clipped,initialId,startWithCard,onTarget,onAssessmentChange,close,mayLeave}:Props){
  const profile=useProfile();
  const clinicalFavorites=useFavorites(profile.id);
  const cards=useMemo(()=>catalogue(atlas),[atlas]);
@@ -83,17 +83,18 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
   resume();document.addEventListener('visibilitychange',resume);document.addEventListener('atlas-app-state',resume);window.addEventListener('pageshow',resume);
   return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',resume);document.removeEventListener('atlas-app-state',resume);window.removeEventListener('pageshow',resume);};
  },[session]);
- const confirmDeparture=()=>!showSession||!session||session.finished||window.confirm('Pause this examination and return to anatomy? Your answers and deadline will be saved.');
- useImperativeHandle(mayLeave,()=>confirmDeparture,[session,showSession]);
+ const assessmentActive=showSession&&!!session&&!session.finished;
  useEffect(()=>{
-  const back=(event:Event)=>{
-   event.preventDefault();event.stopImmediatePropagation();
-   if(!confirmDeparture())return;
-   close();
-  };
-  document.addEventListener('atlas-back',back,true);
-  return ()=>document.removeEventListener('atlas-back',back,true);
- },[session,showSession,close]);
+  onAssessmentChange(assessmentActive);
+  return ()=>onAssessmentChange(false);
+ },[assessmentActive,onAssessmentChange]);
+ const confirmDeparture=()=>{
+  if(!assessmentActive||!session)return true;
+  const name=session.mode==='Examination'?'examination':session.mode.toLowerCase()+' session';
+  const timed=session.mode==='Examination'&&session.deadline!==null;
+  return window.confirm(`Pause this ${name} and return to anatomy? Your answers will stay saved.${timed?' The examination timer will keep running until its deadline.':''}`);
+ };
+ useImperativeHandle(mayLeave,()=>confirmDeparture,[assessmentActive,session]);
  function openTab(next:typeof tab){
   setTab(next);setNotice('');setPreview(false);
  }

@@ -16,6 +16,7 @@ interface Props {
   canStudy: boolean;
   search: (trigger:HTMLButtonElement)=>void;
   searching: boolean;
+  searchDisabled: boolean;
   menu: boolean;
   toggleMenu: ()=>void;
   audio: boolean;
@@ -25,7 +26,7 @@ interface Props {
   navLast?: boolean;
 }
 
-export function Shell({destination,navigate,name,canStudy,search,searching,menu,toggleMenu,audio,toggleAudio,tools,navLast=false}:Props) {
+export function Shell({destination,navigate,name,canStudy,search,searching,searchDisabled,menu,toggleMenu,audio,toggleAudio,tools,navLast=false}:Props) {
   const settings=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if(!menu)return;
@@ -51,8 +52,9 @@ export function Shell({destination,navigate,name,canStudy,search,searching,menu,
       <div><h1>Human Atlas</h1><span className="profile-greeting" title={name || undefined}>{name ? 'Welcome, '+name : 'Guest profile'}</span></div>
     </div>
     {!navLast&&tabs}
-    {destination!=='Study' && <div className="shell-actions top-actions" role="group" aria-label="Atlas tools">
-      <Button variant="ghost" className="shell-search" title="Search anatomy (/)" aria-label="Search anatomy"
+    <div className="shell-actions top-actions" role="group" aria-label="Atlas tools">
+      <Button variant="ghost" className="shell-search" title={searchDisabled?'Pause the session to search anatomy':'Search anatomy (/)'} aria-label="Search anatomy"
+        disabled={searchDisabled}
         aria-keyshortcuts="/" aria-expanded={searching} onClick={event=>search(event.currentTarget)}>
         <Search size={18}/><span>Search</span><kbd>/</kbd>
       </Button>
@@ -60,7 +62,7 @@ export function Shell({destination,navigate,name,canStudy,search,searching,menu,
       <Button variant="ghost" className="menu-trigger" aria-label="Study tools menu" title="Study tools"
         aria-controls="shell-settings" aria-expanded={menu} onClick={toggleMenu}><CircleEllipsis size={18}/></Button>
       <div ref={settings} id="shell-settings" className={`shell-settings desktop-tools ${menu?'tools-menu glass':''}`}>{tools}</div>
-    </div>}
+    </div>
     {navLast&&tabs}
   </header>;
 }
