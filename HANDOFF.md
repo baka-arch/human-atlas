@@ -135,3 +135,7 @@ The production SwiftShader test changed 109,498 pixels on isolated FMA15900 whil
 Review [PR #33](https://github.com/baka-arch/human-atlas/pull/33) for the integrated results and latest revision. Local evidence is in /tmp/ha3b. Screenshots stay private and outside Git. The Android browser suite simulates the bridge. System bars, hardware Back and frame timing on a physical Android device remain to be verified.
 
 The safe-frame observer watches fullscreen changes explicitly. The resize path defers projection and buffer changes while the canvas is zero-sized. The Android configuration keeps Capacitor's native inset handling. The production presentation suite includes a transient zero-sized host regression.
+
+### PR #33 hosted pixel regression
+
+At `e612451`, foundations and explorer layout passed on the hosted runner. The presentation suite timed out in Chromium screenshot capture after viewer readiness and font loading. The underlying compositor or SwiftShader scheduling cause is unconfirmed. The test now reads the same selected region from the WebGL drawing buffer within the renderer's animation callback and verifies the sampled frame matches the settled render. The presentation suite has a separate hosted runner. Local evidence is in /tmp/ha33-fix and final checks are linked from PR #33.

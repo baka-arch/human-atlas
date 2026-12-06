@@ -1,10 +1,46 @@
 """Pixel and full-screen regressions on the production renderer."""
-import base64
 import os
 import sys
 
 from playwright.sync_api import expect, sync_playwright
 from browser_profile import complete_onboarding
+
+# The default WebGL framebuffer can be discarded after the browser composites it.
+# Read within the rendering callback, after Three.js draws and before compositing.
+# Only arm the probe for the two frames whose pixels the test compares.
+PIXEL_PROBE = """() => {
+    const schedule = window.requestAnimationFrame.bind(window);
+    let armed = false, sample;
+    window.atlasPixelProbe = {
+        arm(){sample=undefined;armed=true;},
+        stop(){armed=false;window.requestAnimationFrame=schedule;},
+        get sample(){return sample;}
+    };
+    window.requestAnimationFrame = callback => schedule(time => {
+        const frame = armed ? window.atlasRendering?.().renderFrame : undefined;
+        callback(time);
+        if(frame===undefined)return;
+        const state = window.atlasRendering?.();
+        if(!state?.projection.settled || state.renderFrame===frame || !state.selectionBounds)return;
+        const canvas = document.querySelector('.scene canvas');
+        const gl = canvas.getContext('webgl2');
+        const {left,top,right,bottom} = state.selectionBounds;
+        const sx = gl.drawingBufferWidth / canvas.clientWidth;
+        const sy = gl.drawingBufferHeight / canvas.clientHeight;
+        const x = Math.floor(left*sx), y = Math.floor(gl.drawingBufferHeight-bottom*sy);
+        const width = Math.ceil(right*sx)-x;
+        const height = Math.ceil(gl.drawingBufferHeight-top*sy)-y;
+        if(x<0 || y<0 || width<=0 || height<=0 ||
+           x+width>gl.drawingBufferWidth || y+height>gl.drawingBufferHeight){
+            sample={error:'selection is outside the drawing buffer',bounds:state.selectionBounds};
+            armed=false;
+            return;
+        }
+        const pixels = new Uint8Array(width*height*4);
+        gl.readPixels(x,y,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        sample={frame:state.renderFrame,x,y,width,height,pixels};
+    });
+}"""
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
@@ -12,6 +48,7 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={'width':1440,'height':900}, reduced_motion='reduce')
     page.add_init_script("""localStorage.setItem('atlas-quality','Low');
         document.modelContext={registerTool(tool){window[tool.name]=tool}};""")
+    page.add_init_script("(" + PIXEL_PROBE + ")()")
     page.goto(sys.argv[1]+'/?atlasDiagnostics',wait_until='domcontentloaded')
     complete_onboarding(page)
     page.wait_for_function('window.atlasRendering?.().complete!=null',timeout=120000)
@@ -22,35 +59,44 @@ with sync_playwright() as pw:
     def settle():
         page.wait_for_function('atlasRendering().projection.settled && atlasRendering().loopIdle')
 
+
+    def sampled_frame(name, frame):
+        return page.evaluate("""([name,frame])=>{
+            const sample=atlasPixelProbe.sample;
+            if(!sample || sample.frame!==frame)
+                throw new Error('Pixel readback missing for settled frame '+frame+': '+JSON.stringify(
+                    {sampleFrame:sample?.frame,error:sample?.error,bounds:sample?.bounds}));
+            window[name]=sample;
+            return [sample.x,sample.y,sample.width,sample.height];
+        }""", [name,frame])
+
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
+    settle()
+    previous = page.evaluate('atlasRendering().renderFrame')
+    page.evaluate('atlasPixelProbe.arm()')
     button('Isolate structure').click()
+    page.wait_for_function('frame=>atlasRendering().renderFrame>frame',arg=previous)
     settle()
     original = page.get_by_role('switch',name='Original colours')
     before = page.evaluate('atlasRendering()')
-    box = before['selectionBounds']
-    clip = dict(x=box['left'],y=box['top'],width=box['right']-box['left'],height=box['bottom']-box['top'])
-    tinted = page.screenshot(clip=clip)
+    tinted = sampled_frame('tintedPixels',before['renderFrame'])
+    page.evaluate('atlasPixelProbe.arm()')
     original.click()
     expect(original).to_be_checked()
     page.wait_for_function('frame=>atlasRendering().renderFrame>frame',arg=before['renderFrame'])
     settle()
-    untinted = page.screenshot(clip=clip)
     after = page.evaluate('atlasRendering()')
+    assert tinted==sampled_frame('untintedPixels',after['renderFrame'])
+    page.evaluate('atlasPixelProbe.stop()')
     for key in ('selectionBounds','cameraPosition','cameraTarget','calls','triangles'):
         assert before.get(key)==after.get(key), key
     expect(page.locator('.structure-meta')).to_contain_text('FMA15900')
-    changed = page.evaluate("""async ([a,b])=>{
-        async function pixels(data){
-            const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
-            const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
-            const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
-            return ctx.getImageData(0,0,img.width,img.height).data;
-        }
-        const [first,second]=await Promise.all([pixels(a),pixels(b)]);
+    changed = page.evaluate("""()=>{
+        const first=tintedPixels.pixels,second=untintedPixels.pixels;
         let count=0;
         for(let i=0;i<first.length;i+=4)if(Math.abs(first[i]-second[i])+Math.abs(first[i+1]-second[i+1])+Math.abs(first[i+2]-second[i+2])>20)count++;
         return count;
-    }""", [base64.b64encode(image).decode() for image in (tinted,untinted)])
+    }""")
     assert changed>100, changed
     print(f'Isolation colour toggle changed {changed} pixels with identical camera, selection bounds and catalogue ID.',flush=True)
 
