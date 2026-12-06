@@ -7,7 +7,8 @@ import sys
 from playwright.sync_api import expect, sync_playwright
 
 
-def test_navigation(page, url):
+def test_navigation(browser, url):
+    page = browser.new_page(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
     favorite = {"organ": "Stomach", "pathology": "Chronic Gastritis / Dyspepsia",
                 "key": "Stomach::Chronic Gastritis / Dyspepsia"}
     # The worker, canvas and controls are real. Only the optional tool host is simulated.
@@ -393,15 +394,18 @@ def test_qa_corrections(browser, url):
 
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(
-        executable_path=os.environ.get('CHROMIUM_PATH'),
-        args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
-    try:
-        test_navigation(browser.new_page(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'), sys.argv[1])
-        print('Desktop, portrait and landscape clinical navigation passed.')
-        test_clinical_immersion(browser, sys.argv[1])
-        print('Clinical Immersion drawers, clinical tab and comparison passed.')
-        test_qa_corrections(browser, sys.argv[1])
-        print('PR #34 QA corrections passed.')
-    finally:
-        browser.close()
+    groups = (
+        (test_navigation, 'Desktop, portrait and landscape clinical navigation passed.'),
+        (test_clinical_immersion, 'Clinical Immersion drawers, clinical tab and comparison passed.'),
+        (test_qa_corrections, 'PR #34 QA corrections passed.'),
+    )
+    # Release the previous group's pages and GPU process before opening another guest profile.
+    for test, result in groups:
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get('CHROMIUM_PATH'),
+            args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        try:
+            test(browser, sys.argv[1])
+        finally:
+            browser.close()
+        print(result, flush=True)
