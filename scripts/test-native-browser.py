@@ -175,8 +175,7 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Assemble and reset",exact=True).click()
     page.get_by_role("button",name="Open system layers",exact=True).click()
     page.get_by_role("button",name="Study & Spotter",exact=True).click()
-    page.get_by_role("button",name="Spotter",exact=True).click()
-    page.get_by_label("Mode",exact=True).select_option("Examination")
+    page.get_by_role("button",name="Examination",exact=True).click()
     page.get_by_label("Questions",exact=True).fill("1")
     page.get_by_label("Minutes (0 for untimed)",exact=True).fill("10")
     page.get_by_role("button",name="Start session",exact=True).click()
@@ -209,6 +208,7 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Open system layers",exact=True).click()
     page.get_by_role("button",name="Study & Spotter",exact=True).click()
     assert page.locator("[data-profile-id]").get_attribute("data-profile-id")==saved_profile
+    page.get_by_role("button",name="Resume session",exact=True).click()
     expect(page.get_by_role("radio").first).to_be_checked()
     recovered_draft=page.evaluate("key=>JSON.parse(localStorage.getItem('mockNative.'+key))",draft_key)
     assert recovered_draft['session']['questions'][0]['answer']==chosen_answer

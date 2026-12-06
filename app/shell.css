@@ -41,7 +41,6 @@
 .app-shell .ambient-widget .ambient-head button {display:grid;place-items:center;}
 .app-shell .shell-settings .offline-status {width:auto;padding-inline:var(--space-2);}
 .app-shell .shell-settings.tools-menu .offline-status span {position:static;width:auto;height:auto;clip-path:none;max-width:none;white-space:normal;text-align:start;}
-.studio .learning-panel {top:calc(68px + env(safe-area-inset-top));max-height:calc(100dvh - 84px - env(safe-area-inset-top));}
 @media (max-width:1440px) { .app-shell .shell-settings .offline-status {width:44px;} }
 @media (min-width:768px) and (min-height:601px) { .studio .layers-panel {top:calc(76px + env(safe-area-inset-top));} }
 @media (max-width:1099px), (orientation:landscape) and (max-height:600px) {
@@ -66,7 +65,6 @@
   .studio .studio-dock {bottom:calc(var(--tab-height) + 30px);}
   .studio .studio-footer {bottom:var(--tab-height);}
   .studio .layers-panel.mobile-open {bottom:calc(var(--tab-height) + 136px);}
-  .studio .learning-panel {top:auto;bottom:max(calc(var(--tab-height) + 8px),var(--keyboard-inset,0px));max-height:48dvh;}
   .detail-sheet[data-slot=sheet-content] {bottom:calc(195px + env(safe-area-inset-bottom))!important;}
   .app-shell .shell-settings.tools-menu {position:fixed;inset:calc(56px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) auto max(8px,env(safe-area-inset-left));margin-left:auto;width:auto;max-width:300px;max-height:calc(100dvh - var(--tab-height) - 64px - env(safe-area-inset-top));}
 }
@@ -83,7 +81,6 @@
   .app-shell .ambient-widget,.app-shell .shell-settings.tools-menu {position:fixed;inset:auto auto max(8px,env(safe-area-inset-bottom)) calc(80px + env(safe-area-inset-left));max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}
   .studio .layers-panel.mobile-open,.studio .disease-panel,.studio .repertory-panel-wrap,.studio .search-panel {left:calc(82px + env(safe-area-inset-left));}
   body:has(.detail-sheet) .studio .bottom-dock {left:calc(80px + env(safe-area-inset-left));}
-  .studio .learning-panel {top:max(8px,env(safe-area-inset-top));bottom:max(8px,env(safe-area-inset-bottom));left:auto;right:max(8px,env(safe-area-inset-right));max-height:none;}
 }
 @media (min-width:768px) and (max-width:1099px) and (min-height:601px) {
   .app-shell .shell-settings:not(.tools-menu) {display:flex;}
