@@ -367,11 +367,29 @@ with sync_playwright() as pw:
             cdp = context.new_cdp_session(page)
             cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'left': 0, 'right': 0, 'top': 47, 'bottom': 34}})
             page.evaluate("inspect_anatomical_structure.execute({id:'FMA7148'})")
+            expect(sheet).to_be_visible()
+            expect(sheet).not_to_have_attribute('data-starting-style','')
+            page.wait_for_function("""()=>atlasRendering().safeFrame.bottom<=
+                document.querySelector('.detail-sheet[data-open]').getBoundingClientRect().top""")
             state, surfaces = frame_contract(page, label+' insets')
             check(state['frame']['top'] >= 47 and state['frame']['bottom'] <= height-34, f'{label}: frame ignores insets {state["frame"]}')
             for name in ('toolbar', 'credit', 'header'):
                 box = surfaces.get(name)
                 check(box and box['top'] >= (0 if name == 'header' else 47) and box['bottom'] <= height-34, f'{label}: {name} ignores insets {box}')
+            # Hold the opening style across a frame measurement, then clear it without
+            # resizing or transitioning. The now-visible sheet must invalidate the fit.
+            sheet.evaluate("""el=>{
+                el.setAttribute('data-starting-style','');
+                el.classList.add('sheet-visibility-fixture');
+            }""")
+            page.wait_for_function("""()=>atlasRendering().safeFrame.bottom>
+                document.querySelector('.detail-sheet[data-open]').getBoundingClientRect().top""")
+            sheet.evaluate("el=>el.removeAttribute('data-starting-style')")
+            page.wait_for_function("""()=>atlasRendering().safeFrame.bottom<=
+                document.querySelector('.detail-sheet[data-open]').getBoundingClientRect().top""")
+            frame_contract(page, label+' inset sheet opening style cleared')
+            camera_still(page, state, label+' inset sheet visibility')
+            sheet.evaluate("el=>el.classList.remove('sheet-visibility-fixture')")
             cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {}})
         if layout == 'landscape' and width == 844:
             cdp = context.new_cdp_session(page)

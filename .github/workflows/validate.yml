@@ -98,7 +98,7 @@ jobs:
       matrix:
         include:
           - check: explorer
-            suites: foundations explorer
+            suites: callout foundations explorer
           - check: presentation
             suites: presentation
           - check: clinical

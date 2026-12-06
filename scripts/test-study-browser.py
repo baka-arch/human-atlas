@@ -11,7 +11,8 @@ origin=sys.argv[1]
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel="chromium",ignore_default_args=["--disable-back-forward-cache"],executable_path=os.getenv("CHROMIUM_PATH"),args=["--use-angle=swiftshader","--enable-unsafe-swiftshader"])
     page=browser.new_page(viewport={"width":1440,"height":900},reduced_motion="reduce",service_workers="block")
-    page.add_init_script("document.modelContext={registerTool(t){window[t.name]=t}}")
+    page.add_init_script("""localStorage.setItem('atlas-labels','true');
+      document.modelContext={registerTool(t){window[t.name]=t}}""")
     button=lambda name:page.get_by_role("button",name=name,exact=True)
     def ready(): page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=90000)
     def restore_context():
@@ -120,6 +121,7 @@ with sync_playwright() as pw:
         expect(button('Search anatomy')).to_be_disabled()
         expect(page.locator(".detail-sheet[data-open],.atlas-label:visible,.part-hover:visible")).to_have_count(0)
         assert session()==saved
+        assert page.evaluate("localStorage.getItem('atlas-labels')")=='true'
         # An accidental destination switch must leave the live examination and draft intact.
         with page.expect_event("dialog") as prompt:
             page.once("dialog",lambda dialog:dialog.dismiss())

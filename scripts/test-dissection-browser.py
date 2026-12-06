@@ -122,7 +122,7 @@ with sync_playwright() as pw:
               for(let n=0;n<600&&stable<4;n++){await new Promise(requestAnimationFrame);
                 const next=atlasRendering().renderFrame;stable=next===frame?stable+1:0;frame=next;}
               if(stable<4)throw Error('Camera did not settle')}""")
-            png=page.screenshot(clip=crop,style=".atlas-leader,.atlas-label{visibility:hidden}")
+            png=page.screenshot(clip=crop,style=".atlas-leader,.atlas-label{visibility:hidden!important}")
             return page.evaluate("""async encoded=>{
               const blob=await (await fetch('data:image/png;base64,'+encoded)).blob();
               const image=await createImageBitmap(blob);
@@ -174,7 +174,7 @@ with sync_playwright() as pw:
                     return parseFloat(canvas.style.width)===width && atlasRendering().renderFrame>seq;
                 }""",arg=[seq,width])
                 d=page.evaluate("atlasRendering()")
-                if j>=2: times.append(d["renderSubmitMs"])
+                if j>=2: times.append(d["renderSubmitMs"]+d["annotationMs"])
             print("labels+section",enabled,"median CPU submit+label ms",median(times),"calls",d["calls"],"triangles",d["triangles"],flush=True)
         plane.uncheck()
         close()
