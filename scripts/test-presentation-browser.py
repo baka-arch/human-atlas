@@ -86,6 +86,17 @@ with sync_playwright() as pw:
         expect(page.locator('.detail-sheet')).to_be_visible()
         expect(opener).to_be_focused()
         print(f'{width}×{height} fullscreen, attribution and layout restoration passed.',flush=True)
+    # Exercise a transient zero-sized host without publishing a zero GPU buffer.
+    settle()
+    dimensions = page.evaluate('atlasRendering().drawingBuffer')
+    page.locator('.scene').evaluate("""async host=>{
+        host.style.display='none';
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    }""")
+    assert page.evaluate('atlasRendering().drawingBuffer')==dimensions
+    page.locator('.scene').evaluate("host=>host.style.removeProperty('display')")
+    settle()
+    assert page.evaluate('atlasRendering().cameraPosition.every(Number.isFinite)')
     button('Remove isolation').click()
     expect(original).to_have_count(0)
     expect(page.locator('.structure-meta')).to_contain_text('FMA15900')

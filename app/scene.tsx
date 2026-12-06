@@ -207,7 +207,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   };
   const measureFrame=(animate=true)=>{
    // The full sheet detent is a reading surface over the stage: keep the frame it covers.
-   if(disposed||document.querySelector('.detail-sheet[data-detent=full]'))return;
+   if(disposed||!el.clientWidth||!el.clientHeight||document.querySelector('.detail-sheet[data-detent=full]'))return;
    const next=measureSafeFrame(el);
    if(['left','top','right','bottom'].every(k=>Math.abs(next[k as keyof Frame]-safeFrame[k as keyof Frame])<.5)&&base)return;
    safeFrame=next;if(!base)base=next;retarget(animate);
@@ -263,7 +263,11 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    renderer.setPixelRatio(resolution(level,el.clientWidth,el.clientHeight,devicePixelRatio,gpuLimit));
    renderer.setSize(el.clientWidth,el.clientHeight);dirty=true;
   };
-  const resize=()=>{layoutKey='';lastState=null;applyResolution();camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();
+  const resize=()=>{
+   const width=el.clientWidth,height=el.clientHeight;
+   // A fullscreen or WebView transition can briefly collapse the canvas.
+   if(!width||!height)return;
+   layoutKey='';lastState=null;applyResolution();camera.aspect=width/height;camera.updateProjectionMatrix();
    safeFrame=measureSafeFrame(el);
    // A size change refits only a camera the user has not moved since the last fit;
    // otherwise the projection alone keeps the model inside the new frame.
