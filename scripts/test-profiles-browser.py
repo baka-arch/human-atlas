@@ -113,7 +113,9 @@ with sync_playwright() as pw:
         page.once('dialog',lambda dialog:dialog.dismiss())
         page.get_by_role('button',name='Bob',exact=False).click()
         assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice
+        page.wait_for_function("document.querySelector('.profile-sheet')?.contains(document.activeElement)")
         page.keyboard.press('Escape')
+        expect(page.get_by_role('button',name='Study tools menu',exact=True)).to_be_focused()
         expect(page.get_by_role('region',name='Anatomy learning')).to_be_visible()
         assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1'))==alice_draft
         manage()

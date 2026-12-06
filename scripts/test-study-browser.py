@@ -109,6 +109,15 @@ with sync_playwright() as pw:
         page.get_by_role("radio").first.check()
         button("Flag for review").click()
         saved=session()
+        night=page.locator('html').evaluate("el=>el.classList.contains('night')")
+        button('Switch to day theme' if night else 'Switch to night-study theme').press('Enter')
+        page.wait_for_function("night=>document.documentElement.classList.contains('night')===night",arg=not night)
+        button('Ambient study sound').press('Enter')
+        expect(page.get_by_role('region',name='Ambient study sound player')).to_be_visible()
+        button('Hide ambience widget').press('Enter')
+        expect(button('Search anatomy')).to_be_disabled()
+        expect(page.locator(".detail-sheet[data-open],.atlas-label:visible,.part-hover:visible")).to_have_count(0)
+        assert session()==saved
         # An accidental destination switch must leave the live examination and draft intact.
         with page.expect_event("dialog") as prompt:
             page.once("dialog",lambda dialog:dialog.dismiss())
@@ -249,19 +258,22 @@ with sync_playwright() as pw:
                 expect(page.get_by_role('region',name='Ambient study sound player')).to_be_visible()
                 button('Hide ambience widget').press('Enter')
                 menu=button('Study tools menu')
-                if menu.is_visible():
+                compact=menu.is_visible()
+                if compact:
                     menu.press('Enter')
                 expect(utility.locator('.offline-status')).to_have_accessible_name(re.compile('offline',re.I))
                 expect(utility.locator('.offline-status')).to_be_in_viewport()
                 alternate='Switch to day theme' if theme=='night' else 'Switch to night-study theme'
                 button(alternate).press('Enter')
-                assert page.locator('html').evaluate("el=>el.classList.contains('night')")==(theme=='day')
+                page.wait_for_function("night=>document.documentElement.classList.contains('night')===night",arg=theme=='day')
                 alternate='Switch to night-study theme' if theme=='night' else 'Switch to day theme'
                 button(alternate).press('Enter')
                 button('Manage local profiles').press('Enter')
-                expect(page.get_by_role('heading',name='Local profiles')).to_be_visible()
+                expect(page.get_by_role('dialog',name='Local profiles')).to_be_visible()
+                page.wait_for_function("document.querySelector('.profile-sheet')?.contains(document.activeElement)")
                 page.keyboard.press('Escape')
-                expect(page.get_by_role('heading',name='Local profiles')).to_have_count(0)
+                expect(page.locator('.profile-sheet[data-open]')).to_have_count(0)
+                expect(menu if compact else button('Manage local profiles')).to_be_focused()
                 if w==1440:
                     page.keyboard.press('/')
                 else:
@@ -269,6 +281,7 @@ with sync_playwright() as pw:
                 expect(page.get_by_role('combobox')).to_be_focused()
                 expect(panel).to_have_count(0)
                 page.keyboard.press('Escape')
+            print(f'Study shell utilities passed at all eight viewports in {theme}.',flush=True)
         # Use valid saved records to cover each real departure prompt without waiting
         # for several separate exam timers or changing production deadline handling.
         for mode,minutes in [('Practice',None),('Revision',None),('Examination',None),('Examination',10)]:
