@@ -2,7 +2,7 @@
 import os
 import sys
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect, sync_playwright
 from browser_profile import complete_onboarding
 
 # The default WebGL framebuffer can be discarded after the browser composites it.
@@ -59,6 +59,30 @@ with sync_playwright() as pw:
     def settle():
         page.wait_for_function('atlasRendering().projection.settled && atlasRendering().loopIdle')
 
+    def diagnosed_click(locator, what):
+        """Click unchanged; if the browser never acknowledges it, report whether the page
+        thread still answers, so a stalled compositor or GPU process can be told apart from
+        a blocked page or a covered control. Always re-raises."""
+        try:
+            locator.click()
+        except PlaywrightTimeout:
+            try:
+                page.wait_for_function('true', timeout=5000)
+                state = page.evaluate("""()=>{const r=atlasRendering(),b=document.activeElement;
+                    return {pageThread:'responsive',renderFrame:r.renderFrame,loopIdle:r.loopIdle,
+                      settled:r.projection.settled,focus:b&&(b.getAttribute('aria-label')||b.tagName),
+                      visibility:document.visibilityState}}""")
+                box = locator.bounding_box()
+                if box:
+                    state['topmost'] = page.evaluate("([x,y])=>{const e=document.elementFromPoint(x,y);return e&&(e.closest('button')?.getAttribute('aria-label')||e.className||e.tagName)}",
+                                                     [box['x']+box['width']/2, box['y']+box['height']/2])
+            except PlaywrightTimeout:
+                state = {'pageThread': 'unresponsive for 5s'}
+            except Exception as error:  # Diagnostics must never replace the original failure.
+                state = {'diagnosticError': str(error)[:200]}
+            print(f'{what} click was not acknowledged:', state, flush=True)
+            raise
+
 
     def sampled_frame(name, frame):
         return page.evaluate("""([name,frame])=>{
@@ -74,7 +98,7 @@ with sync_playwright() as pw:
     settle()
     previous = page.evaluate('atlasRendering().renderFrame')
     page.evaluate('atlasPixelProbe.arm()')
-    button('Isolate structure').click()
+    diagnosed_click(button('Isolate structure'), 'Isolate')
     page.wait_for_function('frame=>atlasRendering().renderFrame>frame',arg=previous)
     settle()
     original = page.get_by_role('switch',name='Original colours')
