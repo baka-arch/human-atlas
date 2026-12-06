@@ -129,7 +129,16 @@ jobs:
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
           for suite in $ATLAS_SUITES; do
             echo "::group::$suite browser regression"
-            python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173
+            log="$RUNNER_TEMP/$suite-browser.log"
+            if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
+              # Surface renderer diagnostics even when signed log downloads are unavailable.
+              diagnostic=$(tail -c 10000 "$log")
+              diagnostic=${diagnostic//'%'/'%25'}
+              diagnostic=${diagnostic//$'\r'/'%0D'}
+              diagnostic=${diagnostic//$'\n'/'%0A'}
+              echo "::error title=$suite browser regression::$diagnostic"
+              exit 1
+            fi
             echo "::endgroup::"
           done
 
