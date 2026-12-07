@@ -96,7 +96,8 @@ export function startSheetDrag(event:ReactPointerEvent<HTMLElement>,setDetent:(d
  const startDetent=(sheet.dataset.detent as Detent|undefined)??'peek';
  const startOffset=currentOffset(sheet),startY=event.clientY,pointer=event.pointerId,handle=event.currentTarget,threshold=slop(event.pointerType);
  let offset=startOffset,moved=false,done=false;
- const samples:[number,number][]=[[performance.now(),startY]];
+ // Input timestamps, not handler time: velocity stays true when the main thread is busy.
+ const samples:[number,number][]=[[event.timeStamp,startY]];
  handle.setPointerCapture(pointer);
  const move=(e:PointerEvent)=>{
   if(e.pointerId!==pointer)return;
@@ -107,7 +108,7 @@ export function startSheetDrag(event:ReactPointerEvent<HTMLElement>,setDetent:(d
   const raw=startOffset+dy;
   offset=raw<0?raw/3:raw>limit?limit+(raw-limit)/3:raw;
   sheet.style.transform=`translateY(${offset}px)`;
-  samples.push([performance.now(),e.clientY]);if(samples.length>6)samples.shift();
+  samples.push([e.timeStamp,e.clientY]);if(samples.length>6)samples.shift();
  };
  const finish=(detent:Detent|null)=>{
   if(done)return;
@@ -128,7 +129,7 @@ export function startSheetDrag(event:ReactPointerEvent<HTMLElement>,setDetent:(d
  const up=(e:PointerEvent)=>{
   if(e.pointerId!==pointer)return;
   // Velocity over the last 100ms of movement; a finger that stopped releases at rest.
-  const now=performance.now(),recent=samples.filter(([t])=>now-t<=100);
+  const now=e.timeStamp,recent=samples.filter(([t])=>now-t<=100);
   const [t0,y0]=recent[0]??[now,0],[t1,y1]=recent[recent.length-1]??[now,0];
   const velocity=recent.length<2?0:(y1-y0)/Math.max(16,t1-t0);
   finish(moved?snapDetent(offsets,startDetent,offset,velocity):null);

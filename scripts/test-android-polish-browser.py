@@ -12,6 +12,7 @@ not Android WebView or physical-device evidence.
 """
 import os
 import sys
+import time
 from playwright.sync_api import sync_playwright, expect
 from browser_profile import complete_onboarding, REFERENCE_VIEWPORTS
 
@@ -89,27 +90,32 @@ def grab_point(page):
     return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
 
 
-def drag(page, dy, steps=8, pause=150):
-    """Slow drag on the grabber that comes to rest before release (no fling)."""
+def timed_gesture(page, moves, release_after):
+    """Mouse drag on the grabber with explicit input timestamps (CDP), so release velocity
+    does not depend on how fast a busy CI runner acknowledges each event. `moves` are
+    (dy, ms) pairs; the button is released `release_after` ms after the last move."""
+    cdp = page.context.new_cdp_session(page)
     x, y = grab_point(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    for step in range(1, steps + 1):
-        page.mouse.move(x, y + dy * step / steps)
-        page.wait_for_timeout(16)
-    page.wait_for_timeout(pause)
-    page.mouse.move(x, y + dy)
-    page.mouse.up()
+    base = time.time()
+    def send(kind, dy, ms, **extra):
+        cdp.send('Input.dispatchMouseEvent', {'type': kind, 'x': x, 'y': y + dy, 'button': 'left',
+                                              'timestamp': base + ms / 1000, **extra})
+    send('mousePressed', 0, 0, buttons=1, clickCount=1)
+    for dy, ms in moves:
+        send('mouseMoved', dy, ms, buttons=1)
+    last_dy, last_ms = moves[-1]
+    send('mouseReleased', last_dy, last_ms + release_after, buttons=0, clickCount=1)
+    cdp.detach()
+
+
+def drag(page, dy, steps=8):
+    """Slow drag that comes to rest for 150ms before release (no fling)."""
+    timed_gesture(page, [(dy * i / steps, 40 * i) for i in range(1, steps + 1)], 150)
 
 
 def fling(page, dy):
-    """Short, fast flick: little travel, high release velocity."""
-    x, y = grab_point(page)
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x, y + dy / 2)
-    page.mouse.move(x, y + dy)
-    page.mouse.up()
+    """Short, fast flick: little travel, about 1.9px/ms at release."""
+    timed_gesture(page, [(dy / 2, 8), (dy, 16)], 4)
 
 
 def settled_sheet(page, detent):
@@ -185,6 +191,9 @@ with sync_playwright() as pw:
     fling(page, -30)
     settled_sheet(page, 'full')
     fling(page, 30)
+    settled_sheet(page, 'half')
+    # The same short travel with a 300ms rest before release is not a fling.
+    timed_gesture(page, [(-15, 8), (-30, 16)], 300)
     settled_sheet(page, 'half')
     # Below the 8px touch-equivalent slop for mouse is 4px: a 3px wobble is not a drag.
     x, y = grab_point(page)
