@@ -28,12 +28,37 @@ interface Props {atlas:Atlas;state:ViewerState;onSelect:(id:string)=>void;onChun
  * one owner exists at a time: a mounted scene, the parking slot, or nobody (disposed).
  */
 interface ResidentChunk {pickers:Map<number,T.BufferGeometry>;batches:{geometry:T.BufferGeometry;system:string;members:number[]}[];geometries:T.BufferGeometry[]}
-interface ViewerResources {atlas:Atlas;renderer:T.WebGLRenderer;env:T.WebGLRenderTarget;width:number;data:Float32Array<ArrayBuffer>;selectedData:Uint8Array<ArrayBuffer>;partTexture:T.DataTexture;selectionTexture:T.DataTexture;selectionTint:{value:number};mats:Map<string,T.MeshStandardMaterial>;chunks:Map<number,ResidentChunk>}
+interface ViewerResources {atlas:Atlas;renderer:T.WebGLRenderer;env:T.WebGLRenderTarget;width:number;data:Float32Array<ArrayBuffer>;selectedData:Uint8Array<ArrayBuffer>;partTexture:T.DataTexture;selectionTexture:T.DataTexture;selectionTint:{value:number};mats:Map<string,T.MeshStandardMaterial>;stage:Stage;markerMaterial:T.PointsMaterial;chunks:Map<number,ResidentChunk>}
 const PARK_MS=10000;
+// Backdrop and marker materials are retained too. Disposing them released their programs, and
+// on a claimed renderer the recompiled programs were first used after the queued anatomy
+// draws, so Three.js's first-use shader status queries (WebGLProgram onFirstUse) waited for
+// that work to finish.
+interface Stage {ground:{geometry:T.CircleGeometry;material:T.MeshStandardMaterial};platform:{geometry:T.CylinderGeometry;material:T.MeshStandardMaterial};ring:{geometry:T.RingGeometry;material:T.MeshBasicMaterial};innerRing:{geometry:T.RingGeometry;material:T.MeshBasicMaterial}}
+function createStage():Stage{
+ return {
+  ground:{geometry:new T.CircleGeometry(30,96),material:new T.MeshStandardMaterial({roughness:1})},
+  platform:{geometry:new T.CylinderGeometry(.68,.7,.028,100),material:new T.MeshStandardMaterial({metalness:.12,roughness:.67})},
+  ring:{geometry:new T.RingGeometry(.63,.632,128),material:new T.MeshBasicMaterial({transparent:true,opacity:.4,side:T.DoubleSide})},
+  innerRing:{geometry:new T.RingGeometry(.55,.551,128),material:new T.MeshBasicMaterial({transparent:true,opacity:.16,side:T.DoubleSide})},
+ };
+}
+/** Theme colours a new stage starts with; the theme observer keeps ground and platform current afterwards. */
+function paintStage(stage:Stage,night:boolean){
+ stage.ground.material.color.set(night?0x232a34:0xd5d9dc);stage.platform.material.color.set(night?0x2d3540:0xeeeeec);
+ stage.ring.material.color.set(night?0x5a6b7c:0x8c969f);stage.innerRing.material.color.set(night?0x5a6b7c:0xa4aeb8);
+}
+function createMarkerMaterial(){
+ const m=new T.PointsMaterial({color:0x64748b,size:5,sizeAttenuation:false,transparent:true,opacity:.72,depthTest:false});
+ m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;');};
+ return m;
+}
 let parked:{resources:ViewerResources;timer:number;lost:()=>void}|null=null;
 function releaseViewerResources(r:ViewerResources){
  r.chunks.forEach(chunk=>chunk.geometries.forEach(g=>g.dispose()));r.chunks.clear();
- r.mats.forEach(m=>m.dispose());r.env.dispose();r.partTexture.dispose();r.selectionTexture.dispose();
+ r.mats.forEach(m=>m.dispose());
+ for(const part of Object.values(r.stage)){part.geometry.dispose();part.material.dispose();}
+ r.markerMaterial.dispose();r.env.dispose();r.partTexture.dispose();r.selectionTexture.dispose();
  r.renderer.dispose();
  // A discarded document releases its context. On a live-document remount,
  // retire the old context after teardown: loseContext can drain queued GPU work.
@@ -52,6 +77,8 @@ function parkViewerResources(r:ViewerResources){
  r.renderer.domElement.addEventListener('webglcontextlost',lost);
  parked={resources:r,lost,timer:window.setTimeout(lost,PARK_MS)};
 }
+/** Permanent document departure: nothing will claim parked resources, so release them now. */
+export function releaseParkedViewerResources(){const r=unpark();if(r)releaseViewerResources(r);}
 function claimViewerResources(atlas:Atlas){
  const r=unpark();if(!r)return null;
  if(r.atlas===atlas&&!r.renderer.getContext().isContextLost())return r;
@@ -106,10 +133,11 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   scene.add(new T.HemisphereLight(0xffffff,0xa7acb2,1.05));
   const key=new T.DirectionalLight(0xfffaf4,2.3);key.position.set(-2,4,3);scene.add(key);
   const rim=new T.DirectionalLight(0xe9f0ff,1.8);rim.position.set(2,2,-3);scene.add(rim);
-  const ground=new T.Mesh(new T.CircleGeometry(30,96),new T.MeshStandardMaterial({color:isNight()?0x232a34:0xd5d9dc,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.019;scene.add(ground);
-  const platform=new T.Mesh(new T.CylinderGeometry(.68,.7,.028,100),new T.MeshStandardMaterial({color:isNight()?0x2d3540:0xeeeeec,metalness:.12,roughness:.67}));platform.position.y=-.016;scene.add(platform);
-  const ring=new T.Mesh(new T.RingGeometry(.63,.632,128),new T.MeshBasicMaterial({color:isNight()?0x5a6b7c:0x8c969f,transparent:true,opacity:.4,side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.001;scene.add(ring);
-  const innerRing=new T.Mesh(new T.RingGeometry(.55,.551,128),new T.MeshBasicMaterial({color:isNight()?0x5a6b7c:0xa4aeb8,transparent:true,opacity:.16,side:T.DoubleSide}));innerRing.rotation.x=-Math.PI/2;innerRing.position.y=.001;scene.add(innerRing);
+  const stage=reused?.stage??createStage();paintStage(stage,isNight());
+  const ground=new T.Mesh(stage.ground.geometry,stage.ground.material);ground.rotation.x=-Math.PI/2;ground.position.y=-.019;scene.add(ground);
+  const platform=new T.Mesh(stage.platform.geometry,stage.platform.material);platform.position.y=-.016;scene.add(platform);
+  const ring=new T.Mesh(stage.ring.geometry,stage.ring.material);ring.rotation.x=-Math.PI/2;ring.position.y=.001;scene.add(ring);
+  const innerRing=new T.Mesh(stage.innerRing.geometry,stage.innerRing.material);innerRing.rotation.x=-Math.PI/2;innerRing.position.y=.001;scene.add(innerRing);
   // Theme changes without a remount: keep the backdrop in sync with html.night.
   const themeObserver=new MutationObserver(()=>{renderer.setClearColor(stageColor());(ground.material as T.MeshStandardMaterial).color.set(isNight()?0x232a34:0xd5d9dc);(platform.material as T.MeshStandardMaterial).color.set(isNight()?0x2d3540:0xeeeeec);dirty=true;wake();});
   themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['class']});
@@ -121,9 +149,9 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const offsets:T.Vector3[]=[],bounds=atlas.parts.map(p=>new T.Box3(new T.Vector3().fromArray(p.bounds[0]),new T.Vector3().fromArray(p.bounds[1])));
   let packingWidth=1,packingHeight=1;
   const markerPositions=new Float32Array(atlas.parts.length*3),markerGeometry=new T.BufferGeometry();markerGeometry.setAttribute('position',new T.BufferAttribute(markerPositions,3));
-  const markerMaterial=new T.PointsMaterial({color:0x64748b,size:5,sizeAttenuation:false,transparent:true,opacity:.72,depthTest:false});
+  // Clipping planes are reassigned from the viewer state before the first draw.
+  const markerMaterial=reused?.markerMaterial??createMarkerMaterial();markerMaterial.clippingPlanes=null;
   const selectionTint=reused?.selectionTint??{value:0};selectionTint.value=latest.current.tintFactor;
-  markerMaterial.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;');};
   const markers=new T.Points(markerGeometry,markerMaterial);markers.frustumCulled=false;markers.renderOrder=10;markers.visible=false;scene.add(markers);
   const hover=document.createElement('div');hover.className='part-hover';hover.setAttribute('role','tooltip');hover.hidden=true;el.appendChild(hover);
   type Target={index:number;x:number;y:number;left:number;right:number;top:number;bottom:number};let targets:Target[]=[];
@@ -140,7 +168,8 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   const extent=new T.Box3();bounds.forEach(box=>extent.union(box));
   renderer.localClippingEnabled=true;
   const mats=reused?.mats??new Map(SYSTEMS.map(s=>[s.id,materialFor(s.id,partTexture,selectionTexture,selectionTint,width)]));
-  const resources:ViewerResources={atlas,renderer,env,width,data,selectedData,partTexture,selectionTexture,selectionTint,mats,chunks:reused?.chunks??new Map()};
+  const resources:ViewerResources={atlas,renderer,env,width,data,selectedData,partTexture,selectionTexture,selectionTint,mats,stage,markerMaterial,chunks:reused?.chunks??new Map()};
+  for(const mat of mats.values())mat.clippingPlanes=null;
   let reusable=true;
   const states:ChunkState[]=atlas.chunks.map(()=>'pending');
   const batches:{mesh:T.Mesh;members:number[]}[]=[];
@@ -533,7 +562,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);renderer.domElement.removeEventListener('lostpointercapture',lost);renderer.domElement.removeEventListener('touchend',noGhostClick);el.classList.remove('canvas-gesture');
    if(diagnostics){Reflect.deleteProperty(window,'atlasRendering');Reflect.deleteProperty(window,'atlasSettleCamera');}
-   pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();stopFrameObserver();themeObserver.disconnect();controls.dispose();scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});markerGeometry.dispose();markerMaterial.dispose();label.dispose();hover.remove();
+   pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();stopFrameObserver();themeObserver.disconnect();controls.dispose();markerGeometry.dispose();label.dispose();hover.remove();
    // Per-mount objects are gone. Catalogue resources move to the parking slot or are released.
    if(reusable&&!renderer.getContext().isContextLost())parkViewerResources(resources);else releaseViewerResources(resources);};
  },[atlas,generation]);

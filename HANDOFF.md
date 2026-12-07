@@ -257,19 +257,38 @@ Root cause. `ProfileApp` keys Home by `profile.id`, which is the identity bounda
 
 Change. The keyed remount stays. Only resources that depend on the immutable release catalogue cross it (app/scene.tsx): the renderer and its programs, the environment map, the per-system materials with their part/selection state textures, and each resident chunk's picking and merged geometry. The unmounting scene parks them; the next scene for the same catalogue object claims them within 10 s, zeroes both state textures and builds its own scene graph, camera, controls, pickers, batches, observers and listeners. Unclaimed, mismatched or lost resources are released exactly as before. Context loss marks them not reusable, so restoration still rebuilds from scratch. Materials are created at module scope so parked resources do not keep an old Home's DOM alive (found by the node-count check). Home keeps the verified catalogue for the document (app/page.tsx). No storage schema, dependency, release or auth change.
 
-Measurements: `python scripts/measure-profile-switch.py <origin>...`, Chromium 158 headless SwiftShader, 1440×900 DPR 1, service workers blocked, loopback HTTP, 10 alternating switches per origin through the real profile sheet, baseline `1abce9c` and candidate built from the same checkout.
-
-| Median of 10 switches | Baseline | Candidate |
-| --- | ---: | ---: |
-| Click to new viewer complete, ms | 7,902 | 1,831 |
-| Total blocking time, ms | 6,291 | 1,606 |
-| Longest task, ms | 809 | 913 |
-| 4× CPU throttle: click to complete, ms | 12,408 | 2,251 |
-| 4× CPU throttle: total blocking time, ms | 8,290 | 1,914 |
-| WebGL contexts created over 10 switches | 10 | 0 |
-
-The longest task did not shrink: in software WebGL one full-model frame takes 0.8–1 s, and the candidate draws one or two of them where the baseline drew about 13. After forced GC, JS heap went 16.1 → 17.7 MB (baseline) and 16.1 → 17.1 MB (candidate) over 10 switches; DOM nodes 960 → 941 and 959 → 931; window/document listeners steady at 27/7; one live context and 71 geometries after every switch in both.
+Measurements: the corrected benchmark is under "PR #40 QA correction" below. The first version of this section used a `visible_ms` derived from scene-relative diagnostics that was invalid when the first visible frame came after geometry completion; those figures are withdrawn.
 
 Verification (container, software WebGL): TypeScript, all validators, strict provenance, release gates (web/android/ios still blocked), build, release models, native assets, both audits at the CI threshold (full graph reports one low minimatch advisory under @capacitor/cli, unchanged lockfile), and the accessibility, rendering, dissection, study, mobile, profiles, callout, foundations, explorer, presentation, clinical, storage, native, offline and auth browser suites. The profiles suite now asserts that switching from Alice's unfinished examination to Bob reuses the canvas without losing its context and leaves no selection, displacement or removed parts. Ad hoc checks also passed: a switch with chunks 10–14 still downloading (Bob's scene claims 10 chunks and loads the rest, 71 geometries, no new context) and switches after a context loss and restoration (fresh rebuild after restoration, then reuse). Logs in /tmp/ha-perf (not durable).
 
 Remaining: no physical GPU or Android measurement yet; the per-frame cost on real GPUs is far below SwiftShader's, so the absolute win there is mostly the avoided decode, merge, upload and compile and should be measured on device. The first new frame is still one full draw.
+
+### PR #40 QA correction (shader-log stall)
+
+Independent QA of `415084d` (Chromium 151, SwiftShader; relayed by the maintainer) measured a normal-CPU regression: ready 1,855 → 4,978 ms, longest task 267 → 2,491 ms, with 2,297 ms of `getShaderInfoLog` self-time in Three.js r159 `onFirstUse`.
+
+Root cause, checked in the installed three 0.159.0 source: `WebGLProgram.getUniforms()`/`getAttributes()` call `onFirstUse`, which with `renderer.debug.checkShaderErrors` (default true) queries `getShaderInfoLog` and `getProgramParameter`. Those are synchronous GPU-process round trips. Scene teardown disposed the ground, platform, ring, inner-ring and marker materials, which released their programs. On the claimed renderer the opaque anatomy batches were drawn first and the recompiled backdrop programs reached their first use afterwards, so the status query waited for the queued anatomy draw.
+
+Fix (app/scene.tsx): the backdrop geometries and materials and the marker material are now catalogue resources too, created at module scope (no mounted-scene closure). On claim the stage takes the current theme colours (as a new stage would; the theme observer still updates ground and platform), and the marker and anatomy materials start with no clipping planes before the viewer state reassigns them. Released resources dispose them with everything else. Each mount still creates its own meshes, lights, marker geometry and picker material. Shader error checking is unchanged. A switch to a claimed renderer now creates no program, so no first-use status query runs: profiled `getShaderInfoLog`/`getProgramInfoLog`/`getProgramParameter` self-time per switch 112.9 ms baseline, 51.3 ms original PR, 0 ms corrected (1×); 119.7 / 71.5 / 0 ms at 4×.
+
+Departure release. The local accessibility suite then failed its permanent-departure check (`buffers: 0`): on a non-persisted `pagehide`, `root.unmount()` parked the resources instead of disposing them. The original PR only passed that check because the stage geometries were still disposed; its anatomy buffers were already being parked. web/main.tsx now calls `releaseParkedViewerResources()` right after `root.unmount()`, so departure deletes every buffer as on the baseline. A bfcache (persisted) page keeps its renderer as before.
+
+Benchmark correction (scripts/measure-profile-switch.py). All times are from the click on the other profile: `changed_ms` the mounted profile ID changes; `submit_ms` end of the first animation-frame callback after that which submits more than 10,000 indexed triangles; `visible_ms` start of the next animation frame, after that frame's commit; `ready_ms` first frame after `visible_ms` with geometry complete, every chunk resident and no loading status. The script asserts changed ≤ submit ≤ visible ≤ ready for every switch. Longest task and total blocking time cover click to ready.
+
+Conditions: Chromium 158.0.8127.88 headless (Playwright), ANGLE Vulkan SwiftShader (Subzero) via `--use-angle=swiftshader`, 1440×900 at DPR 1, service workers blocked, loopback HTTP, a fresh context per build, 10 alternating switches through the real profile sheet, three builds served side by side from the same checkout. Raw timings: measurements/profile-switch-software.csv.
+
+| Median of 10 (min–max), ms | Baseline `1abce9c` | Original PR `415084d` | Corrected |
+| --- | ---: | ---: | ---: |
+| 1× first visible frame | 1,331 (1,078–1,476) | 627 (584–695) | 554 (512–728) |
+| 1× ready | 5,372 (4,684–5,995) | 627 (585–695) | 555 (512–728) |
+| 1× longest task | 624 (545–697) | 576 (523–627) | 536 (461–676) |
+| 1× total blocking time | 4,142 (3,793–5,060) | 967 (913–1,029) | 936 (819–1,044) |
+| 4× first visible frame | 2,235 (2,120–2,718) | 881 (833–1,112) | 915 (760–1,101) |
+| 4× ready | 8,944 (7,665–9,767) | 884 (833–1,115) | 917 (761–1,104) |
+| 4× longest task | 650 (605–775) | 647 (606–716) | 616 (521–736) |
+| 4× total blocking time | 5,589 (4,468–6,330) | 1,228 (1,112–1,511) | 1,262 (1,039–1,386) |
+
+In this container the original PR did not regress at 1×: here the backdrop status query waited about 50 ms, not the 2.3 s QA measured on Chromium 151, so the QA regression was not reproduced in magnitude. Chromium's default WebGL backend here is the same SwiftShader device and gave the same pattern (4 switches: ready 5,310 / 685 / 614 ms). The corrected build removes the mechanism itself (zero first-use status queries during a switch), which is what QA's environment was sensitive to; it should be re-measured there. At 4× the original and corrected builds are within run-to-run variation.
+
+Memory and ownership after 10 switches, forced GC (1×): JS heap 16.1 → 17.7 MB baseline, 16.2 → 17.2 MB original and corrected; DOM nodes 957 → 938, 958 → 930 and 958 → 930; window/document listeners 27/7 throughout; one live WebGL context and 71 geometries, 3 textures after every switch; contexts created 11 baseline, 1 for both PR builds.
+
