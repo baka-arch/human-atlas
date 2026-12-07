@@ -14,7 +14,7 @@ Preferences hydrate before React mounts. Migration validates scalar settings and
 
 Capacitor app-state events feed renderer suspension and gesture cancellation. The React tree stays mounted during backgrounding, retaining selection, camera, clipping and dissection. Examination deadlines use wall-clock time on resume. Native ambient audio stops when backgrounded and requires user interaction to restart. Permanent departure keeps the existing resource disposal and deferred context retirement.
 
-An active learning panel consumes Back first and asks for confirmation before pausing an unfinished session. Other dialogs, menus, view pickers, panels and details close in order. Root Back traverses available history or minimizes the application. AndroidX Back dispatch and the manifest opt-in support Android gesture dispatch. Predictive preview animation requires device verification.
+An active learning panel consumes Back first and asks for confirmation before pausing an unfinished session. Other dialogs, menus, view pickers, panels and details close in order. Since Phase 8 the app plugin `AtlasNativeUi` owns the single AndroidX Back callback (the Capacitor App plugin's handler is disabled in capacitor.config.json). The callback is enabled only while the web layer claims Back, so at the root Android plays its own predictive back-to-home animation and moves the task to the background; WebView history, if any, keeps the callback enabled. While enabled, gesture start, progress and cancel are forwarded so the surface that will close can preview the gesture (see the Phase 8 section). Device behaviour requires verification on the maintainer's phone.
 
 The export plugin writes versioned UTF-8 JSON directly to the chosen document URI. Cancellation preserves progress. Write failure returns an error to the UI. Browser downloads retain their existing path.
 
@@ -65,3 +65,64 @@ The local legacy suites also passed across the final reruns. One earlier clinica
 Vercel's deployment failure is expected because strict release validation rejects the ten unresolved content records. The private engineering validate, security and android jobs pass independently.
 
 The final local sequential runs passed clinical, accessibility, rendering, dissection, study, mobile, offline and native bridge checks. A mobile repeat exposed test-state interference from the earlier label-selection step. That step now restores the label preference, and the pinch test verifies both contacts hit the canvas before waiting for the existing distance threshold. The corrected matrix passed at DPR 1, 2 and 3. The geometry and camera behavior were not changed for this test correction.
+
+## Clinical Immersion Phase 8: native polish
+
+Branch `design/clinical-immersion-phase8` from integration `a2b2a3c`. Installed versions checked in node_modules and the Gradle files: @capacitor/core, @capacitor/android and @capacitor/cli 8.6.3, @capacitor/app 8.1.2, @capacitor/preferences 8.0.1, Three.js 0.159.0, Android Gradle Plugin 8.13.0, Gradle 8.14.3, compile and target SDK 36, minimum SDK 24, androidx.activity 1.11.0, androidx.core 1.17.0, androidx.webkit 1.14.0. Context7 was not available. Behaviour was checked against the installed Capacitor sources (`SystemBars.java`, `AppPlugin.java`, `Bridge.java`). The androidx.activity sources could not be downloaded in the container (Google's Maven host is blocked there), so `EdgeToEdge`, `SystemBarStyle` and `BackEventCompat` are used through their public 1.8+ API and compiled by the hosted Android job.
+
+No dependency was added. SystemBars is part of @capacitor/android 8; the new `AtlasNativeUiPlugin` is app code like `AtlasFilesPlugin`. No StatusBar or Haptics plugin.
+
+### What changed
+
+| Area | Change |
+|---|---|
+| Predictive Back | `AtlasNativeUi` registers one `OnBackPressedCallback` and forwards `backStarted`, `backProgressed` (at most one event per 1% of progress), `backCancelled` and `backInvoked`. The web layer (app/native-back.ts) keeps a set of Back claims: the studio claims while any of about, ambient sound, menu, views, Study, full screen, details, a panel or a non-Explore destination is open, the profile manager while its sheet is open. The callback is enabled only while a claim exists or the WebView has history. Invoking Back runs the unchanged dismissal chain (`atlas-back`). |
+| Back preview | The surface Back will close (profile sheet, about sheet, ambient widget, tools menu, views popover, detail sheet or open panel) scales towards 94% from its bottom edge (sheets) or the edge opposite the swipe (side surfaces) with an inline `scale`, which composes with the sheet's detent transform. Cancel springs back in 160ms; commit releases the preview and the existing close runs. No preview under reduced motion, for the examination pause (which keeps its confirmation), full screen or destination changes. A Back gesture cancels a sheet drag in progress. |
+| System bars | `setAppearance({dark, background})` calls `EdgeToEdge.enable` with transparent `SystemBarStyle`s for the app theme (not the system theme), sets status and navigation icon contrast, turns off the navigation-bar contrast scrim (API 29+) and paints the window and WebView background with the theme's `--background` (`#f6f7f8` day, `#0e1317` night). It re-applies after configuration changes, because SystemBars restores the theme's `windowBackground` on rotation. Web still calls `SystemBars.setStyle` first so that plugin's own state matches. |
+| Edge-to-edge and cutouts | Edge-to-edge on every API level (Capacitor only gets it from Android 15's enforcement). `EdgeToEdge` selects the cutout mode that lets content reach the cutout in landscape (short edges on API 28-29, always on API 30+), the cause of the black band in A5. `SystemBars.initialViewportFitValueHint: cover` avoids the padded first layout before the page reports `viewport-fit=cover`. On WebView 140+ insets pass through as `env(safe-area-inset-*)`; on older WebViews SystemBars pads the window, and the padded areas now show the theme background instead of the default grey. |
+| Keyboard | app/keyboard.ts replaces the profile app's inline tracker. `--keyboard-inset` still carries an overlaying keyboard; `html[data-keyboard]` marks a keyboard of either kind (overlay, or the WebView resized by adjustResize) while an editable control has focus. On phones the bottom navigation then yields its space (`--tab-h: 0`), so the field and its panel keep the room above the keyboard. A resize with no focused field is not treated as a keyboard. |
+| Insets | The desktop and tablet systems panel now keeps clear of the bottom inset (tablets with a gesture bar). |
+| Sheet detents | Touch slop 8px (mouse 4px). A release faster than 0.5 px/ms moves at least one detent in its direction. Detents closer than 48px to a neighbour are skipped. A cancelled gesture (pointercancel, lost pointer capture, backgrounding, page hidden, window blur, a predictive Back) returns to the detent it started from instead of snapping to the nearest one. |
+| Gesture arbitration | A sheet drag sets `html[data-sheet-gesture]`; the scene disables OrbitControls, cancels canvas pointers and ignores new canvas touches (no orbit, pan, pinch or tap) until it ends. A sheet drag cannot start while a canvas gesture is in progress or from a non-primary pointer. |
+
+### Simulated results (Chromium, mocked Capacitor bridge)
+
+These are browser contracts with software WebGL. They are not Android WebView, emulator or physical-device evidence.
+
+`scripts/test-android-polish-browser.py` (new, run against the packaged native assets in the hosted `validate` job): Back claim synchronization (root releases Back, menus, sheets and Study claim it), Day/Night appearance calls and order, sheet preview follow/cancel/commit, profile-sheet priority, examination confirmation without preview, reduced motion without preview, slop, slow drag, fling up and down, pointercancel, backgrounding and Back takeover during a drag, ten repeated detent transitions with no drift or stale state, camera unchanged by sheet gestures, sheet drag versus canvas touch orbit/tap and the reverse, a 336px keyboard with the bottom navigation yielding and returning, a plain resize not treated as a keyboard, and all eight reference viewports in both themes with emulated insets (portrait status 40px and gesture bar 24px; short landscape cutout 44px left and gesture bar 20px): no control inside an inset, no sideways overflow, phone app bar at most 52px plus the status inset, bottom navigation reaching the bottom edge, landscape rail starting at the cutout edge. Before this branch's CSS fix (unchanged from integration) the inset audit failed for the systems panel at 1280×768 and 1440×900 in both themes (rows and Hide all inside the bottom inset).
+
+Results for this branch are in the Phase 8 section of HANDOFF.md and in the PR.
+
+### Physical-device results
+
+None yet. The maintainer tests the private APK named in the PR on the iQOO 13. Record the results here, separately from the simulated results above, using the checklist below. No device fix is claimed until then.
+
+### Phase 8 device checklist (iQOO 13)
+
+Record Android version, OriginOS/Funtouch build, Android System WebView version (Settings, Apps, Android System WebView) and navigation mode (gestures or three buttons). Install with `adb install -r` over the previous build to keep data, or uninstall first for a fresh-start check.
+
+1. Bars, Day: status and navigation bars show the app background with dark icons, no grey bar, in portrait and landscape.
+2. Bars, Night: switch to the night theme in the app while the phone is in light mode, and the reverse; bars follow the app theme with light icons. Rotate in both themes.
+3. Cutout: landscape with the camera hole on the left, then on the right. No black band; the rail and controls stay clear of the hole; the model stage reaches the edge.
+4. Three-button navigation (Settings, System navigation): no grey scrim; bottom tabs sit above the buttons.
+5. Predictive Back at the root (Explore, nothing open): the system back-to-home preview appears and the app goes to the background; reopening restores the same view.
+6. Predictive Back on the detail sheet at peek, half and full: the sheet shrinks as you swipe, springs back when you cancel, closes when you release. Repeat on a clinical panel, the tools menu, the profile sheet and the about sheet.
+7. Back during an examination: no preview; the pause question appears; Cancel keeps the exam, OK pauses it.
+8. Full screen: Back leaves full screen and restores the bars.
+9. Sheet gestures: drag peek to half to full slowly and with quick flicks; small flicks still change detent; a 2-3px wobble does nothing.
+10. Gesture conflicts: while dragging the sheet, touch the model with another finger (no rotation or selection). While rotating or pinching the model, try to drag the sheet (it stays). Start a sheet drag and swipe Back from the edge (the sheet returns to where it was).
+11. Lifecycle: start a sheet drag, press Home, return: sheet at its previous detent, camera and selection unchanged. Lock and unlock during an orbit.
+12. Keyboard: search, the profile name field and a typed study answer in portrait and landscape: the field stays visible above the keyboard, the bottom tabs hide while typing and return after.
+13. Regression: airplane-mode first launch, profile switching speed, isolation with original colours, labels, dissection, offline anatomy, export.
+14. A6 data (for the separate rendering-resolution PR): devicePixelRatio, CSS size and `atlasRendering()` in portrait and landscape at Auto, Balanced and Ultra if you can collect them.
+
+### Android observations A1 to A6
+
+| # | Status after Phase 8 | Evidence | Needs on device |
+|---|---|---|---|
+| A1 night title and tabs unreadable | Resolved in software by Phase 0a (#25) and Phase 1 tokens | Accessibility and foundations suites scan night contrast with 0 AA failures | Night screenshot of a selected structure and both detail tabs |
+| A2 detail sheet covers the structure | Resolved in software by Phase 3 (safe frame, 92px peek) | Explorer suite: selection inside the safe frame at every detent, portrait and landscape | Select a small organ, check every detent |
+| A3 sheet overlaps the explode toolbar | Resolved in software by Phase 3 | Explorer suite: no toolbar and sheet intersection | Check with the sheet at each detent |
+| A4 landscape: tiny model, oversized controls | Resolved in software by Phases 2 and 3 (rail, measured framing) | Explorer suite at 800×360 and 844×390 | Landscape framing and control sizes |
+| A5 tall header, grey bars, black cutout band | Header resolved in Phase 2 (52px). Bars, edge-to-edge and cutout implemented in Phase 8 | Android polish suite (emulated insets, appearance calls); native code compiled by the hosted Android job | Checklist items 1 to 4 |
+| A6 low resolution, worse in landscape | Open. Not part of Phase 8; a separate measured rendering-resolution PR after device numbers | None new | Checklist item 14 |
