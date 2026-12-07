@@ -61,3 +61,34 @@ def assert_focus_ring(page,locator,label):
     locator.focus()
     style=page.evaluate("""e=>{const s=getComputedStyle(e);return {style:s.outlineStyle,width:parseFloat(s.outlineWidth)}}""",locator.element_handle())
     assert style['style']!='none' and style['width']>=2,(label,style)
+
+
+def wait_surface_settled(page,selector,timeout=15000):
+    """Wait until a Base UI surface has left its starting/ending state and finished its transitions."""
+    page.wait_for_function("""(selector)=>{const e=document.querySelector(selector);
+        return !!e&&!e.hasAttribute('data-starting-style')&&!e.hasAttribute('data-ending-style')
+            &&getComputedStyle(e).opacity==='1'&&e.getAnimations().every(a=>a.playState!=='running');}""",
+        arg=selector,timeout=timeout)
+
+
+def record_entry_frames(page,selector):
+    """Record the computed entry state of a surface on every mutation until it settles."""
+    page.evaluate("""(selector)=>{window.__entryFrames=[];
+        const observer=new MutationObserver(()=>{const e=document.querySelector(selector);
+            if(!e)return;const s=getComputedStyle(e);
+            window.__entryFrames.push({starting:e.hasAttribute('data-starting-style'),translate:s.translate,opacity:s.opacity});});
+        observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-starting-style','data-open']});
+        window.__entryObserver=observer;}""",selector)
+
+
+def entry_frames(page):
+    return page.evaluate("()=>{window.__entryObserver?.disconnect();return window.__entryFrames||[]}")
+
+
+def assert_tab_contained(page,selector,label,presses=24):
+    """Back-to-back Tab and Shift+Tab (no wait between keys) must never leave a modal surface."""
+    for key in ['Tab']*presses+['Shift+Tab']*presses:
+        page.keyboard.press(key)
+        where=page.evaluate("""(selector)=>{const a=document.activeElement;
+            return {inside:!!a&&!!a.closest(selector),tag:a?.tagName,name:(a?.getAttribute('aria-label')||a?.textContent||'').trim().slice(0,40)}}""",selector)
+        assert where['inside'],(label,key,where)

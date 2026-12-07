@@ -72,7 +72,7 @@
 .account-badge{padding:2px var(--space-2);border-radius:var(--radius-pill);border:1px solid var(--border);font-size:var(--text-label);color:var(--muted-foreground)}
 .account-note{margin:0;font-size:var(--text-control);line-height:1.6;color:var(--muted-foreground)}
 .account-offline{display:flex;gap:var(--space-2);align-items:flex-start;margin:0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);background:var(--medical-bg);color:var(--medical-ink);font-size:var(--text-control);line-height:1.5}
-.account-offline svg{margin-top:2px}
+.account-offline svg{flex:none;width:16px;height:16px;margin-top:2px}
 .account-form{display:flex;flex-direction:column}
 .account-form label{margin-top:var(--space-2)}
 .account-form input+label{margin-top:var(--space-4)}
@@ -91,6 +91,11 @@
 .account-status{margin:0;min-height:1.5em;font-size:var(--text-control);line-height:1.5;color:var(--muted-foreground)}
 .account-status:empty{min-height:0}
 .account-status[data-tone=error]{padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);border:1px solid color-mix(in srgb,var(--destructive) 45%,transparent);color:var(--destructive)}
+
+/* Reduced motion: no slide or fade on entry. Base UI keeps data-starting-style until
+   the next animation frame, which a busy main thread can delay; the sheet must be
+   visible and in place from its first frame. */
+@media(prefers-reduced-motion:reduce){.profile-sheet[data-slot=sheet-content][data-starting-style]{translate:none;opacity:1}}
 
 /* Phones */
 @media(max-width:767px){

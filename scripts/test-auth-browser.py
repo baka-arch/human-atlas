@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
-from browser_profile import complete_onboarding, profile_key, audit_surface, assert_focus_ring, REFERENCE_VIEWPORTS
+from browser_profile import complete_onboarding, profile_key, audit_surface, assert_focus_ring, REFERENCE_VIEWPORTS, wait_surface_settled, assert_tab_contained
 
 root = Path(sys.argv[1]).resolve()
 origin = 'https://pilot.example.org'
@@ -271,9 +271,19 @@ with sync_playwright() as pw:
     # Clinical Immersion Phase 7 presentation of the pilot account, with the same
     # synthetic auth server. These are simulated states, not live provider checks.
     user['email']='student@example.org'
-    for theme in ('day','night'):
-        context=browser.new_context(service_workers='block',viewport={'width':1440,'height':900},reduced_motion='reduce')
+    # Connectivity is simulated in the page: some sandboxes (loopback-only networks) keep
+    # navigator.onLine false after context.set_offline(False), so the browser's own flag
+    # cannot prove recovery. Every request is already served by the route above.
+    connectivity = """(()=>{let online=true;
+        Object.defineProperty(Navigator.prototype,'onLine',{configurable:true,get(){return online;}});
+        window.__atlasSetOnline=value=>{online=value;dispatchEvent(new Event(value?'online':'offline'));};})()"""
+    def set_online(page,value):
+        page.evaluate('value=>window.__atlasSetOnline(value)',value)
+        assert page.evaluate('navigator.onLine')==value
+    for theme,motion in (('day','reduce'),('night','reduce'),('day','no-preference'),('night','no-preference')):
+        context=browser.new_context(service_workers='block',viewport={'width':1440,'height':900},reduced_motion=motion)
         context.add_init_script("if(!localStorage.getItem('bhms-theme'))localStorage.setItem('bhms-theme','%s')"%theme)
+        context.add_init_script(connectivity)
         context.route('**/*',respond)
         page=context.new_page()
         page.goto(origin+'/')
@@ -284,21 +294,30 @@ with sync_playwright() as pw:
         page.get_by_role('button',name='Manage local profiles',exact=True).first.click()
         account=page.get_by_role('region',name='Optional account')
         expect(account).to_be_visible()
+        wait_surface_settled(page,'.profile-sheet')
+        assert_tab_contained(page,'.profile-sheet',f'account sheet focus {theme} {motion}')
         def audit(state):
             for width,height in REFERENCE_VIEWPORTS:
                 page.set_viewport_size({'width':width,'height':height})
-                page.wait_for_timeout(100)
-                audit_surface(page,'.profile-sheet',f'account {state} {width}x{height} {theme}')
+                wait_surface_settled(page,'.profile-sheet')
+                audit_surface(page,'.profile-sheet',f'account {state} {width}x{height} {theme} {motion}')
             page.set_viewport_size({'width':1440,'height':900})
         audit('signed out')
         assert_focus_ring(page,page.get_by_label('Email address'),'email field '+theme)
         # Offline: a notice appears, nothing is disabled (sign-in still reports its own failure).
-        context.set_offline(True)
+        set_online(page,False)
         expect(account.get_by_text('You are offline.',exact=False)).to_be_visible()
+        icon=account.locator('.account-offline svg').bounding_box()
+        assert round(icon['width'])==16 and round(icon['height'])==16,icon
         expect(page.get_by_role('button',name='Send email code')).to_be_enabled()
         expect(page.get_by_role('button',name='Continue with Google')).to_be_enabled()
         audit('offline')
-        context.set_offline(False)
+        page.set_viewport_size({'width':320,'height':568})
+        wait_surface_settled(page,'.profile-sheet')
+        icon=account.locator('.account-offline svg').bounding_box()
+        assert round(icon['width'])==16 and round(icon['height'])==16,('wrapped offline icon',icon)
+        page.set_viewport_size({'width':1440,'height':900})
+        set_online(page,True)
         expect(account.get_by_text('You are offline.',exact=False)).to_have_count(0)
         # Loading: a held request marks the section busy and disables every action.
         held=[]
@@ -309,7 +328,8 @@ with sync_playwright() as pw:
         expect(page.get_by_role('button',name='Send email code')).to_be_disabled()
         expect(page.get_by_role('button',name='Continue with Google')).to_be_disabled()
         expect(account.locator('.account-spinner')).to_have_count(1)
-        assert page.evaluate("getComputedStyle(document.querySelector('.account-spinner')).animationName")=='none', 'Reduced motion must stop the spinner'
+        spin=page.evaluate("getComputedStyle(document.querySelector('.account-spinner')).animationName")
+        assert spin==('none' if motion=='reduce' else 'account-spin'),(motion,spin)
         for _ in range(200):
             if held: break
             page.wait_for_timeout(50)
@@ -344,6 +364,6 @@ with sync_playwright() as pw:
         page.get_by_role('button',name='Sign out or switch account').click()
         expect(page.get_by_role('button',name='Send email code')).to_be_enabled()
         context.close()
-    print('Phase 7 account presentation (simulated): 8 viewports x 2 themes in signed-out, offline, code-sent, error and signed-in states; busy, error tone, cancellation and reduced-motion spinner.')
+    print('Phase 7 account presentation (simulated): 8 viewports x 2 themes x reduced motion on/off, Tab containment, 16px offline icon, simulated connectivity recovery, in signed-out, offline, code-sent, error and signed-in states; busy, error tone, cancellation and reduced-motion spinner.')
     browser.close()
 print('Mock OTP, Google S256 exchange, account switch, memory-only session, late identity response, rejected callbacks, replay and Android bridge restart passed.')

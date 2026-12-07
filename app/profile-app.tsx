@@ -94,7 +94,7 @@ export default function ProfileApp(){
   <ProfileContext.Provider value={profile}><Home key={profile.id} onManageProfile={manage}/></ProfileContext.Provider>
   {storageNotice}
   <Sheet open={managing} onOpenChange={open=>{if(!busy)setManaging(open);}}>
-   <SheetContent className="profile-sheet" aria-busy={busy} finalFocus={()=>opener.current?.isConnected?opener.current:Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Manage local profiles"],.menu-trigger')).find(element=>element.getClientRects().length)??false}>
+   <SheetContent className="profile-sheet" containFocus aria-busy={busy} finalFocus={()=>opener.current?.isConnected?opener.current:Array.from(document.querySelectorAll<HTMLElement>('[aria-label="Manage local profiles"],.menu-trigger')).find(element=>element.getClientRects().length)??false}>
     <div className="profile-sheet-head">
      <SheetTitle>Local profiles</SheetTitle>
      <SheetDescription>These profiles belong to this device. They do not sign in or synchronize across devices.</SheetDescription>
