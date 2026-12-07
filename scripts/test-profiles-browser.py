@@ -257,10 +257,16 @@ with sync_playwright() as pw:
                     ui.get_by_role('button',name='Study tools menu',exact=True).click()
                 ui.get_by_role('button',name='Manage local profiles',exact=True).first.click()
                 expect(ui.get_by_role('dialog',name='Local profiles')).to_be_visible()
-            open_manager()
-            ui.get_by_label('New local profile',exact=True).fill('Bob')
-            ui.get_by_role('button',name='Add local profile',exact=True).click()
-            expect(ui.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+            # A second, inactive profile for the list. Switching itself (create, select,
+            # confirm, remount) is covered by the flow above; each switch remounts the
+            # software-rendered viewer, which blocks a hosted runner's main thread for
+            # seconds, so this presentation block adds the profile without switching.
+            ui.evaluate("""()=>{const key='human-atlas.profiles.v1',registry=JSON.parse(localStorage.getItem(key));
+                registry.profiles.push({id:crypto.randomUUID(),displayName:'Bob',kind:'local',createdAt:new Date().toISOString()});
+                localStorage.setItem(key,JSON.stringify(registry));}""")
+            ui.reload(wait_until='domcontentloaded')
+            complete_onboarding(ui)
+            expect(ui.locator('.profile-greeting')).to_have_text('Welcome, '+long_name[:40])
             record_entry_frames(ui,'.profile-sheet')
             open_manager()
             wait_surface_settled(ui,'.profile-sheet')
