@@ -221,6 +221,9 @@ with sync_playwright() as pw:
         expect(denied.get_by_role('alert')).to_be_visible()
         denied.get_by_role('button',name='Continue for this visit',exact=True).click()
         expect(denied.locator('[data-atlas-entry="viewer"]')).to_be_visible()
+        # Release this full software-rendered viewer (it loads the whole model) before the
+        # presentation checks; left open, it competes for the main thread on hosted runners.
+        denied_context.close()
         # Clinical Immersion Phase 7 presentation: welcome and profile manager at the
         # eight reference viewports in both themes. Geometry is irrelevant here.
         long_name='Alexandria Catherine Montgomery-Wellington Smythe'
