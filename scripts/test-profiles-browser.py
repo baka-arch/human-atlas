@@ -120,10 +120,19 @@ with sync_playwright() as pw:
         expect(page.get_by_role('button',name='Study tools menu',exact=True)).to_be_focused()
         expect(page.get_by_role('region',name='Anatomy learning')).to_be_visible()
         assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1'))==alice_draft
+        # The examination shows Alice's structure in the viewer. The profile switch reuses the
+        # catalogue's canvas and GPU resources but none of her viewer state.
+        assert page.evaluate('window.atlasRendering().selectionBounds')!=None
+        page.evaluate("()=>{document.querySelector('.scene canvas').dataset.previousProfile='alice';}")
         manage()
         page.once('dialog',lambda dialog:dialog.accept())
         page.get_by_role('button',name='Bob',exact=False).click()
         expect(page.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+        page.wait_for_function("()=>{const s=window.atlasRendering?.();return s&&s.complete!==null&&s.chunks.every(c=>c==='resident')&&s.renderFrame>0}",timeout=120000)
+        viewer=page.evaluate("()=>({canvases:document.querySelectorAll('canvas').length,reused:document.querySelector('.scene canvas')?.dataset.previousProfile,lost:document.querySelector('.scene canvas').getContext('webgl2').isContextLost(),s:window.atlasRendering()})")
+        assert viewer['canvases']==1 and viewer['reused']=='alice' and not viewer['lost'],viewer
+        assert viewer['s']['selectionBounds'] is None and viewer['s']['maxVisibleOffset']==0 and viewer['s']['removed']==0,viewer
+        expect(page.locator('.loading')).to_have_count(0)
         assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'human-atlas.spotter.v1')) is None
         study()
         expect(page.get_by_role('button',name='Resume session',exact=True)).to_have_count(0)

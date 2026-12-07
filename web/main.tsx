@@ -1,6 +1,7 @@
 import {createRoot} from 'react-dom/client';
 import {nativePlatform} from '../app/platform';
 import ProfileApp from '../app/profile-app';
+import {releaseParkedViewerResources} from '../app/scene';
 import '../app/globals.css';
 import '../app/shell.css';
 import '../app/explorer.css';
@@ -19,5 +20,9 @@ if(nativePlatform()==='android'){
 }else root.render(<ProfileApp/>);
 window.addEventListener('pagehide', event => {
   // A cached history entry resumes with the same DOM and renderer.
-  if (!event.persisted) root.unmount();
+  if (!event.persisted) {
+    root.unmount();
+    // Unmounting parks the viewer's catalogue resources for a remount that will not come.
+    releaseParkedViewerResources();
+  }
 });

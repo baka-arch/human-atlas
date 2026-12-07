@@ -37,6 +37,10 @@ const RepertoryMatcher=lazy(()=>import('./repertory'));
 const RemedyIndex=lazy(()=>import('./remedy-index'));
 const initial:SceneState={explode:0,visible:DEFAULT_VISIBLE,selected:[],isolate:false,view:'three-quarter',rotate:false,reset:0,hidePlatform:false};
 const MODEL_URL=import.meta.env.VITE_ATLAS_URL || '/models/atlas.json';
+// The verified release catalogue is immutable for the life of the document. Keeping the parsed
+// object lets a profile remount of Home skip the refetch and parse, and lets the viewer claim
+// the GPU resources it parked for this same catalogue object (see scene.tsx).
+let catalogue:Atlas|null=null;
 export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const profile=useProfile();
  const [quality,setQuality]=useState<Quality>(readQuality);
@@ -60,7 +64,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const openLearning=(trigger:HTMLElement,startWithCard=false)=>{setStartWithCard(startWithCard);learningOpener.current=trigger;learningActive.current=true;setLearning(true);closeOverlays();};
  const closeLearning=()=>{learningActive.current=false;setStudyTarget(null);setLearning(false);closeOverlays();requestAnimationFrame(()=>{if(learningOpener.current?.isConnected)learningOpener.current.focus();else (detailTitle.current??document.querySelector<HTMLElement>('.layer-presets button'))?.focus();});};
  const detailTitle=useRef<HTMLHeadingElement>(null);
- const [atlas,setAtlas]=useState<Atlas|null>(null),[state,setState]=useState(initial),[progress,setProgress]=useState(0),[error,setError]=useState(''),[panel,setPanel]=useState<'layers'|'search'|'diseases'|'repertory'|'remedies'|'favorites'|'dissection'|null>(null),[detailTab,setDetailTab]=useState<'anatomy'|'clinical'>('anatomy'),[details,setDetails]=useState(false),[about,setAbout]=useState(false),[query,setQuery]=useState(''),[chosen,setChosen]=useState<Inspection|null>(null);
+ const [atlas,setAtlas]=useState<Atlas|null>(()=>catalogue),[state,setState]=useState(initial),[progress,setProgress]=useState(0),[error,setError]=useState(''),[panel,setPanel]=useState<'layers'|'search'|'diseases'|'repertory'|'remedies'|'favorites'|'dissection'|null>(null),[detailTab,setDetailTab]=useState<'anatomy'|'clinical'>('anatomy'),[details,setDetails]=useState(false),[about,setAbout]=useState(false),[query,setQuery]=useState(''),[chosen,setChosen]=useState<Inspection|null>(null);
  const {layout,roomy}=useExplorerLayout(),sheetMode=sheetLayout(layout),sideMode=!sheetMode;
  const studio=useRef<HTMLElement>(null);
  const fullscreen=useAtlasFullscreen();
@@ -75,8 +79,8 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  useEffect(()=>{try{writeStored('atlas-systems-collapsed',String(systemsCollapsed));}catch{}},[systemsCollapsed]);
  const [inspectorCollapsed,setInspectorCollapsed]=useState(false);
  const [detent,setDetent]=useState<Detent>('peek');
- useEffect(()=>{const abort=new AbortController();setProgress(0);setError('');setAtlas(null);setChosen(null);setDetails(false);setState({...initial,visible:DEFAULT_VISIBLE});
-  offlineStartup.then(()=>fetch(MODEL_URL,{signal:abort.signal})).then(async r=>{if(!r.ok)throw new Error('The anatomy catalogue could not be loaded.');await verifyNativeResponse(MODEL_URL,r);return r.json();}).then(data=>setAtlas(data as Atlas)).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
+ useEffect(()=>{if(catalogue)return;const abort=new AbortController();setProgress(0);setError('');setAtlas(null);setChosen(null);setDetails(false);setState({...initial,visible:DEFAULT_VISIBLE});
+  offlineStartup.then(()=>fetch(MODEL_URL,{signal:abort.signal})).then(async r=>{if(!r.ok)throw new Error('The anatomy catalogue could not be loaded.');await verifyNativeResponse(MODEL_URL,r);return r.json();}).then(data=>{catalogue=data as Atlas;setAtlas(catalogue);}).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
   return()=>abort.abort();},[]);
  const parts=useMemo(()=>new Map(atlas?.parts.map(p=>[p.id,p])),[atlas]);
  const [entries,setEntries]=useState<OrganClinical[]>();
