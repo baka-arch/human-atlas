@@ -46,7 +46,7 @@
 .studio:is([data-layout=desktop],[data-layout=tablet]) .layers-panel {
   display: flex;
   top: calc(var(--stage-top) + var(--edge));
-  bottom: var(--edge);
+  bottom: calc(var(--edge) + env(safe-area-inset-bottom));
   left: calc(var(--edge) + env(safe-area-inset-left));
   width: var(--systems-w);
   max-height: none;
@@ -429,3 +429,11 @@ html.night .studio .model-credit, html.night .studio .model-credit button { colo
 }
 
 .studio .toolbar-icon[aria-label="Full screen"] {min-width:44px;min-height:44px;}
+
+/* ---------- Phase 8 native polish ---------- */
+/* The software keyboard takes the bottom navigation's place on phones, so the field being
+   typed in and the panel around it keep the space above the keyboard. */
+html[data-keyboard] .studio[data-layout=phone]:not([data-fullscreen]) { --tab-h: 0px; --tab-height: 0px; }
+html[data-keyboard] .studio[data-layout=phone] .shell-nav { display: none; }
+/* Predictive Back preview (app/native-back.ts) scales the closing surface inline while the gesture runs. */
+[data-back-preview] { will-change: scale; }

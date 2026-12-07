@@ -6,7 +6,8 @@ import {readStored,writeStored} from './native-storage';
 import {qualityModes,readQuality,type Quality} from './graphics';
 import {flushSync} from 'react-dom';
 import {registerAtlasTools} from './agent-tools';
-import {lazy,useEffect,useMemo,useRef,useState} from 'react';
+import {lazy,useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useBackClaim,useBackPreview} from './native-back';
 import {Activity,ArrowUpRight,Box,ChevronDown,ChevronRight,ChevronUp,CircleOff,Disc,Focus,GraduationCap,Info,Layers3,ListTree,Maximize,Minimize,Moon,PanelLeftClose,PanelLeftOpen,PanelRightClose,PanelRightOpen,Pause,Pill,Rotate3d,RotateCcw,RotateCw,Scissors,Sparkles,Star,Sun,Tag,UserRound,X} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
@@ -218,6 +219,23 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   window.addEventListener('keydown',escape);
   return ()=>{document.removeEventListener('atlas-back',dismiss);window.removeEventListener('keydown',escape);};
  },[about,menu,audio,viewsOpen,panel,details,section,fullscreen.active]);
+ // Android predictive Back: claim it while the dismissal chain above has something to do,
+ // and name the surface it will close so that surface can follow the gesture.
+ useBackClaim('studio',!!(about||audio||menu||viewsOpen||learning||fullscreen.active||details||panel||section!=='Explore'));
+ const backState=useRef({about,audio,menu,viewsOpen,learning,fullscreen:fullscreen.active,details,panel});
+ backState.current={about,audio,menu,viewsOpen,learning,fullscreen:fullscreen.active,details,panel};
+ useBackPreview('studio',0,useCallback(()=>{
+  const s=backState.current,q=(selector:string)=>document.querySelector<HTMLElement>(selector);
+  if(s.about)return q('.about-sheet');
+  if(s.audio)return q('.ambient-widget');
+  if(s.menu)return q('.tools-menu');
+  if(s.viewsOpen)return q('.views-popover');
+  // The examination asks before pausing and full screen restores the shell: no preview.
+  if(s.learning||s.fullscreen)return null;
+  if(s.details)return q('.detail-sheet');
+  if(s.panel)return q('[data-open-panel]');
+  return null;
+ },[]));
  const favorites=useFavorites(profile.id);
  const theme=useNightTheme();
  const offlineControl=useOfflineControl();

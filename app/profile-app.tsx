@@ -1,4 +1,6 @@
-import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
+import {useBackClaim,useBackPreview} from './native-back';
+import {trackKeyboard} from './keyboard';
 import {ArrowRight,Check,Moon,Plus,Sun,UserRound} from 'lucide-react';
 import Home from './page';
 import {ProfileContext} from './profile-context';
@@ -21,13 +23,7 @@ export default function ProfileApp(){
  const [storageWarning,setStorageWarning]=useState(hasStorageWarning);
  const opener=useRef<HTMLElement|null>(null);
  const theme=useNightTheme();
- useEffect(()=>{
-  const viewport=window.visualViewport;
-  const update=()=>document.documentElement.style.setProperty('--keyboard-inset',
-   Math.max(0,innerHeight-(viewport?.height??innerHeight)-(viewport?.offsetTop??0))+'px');
-  update();viewport?.addEventListener('resize',update);viewport?.addEventListener('scroll',update);
-  return ()=>{viewport?.removeEventListener('resize',update);viewport?.removeEventListener('scroll',update);document.documentElement.style.removeProperty('--keyboard-inset');};
- },[]);
+ useEffect(trackKeyboard,[]);
 
  const profile=registry?.profiles.find(p=>p.id===activeId)??visitor;
  useEffect(()=>{
@@ -41,6 +37,8 @@ export default function ProfileApp(){
   document.addEventListener('atlas-back',back,true);
   return ()=>document.removeEventListener('atlas-back',back,true);
  },[managing]);
+ useBackClaim('profiles',managing);
+ useBackPreview('profiles',10,useCallback(()=>document.querySelector<HTMLElement>('.profile-sheet[data-open]'),[]));
  async function perform(action:()=>Promise<ProfileRegistry>,switching=false){
   if(busy)return;
   if(switching&&profile){

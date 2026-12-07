@@ -8,8 +8,12 @@
     "androidScheme": "https"
   },
   "plugins": {
+    "App": {
+      "disableBackButtonHandler": true
+    },
     "SystemBars": {
       "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
       "style": "DEFAULT"
     }
   }
