@@ -5,6 +5,7 @@ import '../app/globals.css';
 import '../app/shell.css';
 import '../app/explorer.css';
 import '../app/clinical.css';
+import '../app/profiles.css';
 
 import {pilot} from '../app/auth/config';
 // Process cold callbacks even when the profile sheet is closed.

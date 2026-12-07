@@ -1,0 +1,119 @@
+/* Clinical Immersion Phase 7: welcome, local profile manager and pilot account.
+   Uses the shared theme roles from globals.css only; both themes come from the
+   same rules. Plain CSS, excluded from Tailwind source detection in globals.css. */
+
+/* Shared form vocabulary */
+:is(.profile-welcome,.profile-sheet) label{display:block;font-size:var(--text-control);font-weight:500;color:var(--foreground);margin:0 0 var(--space-2)}
+:is(.profile-welcome,.profile-sheet) label span{font-weight:400;color:var(--muted-foreground)}
+:is(.profile-welcome,.profile-sheet) input{width:100%;min-width:0;height:48px;padding:0 var(--space-4);border-radius:var(--radius-card);background:var(--surface);border:1px solid var(--input);color:var(--foreground);font:inherit;font-size:var(--text-input-touch);transition:border-color .15s}
+:is(.profile-welcome,.profile-sheet) input::placeholder{color:var(--subtle-foreground);opacity:1}
+:is(.profile-welcome,.profile-sheet) input:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-color:var(--primary)}
+:is(.profile-welcome,.profile-sheet) input[readonly]{background:var(--muted);color:var(--muted-foreground)}
+:is(.profile-welcome,.profile-sheet) input[aria-invalid=true]{border-color:var(--destructive)}
+:is(.profile-welcome,.profile-sheet) [data-slot=button]{min-height:44px;height:auto;padding:var(--space-2) var(--space-5);gap:var(--space-2);border-radius:var(--radius-pill);font-size:var(--text-body);font-weight:500}
+:is(.profile-welcome,.profile-sheet) [data-slot=button]:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+:is(.profile-welcome,.profile-sheet) [data-slot=button][class~=bg-primary]{background:var(--primary);color:var(--primary-foreground)}
+:is(.profile-welcome,.profile-sheet) [data-slot=button][class~=border-border]{background:var(--surface);border-color:var(--input);color:var(--foreground)}
+@media(hover:hover){
+ :is(.profile-welcome,.profile-sheet) [data-slot=button][class~=bg-primary]:hover:not(:disabled){background:var(--primary-hover)}
+ :is(.profile-welcome,.profile-sheet) [data-slot=button]:not([class~=bg-primary]):hover:not(:disabled){background:var(--hover-fill);color:var(--foreground)}
+}
+.profile-avatar{display:inline-grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--primary);font-size:var(--text-control);font-weight:600;line-height:1}
+.profile-avatar.large{width:44px;height:44px;font-size:var(--text-title)}
+.profile-error{display:block;margin:var(--space-3) 0 0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);border:1px solid color-mix(in srgb,var(--destructive) 45%,transparent);color:var(--destructive);font-size:var(--text-control);line-height:1.5}
+.profile-storage-warning{position:fixed;z-index:70;bottom:0;left:0;right:0;margin:0;padding:var(--space-2) max(var(--space-4),env(safe-area-inset-right)) max(var(--space-2),env(safe-area-inset-bottom)) max(var(--space-4),env(safe-area-inset-left));font-size:var(--text-control);line-height:1.5;background:var(--historical-bg);color:var(--historical-ink);text-align:center;border-top:1px solid var(--border)}
+
+/* Welcome and onboarding */
+.profile-welcome{height:calc(100dvh - var(--keyboard-inset,0px));overflow:auto;overscroll-behavior:contain;display:grid;grid-template-rows:auto 1fr;background:var(--backdrop),var(--stage);color:var(--foreground);padding:max(var(--space-4),env(safe-area-inset-top)) max(var(--space-6),env(safe-area-inset-right)) max(var(--space-8),env(safe-area-inset-bottom)) max(var(--space-6),env(safe-area-inset-left));scroll-padding-block:var(--space-6)}
+.welcome-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);width:min(1040px,100%);margin:0 auto;min-height:56px}
+.welcome-brand{display:inline-flex;align-items:center;gap:var(--space-3);min-height:44px;font-size:var(--text-body);font-weight:600;color:var(--foreground);text-decoration:none;border-radius:var(--radius-control)}
+.welcome-brand img{width:32px;height:32px;border-radius:var(--radius-control)}
+.welcome-theme{display:inline-flex;align-items:center;gap:var(--space-2);min-height:44px;padding:0 var(--space-4);border:1px solid var(--border)!important;border-radius:var(--radius-pill);background:var(--surface)!important;color:var(--foreground);font-size:var(--text-control);font-weight:500}
+.welcome-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:clamp(var(--space-8),6vw,96px);align-items:center;align-self:safe center;width:min(1040px,100%);margin:0 auto;padding:var(--space-6) 0}
+.welcome-intro h1{font-size:var(--text-display);line-height:1.2;letter-spacing:-.01em;font-weight:600;margin:0 0 var(--space-3);color:var(--foreground)}
+.welcome-intro p{font-size:var(--text-body);line-height:1.7;max-width:400px;color:var(--muted-foreground);margin:0 0 var(--space-2)}
+.welcome-intro .welcome-lead{font-size:var(--text-title);line-height:1.35;font-weight:500;color:var(--primary);margin-bottom:var(--space-3)}
+.welcome-form{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-panel);box-shadow:var(--shadow-panel);padding:clamp(var(--space-5),3.4vw,var(--space-8))}
+.profile-icon{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--primary);margin-bottom:var(--space-4)}
+.welcome-form h2{font-size:var(--text-title);line-height:1.3;font-weight:600;margin:0 0 var(--space-2);color:var(--foreground)}
+.welcome-form>p{font-size:var(--text-body);line-height:1.65;color:var(--muted-foreground);margin:0 0 var(--space-6)}
+.welcome-form form{display:flex;flex-direction:column}
+.welcome-form .profile-primary{width:100%;margin-top:var(--space-5);min-height:48px;justify-content:space-between;padding-inline:var(--space-6)}
+.welcome-form .profile-guest,.welcome-form .profile-visit{width:100%;min-height:48px;margin-top:var(--space-2)}
+.welcome-form .profile-list{margin:var(--space-5) 0 0;padding-top:var(--space-4);border-top:1px solid var(--border)}
+
+/* Profile rows (welcome recovery list and manager) */
+.profile-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-1)}
+.profile-list [data-slot=button]{width:100%;min-height:52px;justify-content:flex-start;gap:var(--space-3);padding:var(--space-2) var(--space-3);border-radius:var(--radius-card);text-align:left;color:var(--foreground);white-space:nowrap;min-width:0;overflow:hidden}
+.profile-list [data-slot=button]:disabled{opacity:1}
+.profile-list [data-slot=button][aria-pressed=true]{background:var(--accent);border-color:color-mix(in srgb,var(--primary) 40%,transparent);color:var(--foreground)}
+.profile-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.profile-current{display:inline-flex;align-items:center;gap:var(--space-1);flex:none;margin-left:auto;padding:var(--space-1) var(--space-2);border-radius:var(--radius-pill);font-size:var(--text-label);font-weight:600;color:var(--primary);background:var(--surface)}
+
+/* Profile manager sheet: floating opaque panel on wide screens, full height on phones. */
+.profile-sheet[data-slot=sheet-content]{top:max(var(--space-3),env(safe-area-inset-top));right:max(var(--space-3),env(safe-area-inset-right));bottom:auto;height:calc(100dvh - var(--keyboard-inset,0px) - 2*var(--space-3) - env(safe-area-inset-top) - env(safe-area-inset-bottom));max-height:none;width:min(420px,calc(100vw - 2*var(--space-3)));max-width:none;padding:var(--space-6);gap:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:var(--space-6);background:var(--surface);color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius-sheet);box-shadow:var(--shadow-panel)}
+.profile-sheet-head{padding-right:var(--space-8);margin-bottom:var(--space-5)}
+.profile-sheet [data-slot=sheet-title]{font-size:var(--text-title);font-weight:600;line-height:1.3;color:var(--foreground)}
+.profile-sheet [data-slot=sheet-description]{margin-top:var(--space-1);font-size:var(--text-control);line-height:1.6;color:var(--muted-foreground)}
+.profile-sheet [data-slot=sheet-close]{min-width:44px;min-height:44px;top:var(--space-3);right:var(--space-3);border-radius:var(--radius-pill)}
+.profile-section{padding:var(--space-5) 0;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:var(--space-4)}
+.profile-identity{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.profile-identity strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-body);font-weight:600}
+.profile-field-row{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.profile-field-row input{flex:1 1 220px}
+.profile-field-row [data-slot=button]{flex:none}
+.profile-sheet>.profile-error{margin:0 0 var(--space-4)}
+
+/* Pilot account */
+.account-loading{margin:0;padding:var(--space-5) 0;border-top:1px solid var(--border);font-size:var(--text-control);color:var(--muted-foreground)}
+.account-section{padding:var(--space-5) 0 0;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:var(--space-3)}
+.account-head{display:flex;align-items:center;gap:var(--space-2)}
+.account-head h3{margin:0;font-size:var(--text-body);font-weight:600;color:var(--foreground)}
+.account-badge{padding:2px var(--space-2);border-radius:var(--radius-pill);border:1px solid var(--border);font-size:var(--text-label);color:var(--muted-foreground)}
+.account-note{margin:0;font-size:var(--text-control);line-height:1.6;color:var(--muted-foreground)}
+.account-offline{display:flex;gap:var(--space-2);align-items:flex-start;margin:0;padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);background:var(--medical-bg);color:var(--medical-ink);font-size:var(--text-control);line-height:1.5}
+.account-offline svg{flex:none;width:16px;height:16px;margin-top:2px}
+.account-form{display:flex;flex-direction:column}
+.account-form label{margin-top:var(--space-2)}
+.account-form input+label{margin-top:var(--space-4)}
+.account-code{letter-spacing:.2em;font-variant-numeric:tabular-nums}
+.account-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-4)}
+.account-actions .account-primary{flex:1 1 180px}
+.account-divider{display:flex;align-items:center;gap:var(--space-3);margin:var(--space-4) 0;color:var(--subtle-foreground);font-size:var(--text-label)}
+.account-divider::before,.account-divider::after{content:"";flex:1;height:1px;background:var(--border)}
+.account-google{width:100%}
+.account-signed{display:flex;flex-direction:column;gap:var(--space-3)}
+.account-identity{display:flex;align-items:center;gap:var(--space-3);min-width:0}
+.account-identity p{margin:0;min-width:0;overflow-wrap:anywhere;font-size:var(--text-body);color:var(--foreground)}
+.account-signed .account-secondary{align-self:flex-start}
+.account-spinner{animation:account-spin .9s linear infinite}
+@keyframes account-spin{to{transform:rotate(360deg)}}
+.account-status{margin:0;min-height:1.5em;font-size:var(--text-control);line-height:1.5;color:var(--muted-foreground)}
+.account-status:empty{min-height:0}
+.account-status[data-tone=error]{padding:var(--space-2) var(--space-3);border-radius:var(--radius-control);border:1px solid color-mix(in srgb,var(--destructive) 45%,transparent);color:var(--destructive)}
+
+/* Reduced motion: no slide or fade on entry. Base UI keeps data-starting-style until
+   the next animation frame, which a busy main thread can delay; the sheet must be
+   visible and in place from its first frame. */
+@media(prefers-reduced-motion:reduce){.profile-sheet[data-slot=sheet-content][data-starting-style]{translate:none;opacity:1}}
+
+/* Phones */
+@media(max-width:767px){
+ .profile-welcome{padding-inline:max(var(--space-4),env(safe-area-inset-left)) max(var(--space-4),env(safe-area-inset-right));padding-bottom:max(var(--space-6),env(safe-area-inset-bottom))}
+ .welcome-layout{grid-template-columns:1fr;gap:var(--space-6);max-width:480px;align-self:start;padding-top:var(--space-4)}
+ .welcome-form{padding:var(--space-5)}
+ .profile-icon{display:none}
+ .profile-sheet[data-slot=sheet-content]{top:0;right:0;width:100vw;height:calc(100dvh - var(--keyboard-inset,0px));border-radius:0;border-width:0;padding:max(var(--space-5),env(safe-area-inset-top)) max(var(--space-4),env(safe-area-inset-right)) max(var(--space-6),env(safe-area-inset-bottom)) max(var(--space-4),env(safe-area-inset-left))}
+ .profile-sheet [data-slot=sheet-close]{top:max(var(--space-3),env(safe-area-inset-top))}
+}
+@media(max-width:360px){.welcome-theme span{display:none}.welcome-theme{padding:0;width:44px;justify-content:center}}
+/* Short landscape: keep the intro compact so the form starts above the fold. */
+@media(max-height:600px) and (orientation:landscape){
+ .profile-welcome{padding-top:max(var(--space-2),env(safe-area-inset-top));padding-bottom:max(var(--space-4),env(safe-area-inset-bottom))}
+ .welcome-bar{min-height:48px}
+ .welcome-layout{grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:var(--space-6);align-items:start;padding:var(--space-2) 0}
+ .welcome-form{padding:var(--space-5)}
+ .welcome-form>p{margin-bottom:var(--space-4)}
+ .profile-icon{display:none}
+ .profile-sheet[data-slot=sheet-content]{top:max(var(--space-2),env(safe-area-inset-top));height:calc(100dvh - var(--keyboard-inset,0px) - 2*var(--space-2) - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:var(--space-4) var(--space-5)}
+}
