@@ -64,10 +64,12 @@ def assert_focus_ring(page,locator,label):
 
 
 def wait_surface_settled(page,selector,timeout=15000):
-    """Wait until a Base UI surface has left its starting/ending state and finished its transitions."""
+    """Wait until a surface has left any Base UI starting/ending state and it and its descendants finished their transitions."""
     page.wait_for_function("""(selector)=>{const e=document.querySelector(selector);
         return !!e&&!e.hasAttribute('data-starting-style')&&!e.hasAttribute('data-ending-style')
-            &&getComputedStyle(e).opacity==='1'&&e.getAnimations().every(a=>a.playState!=='running');}""",
+            &&getComputedStyle(e).opacity==='1'
+            // Finite transitions in the subtree too (theme colour changes, hover); infinite spinners never settle.
+            &&e.getAnimations({subtree:true}).every(a=>a.playState!=='running'||a.effect?.getTiming().iterations===Infinity);}""",
         arg=selector,timeout=timeout)
 
 

@@ -235,6 +235,7 @@ with sync_playwright() as pw:
             for width,height in REFERENCE_VIEWPORTS:
                 ui.set_viewport_size({'width':width,'height':height})
                 label=f'welcome {width}x{height} {theme} {motion}'
+                wait_surface_settled(ui,'.profile-welcome')
                 audit_surface(ui,'.welcome-bar',label)
                 audit_surface(ui,'.welcome-form',label)
                 audit_surface(ui,'.welcome-intro',label)
