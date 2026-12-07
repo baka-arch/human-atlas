@@ -42,6 +42,31 @@ PIXEL_PROBE = """() => {
     });
 }"""
 
+# Settled means the page thread is idle and the GPU has finished every submitted frame.
+# The hosted CI browser (Playwright 1.62's Chromium 151 headless shell) composites in software
+# and does not hold WebGL back while SwiftShader falls behind, so a page-thread idle check alone can leave tens of seconds of
+# queued frames. The next synchronous GPU point (a resize, a pixel readback, a compositor
+# copy) then waits behind them, which stalls clicks and media-query updates. A WebGL fence
+# placed after the last rendered frame signals once that work is complete, without blocking
+# the page thread. Polled on a timer, not requestAnimationFrame, which is what a backlog starves.
+SETTLED = """() => {
+    const state = window.atlasRendering?.();
+    const gl = document.querySelector('.scene canvas')?.getContext('webgl2');
+    const gpu = window.presentationGpuFence ??= {fence: null, frame: -1};
+    const drop = () => { if (gpu.fence) gl?.deleteSync(gpu.fence); gpu.fence = null; };
+    if (!state || !gl || !state.projection.settled || !state.loopIdle) { drop(); return false; }
+    if (gpu.fence && gpu.frame === state.renderFrame) {
+        if (gl.getSyncParameter(gpu.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
+        drop();
+        return true;
+    }
+    drop();
+    gpu.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gpu.frame = state.renderFrame;
+    gl.flush();
+    return false;
+}"""
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
                                  args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
@@ -51,13 +76,27 @@ with sync_playwright() as pw:
     page.add_init_script("(" + PIXEL_PROBE + ")()")
     page.goto(sys.argv[1]+'/?atlasDiagnostics',wait_until='domcontentloaded')
     complete_onboarding(page)
-    page.wait_for_function('window.atlasRendering?.().complete!=null',timeout=120000)
 
     def button(name):
         return page.get_by_role('button',name=name,exact=True)
 
-    def settle():
-        page.wait_for_function('atlasRendering().projection.settled && atlasRendering().loopIdle')
+    def settle(timeout=None):
+        page.wait_for_function(SETTLED,polling=100,timeout=timeout)
+
+    def loaded():
+        """Every chunk is resident and the GPU has finished its progressive frames."""
+        page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
+        # Loading submits one full-body frame per arriving chunk; let them drain within the
+        # same budget as the load itself before the first interaction.
+        try:
+            settle(timeout=120000)
+        except PlaywrightTimeout:
+            print('Loaded frames did not finish on the GPU within 120s:', page.evaluate(
+                """()=>{const r=atlasRendering();return {renderFrame:r.renderFrame,loopIdle:r.loopIdle,
+                  settled:r.projection.settled,complete:r.complete}}"""), flush=True)
+            raise
+
+    loaded()
 
     def diagnosed_click(locator, what):
         """Click unchanged; if the browser never acknowledges it, report whether the page
@@ -67,9 +106,16 @@ with sync_playwright() as pw:
             locator.click()
         except PlaywrightTimeout:
             try:
-                page.wait_for_function('true', timeout=5000)
-                state = page.evaluate("""()=>{const r=atlasRendering(),b=document.activeElement;
-                    return {pageThread:'responsive',renderFrame:r.renderFrame,loopIdle:r.loopIdle,
+                # Timer polling probes the page thread; requestAnimationFrame needs a frame.
+                page.wait_for_function('true', polling=100, timeout=5000)
+                state = page.evaluate("""async()=>{const r=atlasRendering(),b=document.activeElement;
+                    const gl=document.querySelector('.scene canvas')?.getContext('webgl2');
+                    const fence=gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl?.flush();
+                    const frame=await Promise.race([new Promise(done=>requestAnimationFrame(()=>done('delivered'))),
+                      new Promise(done=>setTimeout(()=>done('none within 2s'),2000))]);
+                    const gpu=fence?(gl.getSyncParameter(fence,gl.SYNC_STATUS)===gl.SIGNALED?'idle':'busy after 2s'):'no context';
+                    if(fence)gl.deleteSync(fence);
+                    return {pageThread:'responsive',animationFrame:frame,gpu,renderFrame:r.renderFrame,loopIdle:r.loopIdle,
                       settled:r.projection.settled,focus:b&&(b.getAttribute('aria-label')||b.tagName),
                       visibility:document.visibilityState}}""")
                 box = locator.bounding_box()
@@ -174,8 +220,9 @@ with sync_playwright() as pw:
     expect(original).to_have_count(0)
     expect(page.locator('.structure-meta')).to_contain_text('FMA15900')
     page.reload(wait_until='domcontentloaded')
-    page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
+    loaded()
     page.evaluate("inspect_anatomical_structure.execute({id:'FMA15900'})")
+    settle()
     button('Isolate structure').click()
     expect(page.get_by_role('switch',name='Original colours')).to_be_checked()
     # Exercise the approved in-page fallback even on browsers with the Fullscreen API.
