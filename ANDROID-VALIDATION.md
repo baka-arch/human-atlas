@@ -95,7 +95,7 @@ Results for this branch are in the Phase 8 section of HANDOFF.md and in the PR.
 
 ### Physical-device results
 
-None yet. The maintainer tests the private APK named in the PR on the iQOO 13. Record the results here, separately from the simulated results above, using the checklist below. No device fix is claimed until then.
+None yet. The maintainer tests the private debug APK built from `0293e3f` (38,125,931 bytes, SHA-256 `33d5f2f7ced164ce5c263c12667fbe7faa9f99efa33f5bbd09eabca5c2b6eebb`, kept on the maintainer's computer) on the iQOO 13. Record the results here, separately from the simulated results above, using the checklist below. No device fix is claimed until then.
 
 ### Phase 8 device checklist (iQOO 13)
 
