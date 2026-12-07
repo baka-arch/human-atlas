@@ -74,7 +74,14 @@ export function backCancelled(){
  const el=preview;preview=null;
  if(el)settle(el,el.style.scale);
 }
-/** The gesture committed: release the preview, then let the owner dismiss its surface. */
+/**
+ * The gesture committed: the owner dismisses its surface, whose exit starts from the previewed
+ * scale. No spring-back animation here: close transitions wait for running animations on the
+ * surface, so one would hold the exit. A surface that stays mounted is reset after the exit time.
+ */
 export function backCommitted(){
- backCancelled();
+ const el=preview;preview=null;
+ if(!el)return;
+ el.removeAttribute('data-back-preview');
+ window.setTimeout(()=>{if(el.isConnected&&!el.hasAttribute('data-back-preview')){el.style.removeProperty('scale');el.style.removeProperty('transform-origin');}},400);
 }
