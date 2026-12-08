@@ -14,6 +14,8 @@ Content permission clearance does not authorize deployment. A public release nee
 | iOS Capacitor copy hooks (scripts/native-copy-before.mjs, scripts/package-native.mjs) | yes | `ios` |
 | `npm run build`, `npm run android:sync`, `npm run android:debug`, CI engineering builds | no | no |
 
+Gradle release tasks additionally depend on `validateReleaseSigning` (ANDROID-BUILD.md, "Release signing"), which runs after both gates. Configured signing never authorizes a release. Private signed-candidate testing and a proposed gate change for it, awaiting maintainer approval, are in [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md).
+
 Private engineering builds, debug APKs and all tests keep working without either gate. Engineering APKs must never be uploaded as public artifacts.
 
 `node scripts/test-release-gates.mjs` (run in both CI workflows) checks that strict provenance passes, that an unresolved row still fails release and production Vercel builds, that every target stays blocked and that incomplete authorizations are refused, that each public path runs both gates before building, and that Vercel Git deployments are off. The Android CI job also confirms that `assembleRelease` depends on both Gradle gates (dry run, nothing is built) and that `validateReleaseAuthorization` fails.

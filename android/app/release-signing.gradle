@@ -1,0 +1,131 @@
+// Release signing for Human Atlas (see ANDROID-BUILD.md, "Release signing").
+//
+// Credentials come only from environment variables or a gitignored properties file. Gradle
+// project properties (-P) are deliberately not read, because command lines show up in process
+// lists, shell history and build scans. Nothing here prints a password, and a release build
+// never falls back to an unsigned or debug-signed archive: every release task depends on
+// validateReleaseSigning, which fails with the names (never the values) of what is missing.
+//
+// Debug builds never read or need any of this.
+
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+
+def signingSettings = [
+    storeFile    : 'ATLAS_RELEASE_STORE_FILE',
+    storePassword: 'ATLAS_RELEASE_STORE_PASSWORD',
+    keyAlias     : 'ATLAS_RELEASE_KEY_ALIAS',
+    keyPassword  : 'ATLAS_RELEASE_KEY_PASSWORD',
+]
+def repositoryRoot = rootProject.projectDir.parentFile.canonicalFile
+def defaultPropertiesFile = rootProject.file('release-signing.properties').canonicalFile
+def explicitProperties = System.getenv('ATLAS_RELEASE_SIGNING_PROPERTIES')
+def expandHome = { String value ->
+    value.startsWith('~/') ? new File(System.getProperty('user.home'), value.substring(2)).path : value
+}
+def insideRepository = { File candidate ->
+    def path = candidate.canonicalFile.toPath()
+    path.startsWith(repositoryRoot.toPath())
+}
+
+def problems = []
+def values = [:]
+def propertiesFile = explicitProperties ? new File(expandHome(explicitProperties)) : defaultPropertiesFile
+
+if (explicitProperties && !propertiesFile.isFile()) {
+    problems << "ATLAS_RELEASE_SIGNING_PROPERTIES names a file that does not exist"
+} else if (propertiesFile.isFile()) {
+    // Inside the checkout only the gitignored default location is accepted.
+    if (insideRepository(propertiesFile) && propertiesFile.canonicalFile != defaultPropertiesFile) {
+        problems << "the signing properties file must be android/release-signing.properties (gitignored) or outside the repository"
+    } else {
+        def loaded = new Properties()
+        propertiesFile.withInputStream { loaded.load(it) }
+        signingSettings.each { key, envName ->
+            def value = loaded.getProperty(key)
+            if (value != null && !value.isEmpty()) values[key] = value
+        }
+    }
+}
+// Environment variables override the file, setting by setting.
+signingSettings.each { key, envName ->
+    def value = System.getenv(envName)
+    if (value != null && !value.isEmpty()) values[key] = value
+}
+
+def missing = signingSettings.findAll { key, envName -> !values[key] }
+if (!missing.isEmpty()) {
+    problems << ("missing " + missing.collect { key, envName -> "${envName} (or ${key})" }.join(', '))
+}
+
+File keystore = null
+if (values.storeFile) {
+    keystore = new File(expandHome(values.storeFile.trim()))
+    if (!keystore.isAbsolute()) {
+        problems << "ATLAS_RELEASE_STORE_FILE must be an absolute path (or start with ~/)"
+    } else if (!keystore.isFile()) {
+        problems << "the keystore named by ATLAS_RELEASE_STORE_FILE does not exist"
+    } else if (insideRepository(keystore)) {
+        problems << "the keystore is inside the repository checkout; keep it outside, for example in ~/.android-keys/"
+    }
+}
+
+def releaseSigningReady = problems.isEmpty()
+android {
+    signingConfigs {
+        if (releaseSigningReady) {
+            release {
+                storeFile keystore
+                storePassword values.storePassword
+                keyAlias values.keyAlias.trim()
+                keyPassword values.keyPassword
+                // minSdk 24 needs no JAR (v1) signature. v3 keeps key rotation possible for future updates.
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (releaseSigningReady) signingConfig signingConfigs.release
+        }
+    }
+}
+
+def problemSummary = problems.collect { "  - ${it}" }.join('\n')
+def keyAliasName = values.keyAlias?.trim()
+def storePasswordValue = values.storePassword
+def keyPasswordValue = values.keyPassword
+tasks.register('validateReleaseSigning') {
+    group = 'verification'
+    description = 'Fails unless release signing credentials are configured; prints no secret values.'
+    mustRunAfter 'validateContentProvenance', 'validateReleaseAuthorization'
+    doLast {
+        if (!releaseSigningReady) {
+            throw new GradleException("Release signing is not configured:\n${problemSummary}\n" +
+                "Debug builds need none of this. See ANDROID-BUILD.md, \"Release signing\".")
+        }
+        KeyStore store
+        try {
+            store = KeyStore.getInstance(keystore, storePasswordValue.toCharArray())
+        } catch (Exception ignored) {
+            throw new GradleException('Release signing: the keystore could not be opened (wrong store password or unsupported format).')
+        }
+        if (!store.containsAlias(keyAliasName) || !store.isKeyEntry(keyAliasName)) {
+            throw new GradleException('Release signing: the keystore has no private key under ATLAS_RELEASE_KEY_ALIAS.')
+        }
+        try {
+            store.getKey(keyAliasName, keyPasswordValue.toCharArray())
+        } catch (Exception ignored) {
+            throw new GradleException('Release signing: the key could not be unlocked (wrong key password).')
+        }
+        def certificate = store.getCertificate(keyAliasName) as X509Certificate
+        def notAfter = certificate.notAfter.toInstant()
+        def years = java.time.Duration.between(java.time.Instant.now(), notAfter).toDays() / 365.25
+        if (years < 25) {
+            logger.warn("Release signing: the certificate expires in ${String.format('%.1f', years)} years. " +
+                "Android updates need the same key for the life of the app; use a validity of at least 25 years for the permanent key.")
+        }
+        logger.lifecycle("Release signing configured: alias ${keyAliasName}, certificate valid until ${notAfter} (credentials not shown).")
+    }
+}

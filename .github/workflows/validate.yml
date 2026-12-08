@@ -27,6 +27,7 @@ jobs:
       - run: npm run check
       - run: node scripts/validate-provenance.mjs --release
       - run: node scripts/test-release-gates.mjs
+      - run: node scripts/test-release-signing.mjs
       - run: node scripts/validate-release-authorization.mjs
       - run: node scripts/test-auth-config.mjs
       - run: scripts/test-account-ownership.sh
