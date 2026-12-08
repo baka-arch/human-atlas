@@ -64,7 +64,7 @@ Import this repository into Vercel as a Vite project. The included `vercel.json`
 
 ## License
 
-Original application code is released under the [MIT License](LICENSE). **The anatomy data has its own CC BY 4.0 license**; preserve the attribution when redistributing it. Third-party dependencies retain their respective licenses.
+Original application code is released under the [MIT License](LICENSE). **The anatomy data has its own CC BY 4.0 license**; preserve the attribution when redistributing it. Third-party dependencies retain their respective licenses; their notices ship in [public/THIRD-PARTY-NOTICES.txt](public/THIRD-PARTY-NOTICES.txt) and open from About in the app. This project derives from [ashemag/human-atlas](https://github.com/ashemag/human-atlas).
 
 Issues and pull requests are welcome. Please include reproduction steps and browser/device details for interaction problems.
 
