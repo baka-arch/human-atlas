@@ -33,23 +33,24 @@ export function Shell({destination,navigate,name,canStudy,search,searching,searc
   const greeting=useRef<HTMLSpanElement>(null);
   const full=name?hello+', '+name:hello;
   // Prefer the whole greeting; when it does not fit, show the name alone. The salutation stays in the text
-  // as visually hidden content, so the accessible text is always the complete greeting.
-  const [compact,setCompact]=useState(false);
+  // as visually hidden content, so the accessible text is always the complete greeting. Each check lays out the
+  // full greeting first (before paint) and compacts only if it overflows, so the result cannot oscillate with
+  // content-sized layouts. It is repeated when the text changes, the viewport resizes or fonts finish loading.
+  const [attempt,setAttempt]=useState(0);
+  const [fit,setFit]=useState({key:'',compact:false});
+  const fitKey=full+'\u0000'+attempt;
+  const compact=fit.key===fitKey&&fit.compact;
   useLayoutEffect(()=>{
-    const element=greeting.current,context=document.createElement('canvas').getContext('2d');
-    if(!element||!name||!context){setCompact(false);return;}
-    const fit=()=>{
-      const width=element.clientWidth;
-      if(!width)return;
-      const style=getComputedStyle(element);
-      context.font=`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      setCompact(context.measureText(full).width>width+0.5);
-    };
-    fit();
-    const observer=new ResizeObserver(fit);observer.observe(element);
-    let live=true;void document.fonts?.ready.then(()=>{if(live)fit();});
-    return ()=>{live=false;observer.disconnect();};
-  },[full,name]);
+    if(fit.key===fitKey)return;
+    const element=greeting.current;
+    setFit({key:fitKey,compact:!!name&&!!element&&element.clientWidth>0&&element.scrollWidth>element.clientWidth+0.5});
+  },[fit.key,fitKey,name]);
+  useEffect(()=>{
+    const retry=()=>setAttempt(value=>value+1);
+    let live=true;void document.fonts?.ready.then(()=>{if(live)retry();});
+    window.addEventListener('resize',retry);
+    return ()=>{live=false;window.removeEventListener('resize',retry);};
+  },[]);
   useEffect(()=>{
     if(!menu)return;
     const desktop=matchMedia('(min-width:1100px) and (min-height:601px)');
