@@ -41,7 +41,7 @@ window.Capacitor={
   ],
   nativeCallback(plugin,method,options,callback){nativeEvents[options.eventName]=callback;return 'listener-'+options.eventName;},
   async nativePromise(plugin,method,options){
-    nativeCalls.push([plugin,method,options]);
+    nativeCalls.push([plugin,method,options,Math.round(performance.now())]);
     if(plugin==='Preferences'){
       const key='mockNative.'+options.key;
       if(method==='get')return {value:localStorage.getItem(key)};
@@ -81,8 +81,32 @@ def open_viewer(context, complete=True):
     return page
 
 
+BACK_DIAGNOSTICS = """async()=>{
+  const frame=await Promise.race([new Promise(r=>{const t=performance.now();requestAnimationFrame(()=>requestAnimationFrame(()=>r(Math.round(performance.now()-t))))}),new Promise(r=>setTimeout(()=>r('no frame in 3000 ms'),3000))]);
+  return {now:Math.round(performance.now()),frame,
+    calls:nativeCalls.filter(c=>c[1]==='setBackEnabled').slice(-6).map(c=>[c[2].enabled,c[3]]),
+    claimed:document.documentElement.hasAttribute('data-back-claimed'),
+    destination:document.querySelector('[aria-current=page]')?.textContent,
+    layers:!!document.querySelector('.layers-panel.mobile-open'),
+    open:[...document.querySelectorAll('[data-open],[aria-modal=true],[role=region][aria-label="Anatomy learning"]')].map(e=>(e.getAttribute('aria-label')||e.className||e.tagName).slice(0,40)),
+    animations:document.getAnimations().filter(a=>a.playState==='running').map(a=>(a.animationName||a.transitionProperty||'script')+':'+(a.effect?.target?.className||'').slice(0,30)).slice(0,8),
+    focus:document.activeElement?.getAttribute('aria-label')||document.activeElement?.textContent?.slice(0,30)};
+}"""
+
+
+# Bridge state is not tied to rendering. Poll it on a timer: Playwright's default polls once per
+# animation frame, and software WebGL can withhold frames for seconds after heavy scenes (measured
+# 'no frame in 3000 ms' in CI's Chromium 151 before the Study exit), hiding a state already reached.
+BRIDGE_POLL_MS = 100
+
+
 def back_enabled(page, value):
-    page.wait_for_function(f"{LAST_BACK}==={str(value).lower()}", timeout=5000)
+    try:
+        page.wait_for_function(f"{LAST_BACK}==={str(value).lower()}", timeout=5000, polling=BRIDGE_POLL_MS)
+    except Exception:
+        # Hosted runs only: record what owned Back and whether the page was still producing frames.
+        print('Back claim diagnostics (expected', value, '):', page.evaluate(BACK_DIAGNOSTICS), flush=True)
+        raise
 
 
 def grab_point(page):
@@ -135,12 +159,12 @@ with sync_playwright() as pw:
     context = new_context(browser, 390, 844)
     page = open_viewer(context)
     # Appearance follows the app theme (not the system theme): SystemBars style, then the themed window.
-    page.wait_for_function("nativeCalls.some(c=>c[1]==='setAppearance'&&c[2].dark===false&&c[2].background==='#f6f7f8')")
+    page.wait_for_function("nativeCalls.some(c=>c[1]==='setAppearance'&&c[2].dark===false&&c[2].background==='#f6f7f8')", polling=BRIDGE_POLL_MS)
     back_enabled(page, False)
     page.get_by_role('button', name='Study tools menu', exact=True).click()
     back_enabled(page, True)
     page.get_by_role('button', name='Switch to night-study theme', exact=True).click()
-    page.wait_for_function("nativeCalls.some(c=>c[1]==='setAppearance'&&c[2].dark===true&&c[2].background==='#0e1317')")
+    page.wait_for_function("nativeCalls.some(c=>c[1]==='setAppearance'&&c[2].dark===true&&c[2].background==='#0e1317')", polling=BRIDGE_POLL_MS)
     order = page.evaluate("""()=>{const i=nativeCalls.findIndex(c=>c[1]==='setAppearance'&&c[2].dark);
       const s=nativeCalls.findLastIndex((c,j)=>j<i&&c[0]==='SystemBars'&&c[1]==='setStyle');
       return [s>=0&&nativeCalls[s][2].style, getComputedStyle(document.documentElement).getPropertyValue('--background').trim()]}""")
@@ -151,7 +175,7 @@ with sync_playwright() as pw:
     back_enabled(page, False)
     page.get_by_role('button', name='Study tools menu', exact=True).click()
     page.get_by_role('button', name='Switch to day theme', exact=True).click()
-    page.wait_for_function("nativeCalls.filter(c=>c[1]==='setAppearance').at(-1)[2].dark===false")
+    page.wait_for_function("nativeCalls.filter(c=>c[1]==='setAppearance').at(-1)[2].dark===false", polling=BRIDGE_POLL_MS)
     page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     back_enabled(page, False)
     print('Appearance: bars and window follow Day and Night; Back claimed only while something is open.', flush=True)
@@ -278,7 +302,11 @@ with sync_playwright() as pw:
     check(page.evaluate("document.querySelector('.profile-sheet').style.scale") == '0.976', 'profile sheet preview scale')
     page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     check(page.evaluate("document.querySelector('.profile-sheet')?.getAnimations().filter(a=>a instanceof Animation&&!(a instanceof CSSTransition)&&!(a instanceof CSSAnimation)).length??0") == 0, 'commit started a script animation that holds the exit')
-    expect(page.get_by_role('heading', name='Local profiles', exact=True)).to_have_count(0)
+    try:
+        expect(page.get_by_role('heading', name='Local profiles', exact=True)).to_have_count(0)
+    except AssertionError:
+        print('Profile sheet Back diagnostics:', page.evaluate(BACK_DIAGNOSTICS), flush=True)
+        raise
     page.get_by_role('button', name='Open system layers', exact=True).click()
     page.get_by_role('button', name='Study & Spotter', exact=True).click()
     page.get_by_role('button', name='Examination', exact=True).click()
@@ -395,7 +423,7 @@ with sync_playwright() as pw:
                 if result['layout'] == 'landscape' and result['shell']:
                     check(result['shell']['left'] <= 0.5, f'{label}: rail leaves a band at the cutout {result["shell"]}')
             expected = '#0e1317' if theme == 'night' else '#f6f7f8'
-            page.wait_for_function(f"nativeCalls.some(c=>c[1]==='setAppearance'&&c[2].background==='{expected}'&&c[2].dark==={str(theme == 'night').lower()})")
+            page.wait_for_function(f"nativeCalls.some(c=>c[1]==='setAppearance'&&c[2].background==='{expected}'&&c[2].dark==={str(theme == 'night').lower()})", polling=BRIDGE_POLL_MS)
             context.close()
         print(f'Insets and cutouts: 8 viewports, {theme}, explore and selected.', flush=True)
     browser.close()
