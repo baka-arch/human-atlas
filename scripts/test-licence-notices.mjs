@@ -105,16 +105,28 @@ try {
     const apk = (name, omit) => {
       const path = join(work, name + '.apk');
       const manifest = {release: 'test', aliases: {}, hashes: Object.fromEntries(['/fonts/InterVariable-latin.woff2', ...shell].filter(p => p !== omit).map(p => [p, p === '/fonts/InterVariable-latin.woff2' ? execFileSync('sha256sum', [join(repo, 'public' + p)], {encoding: 'utf8'}).split(' ')[0] : hash(p)]))};
-      const script = `import zipfile,sys,json\nz=zipfile.ZipFile(sys.argv[1],'w')\nm=json.loads(sys.argv[2])\nz.writestr('assets/public/native-release.json',json.dumps(m))\nfor p in m['hashes']:\n  z.write(sys.argv[3]+p,'assets/public'+p)\nz.writestr('META-INF/androidx.webkit_webkit.version','1.14.0\\n')\n` + (omit === 'androidx' ? `z.writestr('META-INF/androidx.example_missing.version','9.9.9\\n')\n` : '') + 'z.close()';
+      // Markers as found in the real debug APK: a plain version, an unresolved Gradle placeholder
+      // (AndroidX lifecycle and arch.core) and the kotlinx naming scheme.
+      const markers = {
+        'META-INF/androidx.webkit_webkit.version': '1.14.0\n',
+        'META-INF/androidx.lifecycle_lifecycle-runtime.version': "task ':lifecycle:lifecycle-runtime:writeVersionFile' property 'version'",
+        'META-INF/kotlinx_coroutines_core.version': '1.8.1',
+        ...({androidx: {'META-INF/androidx.example_missing.version': '9.9.9\n'},
+          placeholder: {'META-INF/androidx.example_other.version': "task ':x' property 'version'"},
+          unknown: {'META-INF/okhttp.version': '4.0.0'}}[omit] ?? {}),
+      };
+      const script = "import zipfile,sys,json\nz=zipfile.ZipFile(sys.argv[1],'w')\nm=json.loads(sys.argv[2])\nz.writestr('assets/public/native-release.json',json.dumps(m))\nfor p in m['hashes']:\n  z.write(sys.argv[3]+p,'assets/public'+p)\nfor k,v in json.loads(sys.argv[4]).items():\n  z.writestr(k,v)\nz.close()";
       const pub = join(work, 'apk-public');
       if (!existsSync(pub)) { cpSync(join(built, 'public'), pub, {recursive: true}); cpSync(join(repo, 'public/fonts/InterVariable-latin.woff2'), join(pub, 'fonts/InterVariable-latin.woff2')); }
-      execFileSync('python3', ['-c', script, path, JSON.stringify(manifest), pub]);
+      execFileSync('python3', ['-c', script, path, JSON.stringify(manifest), pub, JSON.stringify(markers)]);
       return spawnSync('python3', [join(repo, 'scripts/validate-apk.py'), path], {encoding: 'utf8'});
     };
     assert.equal(apk('complete').status, 0, apk('complete').stderr);
     assert.match(apk('no-licence', '/LICENSE.txt').stderr, /LICENSE\.txt missing from the APK/); passed++;
     assert.match(apk('no-notices', '/THIRD-PARTY-NOTICES.txt').stderr, /THIRD-PARTY-NOTICES\.txt missing from the APK/); passed++;
     assert.match(apk('unlisted-library', 'androidx').stderr, /androidx\.example:missing:9\.9\.9 is in the APK but missing/); passed++;
+    assert.match(apk('unlisted-placeholder', 'placeholder').stderr, /androidx\.example:other:task .* is in the APK but missing/); passed++;
+    assert.match(apk('unknown-marker', 'unknown').stderr, /unrecognized library version marker META-INF\/okhttp\.version/); passed++;
   } else console.warn('python3 unavailable: APK validator cases skipped');
   console.log(`Licence notice regression: ${passed} failure cases rejected, complete fixtures accepted.`);
 } finally {
