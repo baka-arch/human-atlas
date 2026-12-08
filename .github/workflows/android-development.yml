@@ -43,10 +43,14 @@ jobs:
           ./gradlew :app:assembleRelease --dry-run --no-daemon > "$RUNNER_TEMP/release-plan.txt"
           grep -q ':app:validateContentProvenance SKIPPED' "$RUNNER_TEMP/release-plan.txt"
           grep -q ':app:validateReleaseAuthorization SKIPPED' "$RUNNER_TEMP/release-plan.txt"
+          grep -q ':app:validateReleaseSigning SKIPPED' "$RUNNER_TEMP/release-plan.txt"
           if ./gradlew :app:validateReleaseAuthorization --no-daemon; then
             echo "Public Android release is authorized; review the release policy before updating this assertion."
             exit 1
           fi
+      # Throwaway random keys in a temporary directory, deleted afterwards; CI never holds release credentials.
+      - name: Verify release signing fails clearly and never leaks credentials
+        run: node scripts/test-release-signing.mjs --gradle
       - name: Verify configured private APK with synthetic public settings
         env:
           ATLAS_SUPABASE_URL: https://atlasfixture.supabase.co

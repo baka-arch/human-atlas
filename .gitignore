@@ -45,3 +45,14 @@ next-env.d.ts
 /sources/**/*.pdf
 __pycache__/
 *.pyc
+
+# Android release signing: keystores and credentials never enter Git (ANDROID-BUILD.md)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pepk
+*.der
+release-signing.properties
+keystore.properties
+signing.properties

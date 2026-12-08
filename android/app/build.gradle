@@ -9,7 +9,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
-        versionName "1.0"
+        versionName "0.1.0-alpha"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -45,6 +45,8 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+// Release signing from environment variables or a gitignored properties file (ANDROID-BUILD.md).
+apply from: 'release-signing.gradle'
 
 try {
     def servicesJSON = file('google-services.json')
@@ -65,9 +67,12 @@ def releaseAuthorizationGate = tasks.register('validateReleaseAuthorization', Ex
     workingDir rootProject.projectDir.parentFile
     commandLine 'node', 'scripts/validate-release-authorization.mjs', 'android'
 }
-def releaseGates = ['validateContentProvenance', 'validateReleaseAuthorization']
+def releaseSigningGate = tasks.named('validateReleaseSigning')
+def releaseGates = ['validateContentProvenance', 'validateReleaseAuthorization', 'validateReleaseSigning']
 tasks.configureEach { task ->
     if (task.name.toLowerCase().contains('release') && !releaseGates.contains(task.name)) {
         task.dependsOn(provenanceGate, releaseAuthorizationGate)
+        // Never package an unsigned or debug-signed release: fail first when signing is missing.
+        task.dependsOn(releaseSigningGate)
     }
 }
