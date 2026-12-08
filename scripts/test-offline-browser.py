@@ -101,6 +101,18 @@ def run(context, origin):
         return faces.some(face => face.family === 'Inter' && face.status === 'loaded');
     }"""), 'The bundled Inter face must load in a new offline page'
     assert page.evaluate("async () => (await fetch('/fonts/Inter-LICENSE.txt')).ok"), 'The font licence must be cached'
+    for notice in ('/LICENSE.txt','/THIRD-PARTY-NOTICES.txt','/ATTRIBUTION.md','/ICON-LICENSE.txt'):
+        assert page.evaluate("async path => (await fetch(path)).ok",notice), notice+' must be cached'
+    # Licence notices open from About without a network.
+    if not page.get_by_role('button',name='About this atlas',exact=True).first.is_visible():
+        page.get_by_role('button',name='Study tools menu',exact=True).click()
+    page.get_by_role('button',name='About this atlas',exact=True).first.click()
+    page.locator('.licence-notice summary',has_text='Human Atlas licence').click()
+    expect(page.get_by_label('Human Atlas licence text')).to_contain_text('Copyright (c) 2026 ashemag')
+    page.locator('.licence-notice summary',has_text='Open-source notices').click()
+    expect(page.get_by_label('Open-source notices text')).to_contain_text('androidx.webkit:webkit:1.14.0')
+    page.keyboard.press('Escape')
+    expect(page.locator('.about-sheet')).to_have_count(0)
     page.get_by_role('button',name='Study & Spotter').click()
     page.get_by_role('button',name='Study cards',exact=True).click()
     expect(page.get_by_role('article')).to_contain_text('BodyParts3D 4.0')

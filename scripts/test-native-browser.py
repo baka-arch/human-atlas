@@ -162,6 +162,11 @@ with sync_playwright() as pw:
     # Durable preferences survive a new renderer and validate local migration.
     page.get_by_role("button",name="Study tools menu",exact=True).click()
     page.get_by_role("button",name="About this atlas",exact=True).click()
+    # Licence notices load from the packaged assets and pass the native integrity check.
+    page.locator(".licence-notice summary",has_text="Human Atlas licence").click()
+    expect(page.get_by_label("Human Atlas licence text")).to_contain_text("Copyright (c) 2026 ashemag")
+    page.locator(".licence-notice summary",has_text="Open-source notices").click()
+    expect(page.get_by_label("Open-source notices text")).to_contain_text("org.apache.cordova:framework:14.0.1")
     page.get_by_label("Graphics quality").select_option("Low")
     page.wait_for_function("localStorage.getItem('mockNative.atlas-quality')==='Low'")
     page.evaluate("key=>localStorage.removeItem(key)",colour_key)
