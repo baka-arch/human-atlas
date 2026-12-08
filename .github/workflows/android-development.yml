@@ -28,6 +28,7 @@ jobs:
       - run: npm run check
       - run: npm run android:sync
       - run: node scripts/validate-native-assets.mjs
+      - run: node scripts/validate-licenses.mjs --built --native
       - name: Compile private engineering APK
         working-directory: android
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
