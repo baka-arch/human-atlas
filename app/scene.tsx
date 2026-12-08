@@ -431,7 +431,8 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   }
   // While a canvas gesture is active, let further fingers reach the canvas instead of the floating label.
   const syncGesture=()=>el.classList.toggle('canvas-gesture',tap.pending);
-  const down=(e:PointerEvent)=>{hover.hidden=true;tap.down(e.pointerId,e.clientX,e.clientY,e.pointerType==='touch'?12:5);syncGesture();};
+  // A sheet drag owns touch input until it ends (Phase 8 gesture arbitration).
+  const down=(e:PointerEvent)=>{if(document.documentElement.hasAttribute('data-sheet-gesture'))return;hover.hidden=true;tap.down(e.pointerId,e.clientX,e.clientY,e.pointerType==='touch'?12:5);syncGesture();};
   const move=(e:PointerEvent)=>{tap.move(e.pointerId,e.clientX,e.clientY);if(latest.current.learning||e.buttons||amount<.5||e.pointerType==='touch'){hover.hidden=true;return;}const rect=el.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,index=findTarget(x,y,12);hover.hidden=index<0;renderer.domElement.style.cursor=index<0?'grab':'pointer';if(index>=0){hover.textContent=atlas.parts[index].name;hover.style.left=`${Math.max(8,Math.min(x+14,el.clientWidth-260))}px`;hover.style.top=`${Math.max(8,Math.min(y+18,el.clientHeight-55))}px`;}};
   const cancel=(e:PointerEvent)=>{tap.cancel(e.pointerId);syncGesture();};
   const lost=(e:PointerEvent)=>{tap.lost(e.pointerId);syncGesture();};
@@ -545,6 +546,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   }
   invalidate.current=requestAnnotation;
   const cancelGesture=()=>{tap.cancelAll(renderer.domElement);syncGesture();};
+  const sheetGesture=()=>{const active=document.documentElement.hasAttribute('data-sheet-gesture');controls.enabled=!active;if(active)cancelGesture();};
   const suspend=()=>{cancelAnimationFrame(frame);frame=0;activeLastFrame=false;adaptive.interrupt();cancelGesture();interacting=false;label.hide();annotationDirty=true;};
   const visibility=()=>{if(appInactive())suspend();else wake();};
   const hide=()=>{cachedPage=true;suspend();};
@@ -552,12 +554,13 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   document.addEventListener('visibilitychange',visibility);document.addEventListener('atlas-app-state',visibility);
   window.addEventListener('pagehide',hide);window.addEventListener('pageshow',show);
   window.addEventListener('orientationchange',cancelGesture);window.addEventListener('blur',cancelGesture);
+  document.addEventListener('atlas-sheet-gesture',sheetGesture);
   wake();
   const contextLost=(e:Event)=>{e.preventDefault();paused=true;reusable=false;label.hide();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
   const restored=()=>{if(!disposed){onError('');restart(n=>n+1);}};
   renderer.domElement.addEventListener('webglcontextrestored',restored);
   return()=>{disposed=true;invalidate.current=()=>{};
-   document.removeEventListener('visibilitychange',visibility);document.removeEventListener('atlas-app-state',visibility);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
+   document.removeEventListener('visibilitychange',visibility);document.removeEventListener('atlas-app-state',visibility);document.removeEventListener('atlas-sheet-gesture',sheetGesture);controls.enabled=true;window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',show);
    window.removeEventListener('orientationchange',cancelGesture);window.removeEventListener('blur',cancelGesture);
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);renderer.domElement.removeEventListener('lostpointercapture',lost);renderer.domElement.removeEventListener('touchend',noGhostClick);el.classList.remove('canvas-gesture');

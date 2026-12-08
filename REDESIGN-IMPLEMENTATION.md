@@ -154,7 +154,7 @@ Welcome, local profile manager and pilot account section (DESIGN.md P-5) in the 
 
 ### Phase 8 · Native polish (approved, Codex)
 
-Predictive back, status bar colour on Android, sheet gesture tuning. A Capacitor status bar or haptics plugin is a new dependency and needs separate approval. Acceptance: physical Android device evidence recorded separately in ANDROID-VALIDATION.md.
+Predictive back, status bar colour on Android, sheet gesture tuning. A Capacitor status bar or haptics plugin is a new dependency and needs separate approval. Acceptance: physical Android device evidence recorded separately in ANDROID-VALIDATION.md. Implemented by Claude on `design/clinical-immersion-phase8` (2026-12-07, no new dependency); simulated results, A1 to A6 review and the device checklist are in ANDROID-VALIDATION.md, "Clinical Immersion Phase 8". Device evidence pending.
 
 ## Hand-back checklist per phase
 

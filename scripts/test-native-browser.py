@@ -47,6 +47,7 @@ with sync_playwright() as pw:
         {name:'Preferences',methods:['get','set','remove'].map(name=>({name,rtype:'promise'}))},
         {name:'App',methods:['getState','minimizeApp','removeListener'].map(name=>({name,rtype:'promise'})).concat([{name:'addListener',rtype:'callback'}])},
         {name:'SystemBars',methods:['setStyle','hide','show'].map(name=>({name,rtype:'promise'}))},
+        {name:'AtlasNativeUi',methods:['setBackEnabled','setAppearance','removeListener'].map(name=>({name,rtype:'promise'})).concat([{name:'addListener',rtype:'callback'}])},
         {name:'AtlasFiles',methods:[{name:'save',rtype:'promise'}]}
       ],
       nativeCallback(plugin,method,options,callback){
@@ -100,7 +101,7 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Full screen',exact=True).click()
     expect(page.locator('.studio')).to_have_attribute('data-fullscreen','true')
     page.wait_for_function("nativeCalls.some(c=>c[0]==='SystemBars'&&c[1]==='hide')")
-    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     expect(page.locator('.studio')).not_to_have_attribute('data-fullscreen','true')
     page.wait_for_function("nativeCalls.some(c=>c[0]==='SystemBars'&&c[1]==='show')")
     assert not page.evaluate("nativeCalls.some(c=>c[1]==='minimizeApp')")
@@ -112,7 +113,7 @@ with sync_playwright() as pw:
     page.wait_for_function("key=>localStorage.getItem('mockNative.'+key)==='original'",arg=colour_key)
     trace={"after_isolate":camera_state(page)}
     try:
-        page.evaluate("nativeEvents.backButton({canGoBack:false})")
+        page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
         expect(page.locator(".detail-sheet[data-open]")).to_have_count(0)
         # Closing the inspector intentionally refits the isolated organ. Capture
         # the lifecycle baseline only after that UI change has reached the scene.
@@ -137,11 +138,11 @@ with sync_playwright() as pw:
     except Exception:
         print("Native camera lifecycle failure:",trace,"current:",camera_state(page),flush=True)
         raise
-    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     page.wait_for_function("nativeCalls.some(c=>c[1]==='minimizeApp')")
     # Native Back unwinds the current sheet, then the section index together with its destination, before minimizing.
     def back():
-        page.evaluate("nativeEvents.backButton({canGoBack:false})")
+        page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     def minimized():
         return page.evaluate("nativeCalls.filter(c=>c[1]==='minimizeApp').length")
     exits=minimized()
@@ -196,14 +197,14 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Study tools menu",exact=True).click()
     page.get_by_role("button",name="Manage local profiles",exact=True).click()
     expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_be_visible()
-    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_have_count(0)
     expect(page.get_by_role("button",name="Submit examination",exact=True)).to_be_visible()
     page.once("dialog",lambda dialog:dialog.dismiss())
-    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     expect(page.get_by_role("region",name="Anatomy learning")).to_be_visible()
     page.once("dialog",lambda dialog:dialog.accept())
-    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     expect(page.get_by_role("region",name="Anatomy learning")).to_have_count(0)
     # Simulate a lost WebView mirror; recover profile and exam from Preferences.
     saved_profile=page.locator('[data-profile-id]').get_attribute('data-profile-id')
@@ -237,7 +238,7 @@ with sync_playwright() as pw:
         page.get_by_role("button",name="Manage local profiles",exact=True).click()
         expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_be_visible()
     profiles()
-    page.evaluate("nativeEvents.backButton({canGoBack:false})")
+    page.evaluate("nativeEvents.backInvoked({canGoBack:false})")
     expect(page.get_by_role("heading",name="Local profiles",exact=True)).to_have_count(0)
     assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==saved_profile
     profiles()
