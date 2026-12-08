@@ -1,5 +1,5 @@
 import {Box, CircleEllipsis, GraduationCap, Pill, Search, Stethoscope} from 'lucide-react';
-import {useEffect,useRef,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {Button} from '@/components/ui/button';
 import AmbientAudio from './ambient-audio';
 import {useSalutation} from './greeting';
@@ -30,6 +30,26 @@ interface Props {
 export function Shell({destination,navigate,name,canStudy,search,searching,searchDisabled,menu,toggleMenu,audio,toggleAudio,tools,navLast=false}:Props) {
   const settings=useRef<HTMLDivElement>(null);
   const hello=useSalutation();
+  const greeting=useRef<HTMLSpanElement>(null);
+  const full=name?hello+', '+name:hello;
+  // Prefer the whole greeting; when it does not fit, show the name alone. The salutation stays in the text
+  // as visually hidden content, so the accessible text is always the complete greeting.
+  const [compact,setCompact]=useState(false);
+  useLayoutEffect(()=>{
+    const element=greeting.current,context=document.createElement('canvas').getContext('2d');
+    if(!element||!name||!context){setCompact(false);return;}
+    const fit=()=>{
+      const width=element.clientWidth;
+      if(!width)return;
+      const style=getComputedStyle(element);
+      context.font=`${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      setCompact(context.measureText(full).width>width+0.5);
+    };
+    fit();
+    const observer=new ResizeObserver(fit);observer.observe(element);
+    let live=true;void document.fonts?.ready.then(()=>{if(live)fit();});
+    return ()=>{live=false;observer.disconnect();};
+  },[full,name]);
   useEffect(()=>{
     if(!menu)return;
     const desktop=matchMedia('(min-width:1100px) and (min-height:601px)');
@@ -51,7 +71,7 @@ export function Shell({destination,navigate,name,canStudy,search,searching,searc
   return <header className="app-shell studio-header">
     <div className="identity">
       <img src="/favicon.svg" alt="" width="32" height="32"/>
-      <div><h1>Human Atlas</h1><span className="profile-greeting" title={name || undefined}>{name ? hello+', '+name : hello}</span></div>
+      <div><h1>Human Atlas</h1><span ref={greeting} className="profile-greeting" data-compact={compact||undefined} title={name?full:undefined}>{name?<><span className={compact?'sr-only':undefined}>{hello}, </span><span className="profile-greeting-name">{name}</span></>:hello}</span></div>
     </div>
     {!navLast&&tabs}
     <div className="shell-actions top-actions" role="group" aria-label="Atlas tools">

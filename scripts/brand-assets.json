@@ -2,12 +2,12 @@
   "public/favicon-180.png": {
     "tile": "square",
     "size": 180,
-    "sha256": "5a3b22b3ad2e555e9c89e0a865c4f52bdfe5cd30f80faa6a655d7617614e9804"
+    "sha256": "67cdee854ef674aec5044fa3653f157a49f1c6865ec58d8e785caccb44afba03"
   },
   "public/favicon-512.png": {
     "tile": "square",
     "size": 512,
-    "sha256": "466dbaeb7705fd4ea82a73f0645085e30fdd24fb786700807bc4ea729a46062a"
+    "sha256": "a6edaabdb2e6d8196c27192af8edd96e3f39b90134720330ec08c4381504c260"
   },
   "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": {
     "tile": "rounded",
