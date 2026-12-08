@@ -2,6 +2,7 @@ import {Box, CircleEllipsis, GraduationCap, Pill, Search, Stethoscope} from 'luc
 import {useEffect,useRef,type ReactNode} from 'react';
 import {Button} from '@/components/ui/button';
 import AmbientAudio from './ambient-audio';
+import {useSalutation} from './greeting';
 
 const destinations = [
   {name:'Explore', Icon:Box}, {name:'Clinical', Icon:Stethoscope},
@@ -28,6 +29,7 @@ interface Props {
 
 export function Shell({destination,navigate,name,canStudy,search,searching,searchDisabled,menu,toggleMenu,audio,toggleAudio,tools,navLast=false}:Props) {
   const settings=useRef<HTMLDivElement>(null);
+  const hello=useSalutation();
   useEffect(()=>{
     if(!menu)return;
     const desktop=matchMedia('(min-width:1100px) and (min-height:601px)');
@@ -49,7 +51,7 @@ export function Shell({destination,navigate,name,canStudy,search,searching,searc
   return <header className="app-shell studio-header">
     <div className="identity">
       <img src="/favicon.svg" alt="" width="32" height="32"/>
-      <div><h1>Human Atlas</h1><span className="profile-greeting" title={name || undefined}>{name ? 'Welcome, '+name : 'Guest profile'}</span></div>
+      <div><h1>Human Atlas</h1><span className="profile-greeting" title={name || undefined}>{name ? hello+', '+name : hello}</span></div>
     </div>
     {!navLast&&tabs}
     <div className="shell-actions top-actions" role="group" aria-label="Atlas tools">

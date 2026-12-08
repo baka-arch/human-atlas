@@ -386,3 +386,10 @@ Verification on BAKA at `100560b` (JDK 21, AGP 8.13.0, Gradle 8.14.3, no ATLAS_*
 - `assembleRelease --dry-run`: validateContentProvenance, validateReleaseAuthorization, validateReleaseSigning, then packaging. `validateReleaseAuthorization` and `validateReleaseSigning` each fail with a clear message; a real `assembleRelease` stops at the authorization gate with no release output directory. Working tree clean, no keystore files in the checkout.
 - Container: static signing checks, release gates and authorization pass; the container cannot run Gradle (dl.google.com blocked).
 - Next: maintainer review of PR #44 and a decision on the signed-candidate proposal. Not done: permanent key, release-signed APK, device test of a release-signed build.
+
+## Branding checkpoint: Meridian icon, splash and greeting
+
+- Branch claude/project-thread-m3zt7o from integration 19c8d4b (PR #44 merge). Direction A "Meridian" approved by Atul 2026-12-08 from three AI-assisted directions (DESIGN.md P-9, decision log).
+- scripts/build-brand-assets.mjs redraws the mark in the 108 unit adaptive space and regenerates favicon SVG/PNGs, launcher PNGs, adaptive foreground/background, a new monochrome layer (wired in mipmap-anydpi-v26) and the splash icon with its own teal disc. Night splash background follows the night token #0e1317.
+- Header greeting (app/greeting.ts, app/shell.tsx): device-clock salutation plus the local display name; guest shows the salutation alone. Browser suites match it through `greeting()` in scripts/browser_profile.py; boundaries are asserted in scripts/validate-interactions.mjs.
+- Not included: the header avatar initial from the mockups. Pending: trademark and look-alike search, physical-device check of launcher, themed and splash icons.

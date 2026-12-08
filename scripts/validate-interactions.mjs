@@ -46,3 +46,12 @@ tap.down(3,0,0,12);tap.up(3,0,0);tap.lost(3);tap.down(5,0,0,12);assert.equal(tap
 tap.down(3,0,0,12);tap.down(4,9,9,12);tap.reset();assert.equal(tap.pending,false,'background, orientation and blur reset');
 assert.equal(createExplosionLayout([]).cells.size,0);
 console.log('Tap, drag, multitouch, cancellation, gesture reset and empty-view checks passed.');
+
+// Header greeting salutation boundaries (device clock, local time).
+{
+  const {salutation}=await import('../app/greeting.ts');
+  const at=(h,m=0)=>new Date(2026,11,8,h,m);
+  for(const [h,m,expected] of [[0,0,'Good evening'],[4,59,'Good evening'],[5,0,'Good morning'],[11,59,'Good morning'],[12,0,'Good afternoon'],[16,59,'Good afternoon'],[17,0,'Good evening'],[23,59,'Good evening']])
+    assert.equal(salutation(at(h,m)),expected,`salutation at ${h}:${m}`);
+  console.log('Header greeting salutation boundaries passed.');
+}

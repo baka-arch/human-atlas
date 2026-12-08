@@ -1,4 +1,4 @@
-from browser_profile import complete_onboarding, profile_key
+from browser_profile import complete_onboarding, profile_key, greeting
 """Capacitor bridge contract in Chromium, independent of an Android device."""
 import json
 import os
@@ -249,7 +249,7 @@ with sync_playwright() as pw:
     profiles()
     page.get_by_label("New local profile",exact=True).fill("Native second")
     page.get_by_role("button",name="Add local profile",exact=True).click()
-    expect(page.locator('.profile-greeting')).to_have_text('Welcome, Native second')
+    expect(page.locator('.profile-greeting')).to_have_text(greeting('Native second'))
     second_profile=page.locator('[data-profile-id]').get_attribute('data-profile-id')
     assert second_profile!=saved_profile
     page.wait_for_function("id=>JSON.parse(localStorage.getItem('mockNative.human-atlas.profiles.v1')).activeId===id",arg=second_profile)
@@ -258,7 +258,7 @@ with sync_playwright() as pw:
         if(key.startsWith('human-atlas.profile.')||key.startsWith('human-atlas.profiles.'))localStorage.removeItem(key);
     }}""")
     page.reload(wait_until='domcontentloaded')
-    expect(page.locator('.profile-greeting')).to_have_text('Welcome, Native second')
+    expect(page.locator('.profile-greeting')).to_have_text(greeting('Native second'))
     assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==second_profile
     # This checks storage switching, after the restored WebGL scene has settled.
     page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
