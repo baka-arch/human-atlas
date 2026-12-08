@@ -95,7 +95,24 @@ Results for this branch are in the Phase 8 section of HANDOFF.md and in the PR.
 
 ### Physical-device results
 
-None yet. The maintainer tests the private debug APK built from `0293e3f` (38,125,931 bytes, SHA-256 `33d5f2f7ced164ce5c263c12667fbe7faa9f99efa33f5bbd09eabca5c2b6eebb`, kept on the maintainer's computer) on the iQOO 13. Record the results here, separately from the simulated results above, using the checklist below. No device fix is claimed until then.
+Maintainer-reported. On 2026-12-08 the maintainer (Atul) tested the private debug APK built from `0293e3f` (38,125,931 bytes, SHA-256 `33d5f2f7ced164ce5c263c12667fbe7faa9f99efa33f5bbd09eabca5c2b6eebb`) on an iQOO 13 and reported that all 14 of his smoke-test checks passed:
+
+1. App launches successfully.
+2. Local profile creation.
+3. Smooth 3D anatomy loading.
+4. Pinch, zoom and rotation.
+5. Day and Night themes.
+6. Status bar and camera cutout.
+7. Portrait and landscape.
+8. Predictive Back gestures.
+9. Bottom-sheet dragging.
+10. Profile switching.
+11. Clinical and Materia Medica.
+12. Study cards and timed examinations.
+13. Offline operation in airplane mode.
+14. Background and resume recovery.
+
+This is the maintainer's report, recorded as given; Claude did not observe the device. It is a smoke test at the level of these 14 items. It does not record the Android, OriginOS/Funtouch or System WebView versions, the navigation mode, measured GPU or frame performance, or A6 resolution numbers, and the detailed scenarios in the checklist below are not individually confirmed by it. The simulated results above remain separate.
 
 ### Phase 8 device checklist (iQOO 13)
 
@@ -124,5 +141,5 @@ Record Android version, OriginOS/Funtouch build, Android System WebView version 
 | A2 detail sheet covers the structure | Resolved in software by Phase 3 (safe frame, 92px peek) | Explorer suite: selection inside the safe frame at every detent, portrait and landscape | Select a small organ, check every detent |
 | A3 sheet overlaps the explode toolbar | Resolved in software by Phase 3 | Explorer suite: no toolbar and sheet intersection | Check with the sheet at each detent |
 | A4 landscape: tiny model, oversized controls | Resolved in software by Phases 2 and 3 (rail, measured framing) | Explorer suite at 800×360 and 844×390 | Landscape framing and control sizes |
-| A5 tall header, grey bars, black cutout band | Header resolved in Phase 2 (52px). Bars, edge-to-edge and cutout implemented in Phase 8 | Android polish suite (emulated insets, appearance calls); native code compiled by the hosted Android job | Checklist items 1 to 4 |
+| A5 tall header, grey bars, black cutout band | Header resolved in Phase 2 (52px). Bars, edge-to-edge and cutout implemented in Phase 8 | Android polish suite (emulated insets, appearance calls); native code compiled by the hosted Android job; maintainer reported "Status bar and camera cutout", "Day and Night themes" and "Portrait and landscape" passing on the iQOO 13 (2026-12-08, APK from `0293e3f`) | Three-button navigation (checklist item 4) not separately reported |
 | A6 low resolution, worse in landscape | Open. Not part of Phase 8; a separate measured rendering-resolution PR after device numbers | None new | Checklist item 14 |
