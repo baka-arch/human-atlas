@@ -67,12 +67,40 @@ def releaseAuthorizationGate = tasks.register('validateReleaseAuthorization', Ex
     workingDir rootProject.projectDir.parentFile
     commandLine 'node', 'scripts/validate-release-authorization.mjs', 'android'
 }
+// Private signed candidate (RELEASE.md section 2): one exact, clean, maintainer-approved commit, approved in a
+// later commit on the integration branch, never a public release. Selected only by -PatlasReleaseChannel=candidate
+// on the command line (npm run android:candidate); it swaps the public authorization gate for this stricter
+// commit-pinned gate and keeps provenance and signing. It cannot come from gradle.properties or the environment.
+def candidateAuthorizationGate = tasks.register('validateCandidateAuthorization', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/release-candidate.mjs', 'gradle'
+}
+def releaseChannel = gradle.startParameter.projectProperties.get('atlasReleaseChannel') ?: 'public'
+if (!['public', 'candidate'].contains(releaseChannel)) {
+    throw new GradleException("atlasReleaseChannel must be public or candidate")
+}
+if (project.findProperty('atlasReleaseChannel') != null && !gradle.startParameter.projectProperties.containsKey('atlasReleaseChannel')) {
+    throw new GradleException("atlasReleaseChannel may only be given on the command line (-PatlasReleaseChannel=candidate), " +
+        "never in gradle.properties or ORG_GRADLE_PROJECT_ variables")
+}
+def channelGate = releaseChannel == 'candidate' ? candidateAuthorizationGate : releaseAuthorizationGate
 def releaseSigningGate = tasks.named('validateReleaseSigning')
-def releaseGates = ['validateContentProvenance', 'validateReleaseAuthorization', 'validateReleaseSigning']
+def releaseGates = ['validateContentProvenance', 'validateReleaseAuthorization', 'validateCandidateAuthorization', 'validateReleaseSigning']
 tasks.configureEach { task ->
     if (task.name.toLowerCase().contains('release') && !releaseGates.contains(task.name)) {
-        task.dependsOn(provenanceGate, releaseAuthorizationGate)
+        task.dependsOn(provenanceGate, channelGate)
         // Never package an unsigned or debug-signed release: fail first when signing is missing.
         task.dependsOn(releaseSigningGate)
+    }
+}
+// Excluding a gate (-x validateReleaseAuthorization and similar) must not leave release tasks ungated.
+def requiredGates = ['validateContentProvenance', releaseChannel == 'candidate' ? 'validateCandidateAuthorization' : 'validateReleaseAuthorization', 'validateReleaseSigning']
+gradle.taskGraph.whenReady { graph ->
+    def gated = graph.allTasks.findAll { it.project == project && it.name.toLowerCase().contains('release') && !releaseGates.contains(it.name) }
+    if (!gated.isEmpty()) {
+        def missing = requiredGates.findAll { name -> !graph.hasTask(project.tasks.getByName(name)) }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Release tasks cannot run without their gates (missing: ${missing.join(', ')}). See RELEASE-AUTHORIZATION.md.")
+        }
     }
 }

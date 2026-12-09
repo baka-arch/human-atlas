@@ -42,6 +42,8 @@ try{
     assert.equal(run.status,1,target+' release must be refused');
   }
   assert.equal(node('validate-release-authorization.mjs',['desktop']).status,2,'unknown targets are refused');
+  assert.equal(node('validate-release-authorization.mjs',['android-candidate']).status,2,'private candidates are not a public target (RELEASE-CANDIDATES.json, scripts/test-candidate-gate.mjs)');
+  assert.deepEqual(JSON.parse(readFileSync('RELEASE-CANDIDATES.json','utf8')).approvals,[],'private candidates stay blocked by default');
   const approve=targets=>fixture({'RELEASE-AUTHORIZATION.json':JSON.stringify({policy:'fixture',targets})});
   const partial=approve({web:{status:'authorized',approvedBy:'Maintainer',approvedOn:'2030-01-01',scope:'fixture'},android:{status:'blocked'},ios:{status:'blocked'}});
   assert.equal(node('validate-release-authorization.mjs',['web'],partial).status,0,'an explicit, complete authorization passes');
@@ -62,8 +64,9 @@ try{
   assert.equal(vercel.git?.deploymentEnabled,false,'Vercel Git deployments must be off for every branch');
   const gradle=readFileSync('android/app/build.gradle','utf8');
   assert.match(gradle,/register\('validateReleaseAuthorization', Exec\)[\s\S]*?'scripts\/validate-release-authorization\.mjs', 'android'/);
-  assert.match(gradle,/task\.dependsOn\(provenanceGate, releaseAuthorizationGate\)/);
+  assert.match(gradle,/task\.dependsOn\(provenanceGate, channelGate\)/);
+  assert.match(gradle,/releaseChannel == .candidate. \? candidateAuthorizationGate : releaseAuthorizationGate/,"public Gradle release tasks keep the public gate");
   for(const file of ['scripts/native-copy-before.mjs','scripts/package-native.mjs'])
     assert.match(readFileSync(file,'utf8'),/validate-provenance\.mjs','--release'[\s\S]*validate-release-authorization\.mjs','ios'/,file+' must gate iOS on both');
-  console.log(`Release gates: strict provenance passes; ${3} unresolved fixtures block release; web, android and ios public release blocked pending maintainer authorization; Vercel Git deployments off.`);
+  console.log(`Release gates: strict provenance passes; ${3} unresolved fixtures block release; web, android and ios public release blocked pending maintainer authorization; no private candidate approved; Vercel Git deployments off.`);
 }finally{for(const dir of scratch)rmSync(dir,{recursive:true,force:true});}

@@ -29,7 +29,8 @@ assert.doesNotMatch(gradle,/applicationIdSuffix|versionNameSuffix/,'release and 
 
 // Wiring: every release task depends on the signing gate as well as both release gates.
 assert.match(gradle,/apply from: 'release-signing\.gradle'/);
-assert.match(gradle,/task\.dependsOn\(provenanceGate, releaseAuthorizationGate\)/);
+assert.match(gradle,/task\.dependsOn\(provenanceGate, channelGate\)/);
+assert.match(gradle,/releaseChannel == .candidate. \? candidateAuthorizationGate : releaseAuthorizationGate/,"public Gradle release tasks keep the public gate");
 assert.match(gradle,/task\.dependsOn\(releaseSigningGate\)/);
 assert.match(gradle,/releaseGates = \[[^\]]*'validateReleaseSigning'/);
 assert.match(signing,/if \(releaseSigningReady\) signingConfig signingConfigs\.release/,'release uses the release key only');

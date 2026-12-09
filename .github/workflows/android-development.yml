@@ -53,6 +53,9 @@ jobs:
       # Throwaway random keys in a temporary directory, deleted afterwards; CI never holds release credentials.
       - name: Verify release signing fails clearly and never leaks credentials
         run: node scripts/test-release-signing.mjs --gradle
+      # Fixture approvals in a temporary clone and throwaway keys; nothing is packaged and no real candidate is approved.
+      - name: Verify private candidate gates through Gradle and keep public release blocked
+        run: node scripts/test-candidate-gate.mjs --gradle
       - name: Verify configured private APK with synthetic public settings
         env:
           ATLAS_SUPABASE_URL: https://atlasfixture.supabase.co
