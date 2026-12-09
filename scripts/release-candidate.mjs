@@ -35,7 +35,8 @@ const IGNORED_ALLOWED = [
   'android/app/src/main/assets/', 'android/app/src/main/res/xml/config.xml',
   'android/capacitor-cordova-android-plugins/', 'android/local.properties', 'android/release-signing.properties',
 ];
-const IGNORED_ALLOWED_ANYWHERE = /(^|\/)__pycache__\/$/;
+// tsc --noEmit (npm run check) writes tsconfig.tsbuildinfo; it is a type-check cache that no build reads.
+const IGNORED_ALLOWED_ANYWHERE = /(^|\/)__pycache__\/$|^tsconfig\.tsbuildinfo$/;
 // Build settings that change what the web bundle or manifest contains. Candidates are built without them.
 const FORBIDDEN_ENV = /^(ATLAS_(?!RELEASE_(STORE_FILE|STORE_PASSWORD|KEY_ALIAS|KEY_PASSWORD|SIGNING_PROPERTIES)$)|VITE_)/;
 const STAMP = 'android/app/build/candidate/inputs.json';

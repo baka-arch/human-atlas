@@ -142,7 +142,9 @@ try {
   refuses(check, /unexpected ignored files/, 'ignored .env file fails');
   unlinkSync(join(clone, '.env.local'));
   mkdirSync(join(clone, 'android/app/build/intermediates'), {recursive: true});
-  passes(check, 'Gradle build directories are allowed');
+  writeFileSync(join(clone, 'tsconfig.tsbuildinfo'), '{}');
+  passes(check, 'Gradle build directories and the TypeScript build cache (npm run check) are allowed');
+  unlinkSync(join(clone, 'tsconfig.tsbuildinfo'));
   for (const name of ['ATLAS_SUPABASE_URL', 'ATLAS_AUTH_HOST', 'VITE_ATLAS_URL_MODELS', 'ATLAS_RELEASE_OVERRIDE'])
     refuses(() => check({env: {...env, [name]: 'x'}}), new RegExp('unset these build settings.*' + name), 'build setting fails: ' + name);
   passes(() => check({env: {...env, ATLAS_RELEASE_STORE_FILE: '/x', ATLAS_RELEASE_KEY_ALIAS: 'x'}}), 'signing settings are allowed');
@@ -175,7 +177,7 @@ try {
   const hasNative = existsSync(join(root, 'android/capacitor-cordova-android-plugins')) && existsSync(join(root, 'android/app/src/main/assets/public'));
   if (hasNative) {
     for (const path of ['android/capacitor-cordova-android-plugins', 'android/app/src/main/assets', 'android/app/src/main/res/xml/config.xml'])
-      cpSync(join(root, path), join(clone, path), {recursive: true, filter: source => !source.includes('/capacitor-cordova-android-plugins/build')});
+      cpSync(join(root, path), join(clone, path), {recursive: true, filter: source => !/\/capacitor-cordova-android-plugins\/build(\/|$)/.test(source)});
     if (existsSync(join(root, 'android/local.properties'))) cpSync(join(root, 'android/local.properties'), join(clone, 'android/local.properties'));
   } else {
     mkdirSync(join(clone, 'android/app/src/main/assets/public'), {recursive: true});
@@ -279,6 +281,9 @@ try {
     candidateRun('pilot sign-in setting fails', /unset these build settings/, {...signing, ATLAS_AUTH_HOST: 'pilot.example.org'});
 
     if (process.argv.includes('--package')) {
+      // A real copy: Vite and the notices check resolve packages by real path, which a symlink moves outside the clone.
+      unlinkSync(join(clone, 'node_modules'));
+      cpSync(join(root, 'node_modules'), join(clone, 'node_modules'), {recursive: true, verbatimSymlinks: true});
       const build = spawnSync('npm', ['run', 'android:candidate'], {cwd: clone, env: {...base, ...signing}, encoding: 'utf8'});
       const output = (build.stdout || '') + (build.stderr || '');
       assert.ok(!output.includes(password), 'build output contains a password');

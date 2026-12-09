@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {copyFileSync, mkdtempSync, openSync, readSync, closeSync, readFileSync, readdirSync, rmSync, writeFileSync, lstatSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, openSync, readSync, closeSync, readFileSync, readdirSync, rmSync, writeFileSync, lstatSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -120,6 +120,7 @@ if(process.argv.includes('--gradle')){
     assert.notEqual(r.status,0);assert.match(r.output,/no private key under ATLAS_RELEASE_KEY_ALIAS/);
     cases.push('unknown alias fails');
 
+    mkdirSync(join(root,'android','app','build'),{recursive:true});
     copyFileSync(keystore,inRepo);
     r=run([':app:validateReleaseSigning'],{...env,ATLAS_RELEASE_STORE_FILE:inRepo,ATLAS_RELEASE_SIGNING_PROPERTIES:emptyProperties});
     assert.notEqual(r.status,0);assert.match(r.output,/inside the repository checkout/);
