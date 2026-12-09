@@ -1,4 +1,5 @@
 """Enter through real onboarding and resolve profile-scoped fixture keys."""
+import re
 from playwright.sync_api import expect
 
 
@@ -14,6 +15,12 @@ def profile_key(page,logical):
     profile_id=page.locator('[data-profile-id]').get_attribute('data-profile-id')
     assert profile_id, 'Expected an active local profile'
     return f'human-atlas.profile.v1.{profile_id}.{logical}'
+
+
+def greeting(name=''):
+    """Header greeting for a local profile: device-clock salutation, then the display name when there is one."""
+    pattern=r'^Good (morning|afternoon|evening)'+((', '+re.escape(name)) if name else '')+'$'
+    return re.compile(pattern)
 
 
 SURFACE_AUDIT = """(selector)=>{

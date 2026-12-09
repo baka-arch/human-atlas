@@ -26,3 +26,11 @@ export function parseProfiles(raw:string|null):ProfileRegistry|null {
   return {version:1,activeId:value.activeId,legacyOwnerId:value.legacyOwnerId,profiles:value.profiles.map((p:LocalProfile)=>({id:p.id,displayName:p.displayName,kind:'local',createdAt:p.createdAt}))};
  }catch{return null;}
 }
+// Leading honorifics that should not decide a profile's avatar initial ("Dr. Riya" shows R).
+const honorific=/^(?:dr|prof|professor|mr|mrs|ms|mx|miss|sir|smt|shri|sri)\.?\s+/i;
+/** Avatar initial for a local display name: the first letter after common honorifics, or G for a guest. */
+export function profileInitial(name:string):string{
+ let rest=name.trim();
+ for(let next=rest.replace(honorific,'');next&&next!==rest;next=rest.replace(honorific,''))rest=next.trim();
+ return Array.from(rest)[0]?.toLocaleUpperCase()??'G';
+}

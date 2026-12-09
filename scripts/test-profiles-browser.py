@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 from playwright.sync_api import sync_playwright, expect
-from browser_profile import complete_onboarding, profile_key, audit_surface, assert_focus_ring, REFERENCE_VIEWPORTS, wait_surface_settled, record_entry_frames, entry_frames, assert_tab_contained
+from browser_profile import complete_onboarding, profile_key, audit_surface, assert_focus_ring, REFERENCE_VIEWPORTS, wait_surface_settled, record_entry_frames, entry_frames, assert_tab_contained, greeting
 
 origin=sys.argv[1].rstrip('/')
 with sync_playwright() as pw:
@@ -70,12 +70,12 @@ with sync_playwright() as pw:
         assert_profile_contrast()
         page.get_by_label('Display name',exact=True).fill('Alice <local>')
         page.get_by_role('button',name='Save name',exact=True).click()
-        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Alice <local>')
+        expect(page.locator('.profile-greeting')).to_have_text(greeting('Alice <local>'))
         assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice
         manage()
         page.get_by_label('New local profile',exact=True).fill('Bob')
         page.get_by_role('button',name='Add local profile',exact=True).click()
-        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+        expect(page.locator('.profile-greeting')).to_have_text(greeting('Bob'))
         bob=page.locator('[data-profile-id]').get_attribute('data-profile-id')
         assert alice!=bob
         assert page.evaluate('key=>localStorage.getItem(key)',profile_key(page,'bhms-exam-favorites')) is None
@@ -85,7 +85,7 @@ with sync_playwright() as pw:
         assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==bob
         manage()
         page.get_by_role('button',name='Alice <local>',exact=False).click()
-        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Alice <local>')
+        expect(page.locator('.profile-greeting')).to_have_text(greeting('Alice <local>'))
         assert page.evaluate('key=>JSON.parse(localStorage.getItem(key))',profile_key(page,'human-atlas.learning.v1'))==progress
         # Exercise real learning writes and an unfinished examination per profile.
         page.goto(origin+'/?atlasDiagnostics',wait_until='domcontentloaded')
@@ -127,7 +127,7 @@ with sync_playwright() as pw:
         manage()
         page.once('dialog',lambda dialog:dialog.accept())
         page.get_by_role('button',name='Bob',exact=False).click()
-        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+        expect(page.locator('.profile-greeting')).to_have_text(greeting('Bob'))
         page.wait_for_function("()=>{const s=window.atlasRendering?.();return s&&s.complete!==null&&s.chunks.every(c=>c==='resident')&&s.renderFrame>0}",timeout=120000)
         viewer=page.evaluate("()=>({canvases:document.querySelectorAll('canvas').length,reused:document.querySelector('.scene canvas')?.dataset.previousProfile,lost:document.querySelector('.scene canvas').getContext('webgl2').isContextLost(),s:window.atlasRendering()})")
         assert viewer['canvases']==1 and viewer['reused']=='alice' and not viewer['lost'],viewer
@@ -175,7 +175,7 @@ with sync_playwright() as pw:
         other.once('dialog',lambda dialog:dialog.accept())
         other.get_by_role('button',name='Bob',exact=False).click()
         expect(other.locator('[data-profile-id]')).to_have_attribute('data-profile-id',bob,timeout=30000)
-        expect(other.locator('.profile-greeting')).to_have_text('Welcome, Bob')
+        expect(other.locator('.profile-greeting')).to_have_text(greeting('Bob'))
         assert page.locator('[data-profile-id]').get_attribute('data-profile-id')==alice
         other.close()
         context.close()
@@ -188,7 +188,7 @@ with sync_playwright() as pw:
         guest.reload(wait_until='domcontentloaded')
         complete_onboarding(guest)
         assert guest.locator('[data-profile-id]').get_attribute('data-profile-id')==guest_id
-        expect(guest.locator('.profile-greeting')).to_have_text('Guest profile')
+        expect(guest.locator('.profile-greeting')).to_have_text(greeting())
         guest.evaluate("localStorage.setItem('human-atlas.profiles.v1','{broken')")
         guest.reload(wait_until='domcontentloaded')
         complete_onboarding(guest)
@@ -275,7 +275,7 @@ with sync_playwright() as pw:
                 localStorage.setItem(key,JSON.stringify(registry));}""")
             ui.reload(wait_until='domcontentloaded')
             complete_onboarding(ui)
-            expect(ui.locator('.profile-greeting')).to_have_text('Welcome, '+long_name[:40])
+            expect(ui.locator('.profile-greeting')).to_have_text(greeting(long_name[:40]))
             record_entry_frames(ui,'.profile-sheet')
             open_manager()
             wait_surface_settled(ui,'.profile-sheet')
@@ -354,7 +354,7 @@ with sync_playwright() as pw:
                 expect(resumed.locator('[data-profile-id]')).to_be_visible()
                 identity=resumed.locator('[data-profile-id]').get_attribute('data-profile-id')
             else:
-                expect(resumed.locator('.profile-greeting')).to_have_text('Welcome, Restart profile')
+                expect(resumed.locator('.profile-greeting')).to_have_text(greeting('Restart profile'))
                 assert resumed.locator('[data-profile-id]').get_attribute('data-profile-id')==identity
             persistent.close()
         print('Actual browser process restart retained the local profile identity and name.',flush=True)

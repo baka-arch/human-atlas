@@ -3,7 +3,7 @@ import json
 import os
 import sys
 from playwright.sync_api import sync_playwright, expect
-from browser_profile import profile_key
+from browser_profile import profile_key, greeting
 
 PRIMARY='human-atlas.profiles.v1'
 BACKUP='human-atlas.profiles.backup.v1'
@@ -69,7 +69,7 @@ def transactions(browser,origin,native):
         expect(page.get_by_role('heading',name='Local profiles',exact=True)).to_be_visible()
     def saved(identity,name):
         expect(page.locator('[data-profile-id]')).to_have_attribute('data-profile-id',identity)
-        expect(page.locator('.profile-greeting')).to_have_text('Welcome, '+name)
+        expect(page.locator('.profile-greeting')).to_have_text(greeting(name))
         expect(page.locator('.profile-error')).to_have_count(0)
         expect(page.get_by_role('heading',name='Local profiles',exact=True)).to_have_count(0)
     def arm(fault):page.evaluate('fault=>window.backupFault=fault',fault)
@@ -112,7 +112,7 @@ def transactions(browser,origin,native):
         page.get_by_label('New local profile',exact=True).fill('Committed profile')
         page.once('dialog',lambda dialog:dialog.accept())
         page.get_by_role('button',name='Add local profile',exact=True).click()
-        expect(page.locator('.profile-greeting')).to_have_text('Welcome, Committed profile')
+        expect(page.locator('.profile-greeting')).to_have_text(greeting('Committed profile'))
         created=page.locator('[data-profile-id]').get_attribute('data-profile-id')
         assert created!=original
         saved(created,'Committed profile')

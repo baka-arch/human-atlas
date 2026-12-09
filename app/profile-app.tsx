@@ -5,7 +5,7 @@ import {ArrowRight,Check,Moon,Plus,Sun,UserRound} from 'lucide-react';
 import Home from './page';
 import {ProfileContext} from './profile-context';
 import {createProfile,readProfiles,readProfileData,renameProfile,selectProfile} from './profile-store';
-import {profileRegistryKey,type LocalProfile,type ProfileRegistry} from './profile-model';
+import {profileInitial,profileRegistryKey,type LocalProfile,type ProfileRegistry} from './profile-model';
 import {useNightTheme} from './night-theme';
 import {hasStorageWarning} from './native-storage';
 import {Button} from '@/components/ui/button';
@@ -84,7 +84,7 @@ export default function ProfileApp(){
      <Button className="profile-guest" variant="outline" type="button" disabled={busy} onClick={()=>void perform(()=>createProfile(''))}>Continue as guest</Button>
     </form>
     {error&&<Button className="profile-visit" variant="ghost" onClick={()=>{setVisitor({id:crypto.randomUUID(),displayName:'',kind:'local',createdAt:new Date().toISOString()});setStorageWarning(true);}}>Continue for this visit</Button>}
-    {registry&&<div className="profile-list" aria-label="Existing local profiles">{registry.profiles.map(p=><Button variant="ghost" key={p.id} onClick={()=>void perform(()=>selectProfile(p.id))}><span className="profile-avatar" aria-hidden="true">{initial(p.displayName)}</span><span className="profile-name">Use {p.displayName||'Guest'}</span></Button>)}</div>}
+    {registry&&<div className="profile-list" aria-label="Existing local profiles">{registry.profiles.map(p=><Button variant="ghost" key={p.id} onClick={()=>void perform(()=>selectProfile(p.id))}><span className="profile-avatar" aria-hidden="true">{profileInitial(p.displayName)}</span><span className="profile-name">Use {p.displayName||'Guest'}</span></Button>)}</div>}
    </section>
   </div>
  </main>;
@@ -98,7 +98,7 @@ export default function ProfileApp(){
      <SheetDescription>These profiles belong to this device. They do not sign in or synchronize across devices.</SheetDescription>
     </div>
     <section className="profile-section">
-     <div className="profile-identity"><span className="profile-avatar large" aria-hidden="true">{initial(profile.displayName)}</span><strong title={profile.displayName||undefined}>{profile.displayName||'Guest'}</strong></div>
+     <div className="profile-identity"><span className="profile-avatar large" aria-hidden="true">{profileInitial(profile.displayName)}</span><strong title={profile.displayName||undefined}>{profile.displayName||'Guest'}</strong></div>
      <form className="profile-field" onSubmit={event=>{event.preventDefault();void perform(()=>renameProfile(profile.id,name));}}>
       <label htmlFor="profile-edit-name">Display name</label>
       <div className="profile-field-row">
@@ -109,7 +109,7 @@ export default function ProfileApp(){
     </section>
     <section className="profile-section">
      <div className="profile-list" aria-label="Available local profiles">
-      {registry?.profiles.map(p=><Button variant="ghost" key={p.id} aria-pressed={p.id===profile.id} disabled={busy||p.id===profile.id} onClick={()=>void perform(()=>selectProfile(p.id),true)}><span className="profile-avatar" aria-hidden="true">{initial(p.displayName)}</span><span className="profile-name" title={p.displayName||undefined}>{p.displayName||'Guest'}</span>{p.id===profile.id&&<span className="profile-current"><Check size={14} aria-hidden="true"/>Current</span>}</Button>)}
+      {registry?.profiles.map(p=><Button variant="ghost" key={p.id} aria-pressed={p.id===profile.id} disabled={busy||p.id===profile.id} onClick={()=>void perform(()=>selectProfile(p.id),true)}><span className="profile-avatar" aria-hidden="true">{profileInitial(p.displayName)}</span><span className="profile-name" title={p.displayName||undefined}>{p.displayName||'Guest'}</span>{p.id===profile.id&&<span className="profile-current"><Check size={14} aria-hidden="true"/>Current</span>}</Button>)}
      </div>
      <form className="profile-field" onSubmit={event=>{event.preventDefault();void perform(()=>createProfile(newName),true);}}>
       <label htmlFor="profile-new-name">New local profile</label>
@@ -125,4 +125,3 @@ export default function ProfileApp(){
   </Sheet>
  </div>;
 }
-function initial(name:string){return Array.from(name.trim())[0]?.toLocaleUpperCase()??'G';}

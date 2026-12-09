@@ -1,7 +1,8 @@
 import {Box, CircleEllipsis, GraduationCap, Pill, Search, Stethoscope} from 'lucide-react';
-import {useEffect,useRef,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {Button} from '@/components/ui/button';
 import AmbientAudio from './ambient-audio';
+import {useSalutation} from './greeting';
 
 const destinations = [
   {name:'Explore', Icon:Box}, {name:'Clinical', Icon:Stethoscope},
@@ -28,6 +29,28 @@ interface Props {
 
 export function Shell({destination,navigate,name,canStudy,search,searching,searchDisabled,menu,toggleMenu,audio,toggleAudio,tools,navLast=false}:Props) {
   const settings=useRef<HTMLDivElement>(null);
+  const hello=useSalutation();
+  const greeting=useRef<HTMLSpanElement>(null);
+  const full=name?hello+', '+name:hello;
+  // Prefer the whole greeting; when it does not fit, show the name alone. The salutation stays in the text
+  // as visually hidden content, so the accessible text is always the complete greeting. Each check lays out the
+  // full greeting first (before paint) and compacts only if it overflows, so the result cannot oscillate with
+  // content-sized layouts. It is repeated when the text changes, the viewport resizes or fonts finish loading.
+  const [attempt,setAttempt]=useState(0);
+  const [fit,setFit]=useState({key:'',compact:false});
+  const fitKey=full+'\u0000'+attempt;
+  const compact=fit.key===fitKey&&fit.compact;
+  useLayoutEffect(()=>{
+    if(fit.key===fitKey)return;
+    const element=greeting.current;
+    setFit({key:fitKey,compact:!!name&&!!element&&element.clientWidth>0&&element.scrollWidth>element.clientWidth+0.5});
+  },[fit.key,fitKey,name]);
+  useEffect(()=>{
+    const retry=()=>setAttempt(value=>value+1);
+    let live=true;void document.fonts?.ready.then(()=>{if(live)retry();});
+    window.addEventListener('resize',retry);
+    return ()=>{live=false;window.removeEventListener('resize',retry);};
+  },[]);
   useEffect(()=>{
     if(!menu)return;
     const desktop=matchMedia('(min-width:1100px) and (min-height:601px)');
@@ -49,7 +72,7 @@ export function Shell({destination,navigate,name,canStudy,search,searching,searc
   return <header className="app-shell studio-header">
     <div className="identity">
       <img src="/favicon.svg" alt="" width="32" height="32"/>
-      <div><h1>Human Atlas</h1><span className="profile-greeting" title={name || undefined}>{name ? 'Welcome, '+name : 'Guest profile'}</span></div>
+      <div><h1>Human Atlas</h1><span ref={greeting} className="profile-greeting" data-compact={compact||undefined} title={name?full:undefined}>{name?<><span className={compact?'sr-only':undefined}>{hello}, </span><span className="profile-greeting-name">{name}</span></>:hello}</span></div>
     </div>
     {!navLast&&tabs}
     <div className="shell-actions top-actions" role="group" aria-label="Atlas tools">

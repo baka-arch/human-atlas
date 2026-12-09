@@ -38,7 +38,7 @@ A real, selectable anatomy model (BodyParts3D 4.0, 2,234 meshes, 3,432 named con
 
 ## Brand Commitments
 
-- Name: Human Atlas. Mark: the original Human Atlas logo from `scripts/build-brand-assets.mjs` (CONTENT-PROVENANCE.md, Application artwork); do not redraw it without approval.
+- Name: Human Atlas. Mark: the original "Meridian" logo from `scripts/build-brand-assets.mjs` (approved 2026-12-08; CONTENT-PROVENANCE.md, Application artwork); do not redraw it without approval. A trademark and look-alike search for the name and mark is still open and is required before public release.
 - Name and packaging: Android packaging uses the application ID `com.drriya.bhmsatlas`; keep it stable.
 - Voice: calm, precise, educational. Historical homeopathic texts are labeled as historical, separate from modern medical summaries.
 - Attribution is part of the product: BodyParts3D (CC BY 4.0), upstream ashemag/human-atlas (MIT), and per-record content sources stay visible.
