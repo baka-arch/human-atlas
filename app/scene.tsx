@@ -217,13 +217,16 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
   });
   // A6 measurement fields (diagnostics only): density, CSS box, effective scale and an
   // estimate of default-framebuffer memory. WebGL exposes no available-VRAM figure.
+  // Context constants are read once: a WebGL getParameter is a synchronous GPU-process
+  // round trip that waits behind queued frames, and tests poll atlasRendering() often.
+  let contextFacts:{samples:number;gpu:string|null}|null=null;
   const displayDiagnostics=()=>{
-   const gl=renderer.getContext(),box=renderer.domElement.getBoundingClientRect(),w=renderer.domElement.width,h=renderer.domElement.height,samples=gl.getParameter(gl.SAMPLES) as number;
-   const info=gl.getExtension('WEBGL_debug_renderer_info');
+   if(!contextFacts){const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');contextFacts={samples:gl.getParameter(gl.SAMPLES) as number,gpu:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL) as string:null};}
+   const box=renderer.domElement.getBoundingClientRect(),w=renderer.domElement.width,h=renderer.domElement.height,samples=contextFacts.samples;
    return {devicePixelRatio,pixelRatio:renderer.getPixelRatio(),cssCanvas:[+box.width.toFixed(2),+box.height.toFixed(2)],
     nativeFraction:box.width?+(w/(box.width*devicePixelRatio)).toFixed(3):null,msaaSamples:samples,
     framebufferMiB:+(w*h*(4+(samples>1?8*samples:4))/1048576).toFixed(1),maxTextureSize:renderer.capabilities.maxTextureSize,gpuLimit,
-    gpu:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL) as string:null};
+    gpu:contextFacts.gpu};
   };
   const snapshot=()=>{
    const sorted=[...intervals].sort((a,b)=>a-b);
