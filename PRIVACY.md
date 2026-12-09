@@ -29,11 +29,18 @@ The app does not ask for or collect your real name, email address, phone number,
 - **Ambient sound** is generated on the device. No audio is streamed or recorded.
 - **System components** such as Android System WebView, Google Play services or your browser are outside the app and follow their own settings (for example Safe Browsing or crash reporting you have enabled for them).
 
-## Backups
+## Backups and device transfer
 
-- **Android.** The manifest sets `android:allowBackup="false"`, so Android does not copy Human Atlas data into a cloud backup such as Google Drive. Android's documentation notes that on devices from some manufacturers this setting does not stop a **device-to-device transfer** (for example when you set up a new phone with a cable or direct transfer), so local data may be copied to your new device that way. The app has no `dataExtractionRules` file yet; adding one is a known follow-up.
+- **Android, what the app sets.** The manifest keeps `android:allowBackup="false"` and adds two rule files that leave out every area where Android can back up app data (the app's private files, databases, Preferences, WebView storage, its app-specific external folder and the device-protected equivalents):
+  - `android/app/src/main/res/xml/data_extraction_rules.xml` (`android:dataExtractionRules`, Android 12 and later) excludes all of it from **cloud backup** (such as Google Drive) and from **device-to-device transfer** (setting up a new phone by cable or direct wireless transfer). Cloud backup is additionally limited to devices that can encrypt it. No cross-platform transfer section is declared, so the app names no app on another platform to receive its data.
+  - `android/app/src/main/res/xml/backup_rules.xml` (`android:fullBackupContent`, Android 11 and earlier, where `allowBackup="false"` already turns backup off) excludes the same areas as a second layer.
+  - This covers local profiles and their backup and recovery copies, learning records, unfinished examinations, device settings, the native recovery journal and the pilot sign-in records. On a new phone set up through Android's backup or transfer, Human Atlas starts empty.
+- **What this cannot guarantee.**
+  - Android's documentation states that on devices from some manufacturers `allowBackup="false"` does not stop device-to-device transfer; that is why the rules above exclude it explicitly. Some manufacturers also ship their own phone-cloning or backup apps that may copy data by their own methods rather than through Android's backup service. Android does not document whether those apps honour these rules, and this has not been tested on any device, so it cannot be promised for every phone.
+  - Anyone with root access to the phone, or developer tools on a debuggable build (the private test APKs are debug builds; the release build is not debuggable), can read the app's private storage directly.
+  - Pilot sign-in records are encrypted with a key held in the Android Keystore that cannot be exported, so a copy of those records would not be readable on another device.
 - **Browser.** Browsers do not back up site storage to a cloud service, but a browser profile that you sync or copy yourself may include it.
-- The only way the app itself moves your data off the device is an export that you start.
+- **Moving your progress.** The only way the app itself moves your data off the device is an export that you start (below). To keep your progress on a new phone, export it first.
 
 ## Exporting your records
 
@@ -64,6 +71,8 @@ Human Atlas is intended for students and educators in professional medical educa
 ## How these statements were verified
 
 Checked against the source on branch `docs/alpha-release-preparation` (based on integration `19279f6`), 2026-12-09:
+
+- Backup and transfer rules (added on branch `fix/android-backup-privacy`, based on integration `4b4fad2`, 2026-12-09): the manifest attributes and both rule files above. `scripts/test-backup-rules.mjs` checks that every domain stays excluded and that weakened variants are rejected; `scripts/validate-apk-backup.py` checks that the built APK carries the same attributes and rules. The rule formats and the manufacturer caveat follow [Back up user data with Auto Backup](https://developer.android.com/identity/data/autobackup) and [Android 12 backup and restore changes](https://developer.android.com/about/versions/12/backup-restore), checked 2026-12-09. Whether a new phone actually starts empty after a transfer has not yet been tested on a physical device.
 
 - Storage keys and Android Preferences use: `app/native-storage.ts`, `app/profile-model.ts`, `app/profile-store.ts`, `app/night-theme.ts`, `app/favorites.ts` (LOCAL-PROFILES.md describes migration and recovery).
 - Network: the app's only `fetch` calls are to its own files (`app/page.tsx` model catalogue, `app/native-integrity.ts`, `app/licence-notices.tsx`) and the pilot client in `app/auth/provider.ts`, which is created only when `app/auth/config.ts` finds a pilot configuration. `build/worker.js` ignores requests to other origins. No analytics or telemetry package is in `package.json`.

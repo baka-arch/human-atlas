@@ -26,7 +26,7 @@ Human Atlas is a fork of [ashemag/human-atlas](https://github.com/ashemag/human-
 
 - Local profiles on the device (optional display name or guest), each with its own favourites, history and exam drafts; time-of-day greeting in the header.
 - Export of learning progress as JSON to a location you choose.
-- No accounts, analytics, advertising or tracking. Data stays on the device and Android cloud backup is off ([PRIVACY.md](PRIVACY.md)).
+- No accounts, analytics, advertising or tracking. Data stays on the device; Android cloud backup is off and backup rules exclude all app data from cloud backup and Android device-to-device transfer ([PRIVACY.md](PRIVACY.md)).
 - In-app About now contains the privacy summary, the educational-use notice and all licence notices, all available offline.
 
 ### Android
@@ -50,7 +50,7 @@ Human Atlas is a fork of [ashemag/human-atlas](https://github.com/ashemag/human-
 - **Trademark search** for the Human Atlas name and Meridian mark is still open.
 - **Physical-device coverage** is limited to the maintainer's iQOO 13 with private debug builds. A release-signed build has not been tested on a device. Android, WebView and OEM variations are untested.
 - **Rendering resolution** on some phones looks soft, especially in landscape (observation A6); a measured fix is planned separately.
-- **Data transfer:** Android cloud backup is off, but some devices may still copy app data during a device-to-device transfer; a `dataExtractionRules` file is not yet included.
+- **Data transfer:** app data is excluded from Android cloud backup and device-to-device transfer, so a new phone starts empty; export progress to move it. Manufacturer phone-cloning apps that use their own copy methods may not honour these rules, and the transfer exclusion has not yet been tested on a physical device.
 - **No profile deletion** inside the app; uninstalling or clearing storage removes all local data. Profiles are not a privacy boundary on a shared device.
 - **Moving from a test build** to the release-signed alpha requires uninstalling first (different signing key); export progress before doing so.
 - **No accounts or sync.** The optional pilot sign-in in the code is disabled in this build; cross-device sync, subscriptions and iOS are not built.

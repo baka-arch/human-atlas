@@ -92,7 +92,7 @@ Human Atlas includes a Capacitor Android project using the same web viewer. Use 
 
 ## Privacy
 
-Profiles, learning records and settings stay on your device. Human Atlas has no accounts, analytics, advertising or tracking, and makes no network requests of its own in the alpha build. Android cloud backup is off. You can export your progress, and uninstalling removes everything. Details, including the disabled pilot sign-in and planned account features, are in [PRIVACY.md](PRIVACY.md). The same summary is in the app under About.
+Profiles, learning records and settings stay on your device. Human Atlas has no accounts, analytics, advertising or tracking, and makes no network requests of its own in the alpha build. Android cloud backup is off and app data is excluded from device-to-device transfer. You can export your progress, and uninstalling removes everything. Details, including the disabled pilot sign-in and planned account features, are in [PRIVACY.md](PRIVACY.md). The same summary is in the app under About.
 
 ## Documentation
 

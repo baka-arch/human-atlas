@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 (API 31) and later. Human Atlas keeps local profiles, study records,
+  examination drafts, preferences, recovery journals and pilot authentication
+  records on the device only. Every app-data domain is excluded from both cloud
+  backup and device-to-device transfer. android:allowBackup="false" in the
+  manifest stays the primary switch; these rules cover devices on which that
+  attribute does not stop device-to-device transfer. No cross-platform-transfer
+  section is declared, so no app on another platform is named as a recipient.
+  User-initiated JSON export (ACTION_CREATE_DOCUMENT) is unaffected.
+  Checked by scripts/test-backup-rules.mjs and, in the APK, scripts/validate-apk-backup.py.
+-->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>
