@@ -172,7 +172,7 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:var(--text-label);lett
  .anatomy-search-results [data-slot=combobox-item]{white-space:normal;overflow-wrap:anywhere}
  .detail-sheet{gap:var(--space-3)!important}.detail-header{gap:7px}.detail-header .structure-title{font-size:var(--text-title)!important;line-height:1.2!important}
  .detail-actions .secondary-action{min-height:44px}.detail-scroll{min-height:48px}.detail-actions{padding-top:6px}
- .about-copy a{min-height:44px}.studio-footer button{min-height:24px}
+ .studio-footer button{min-height:24px}
 }
 @media(max-width:350px){
  h1{font-size:var(--text-display);gap:6px}.identity-meta{font-size:var(--text-label)}.eyebrow{font-size:var(--text-label)}
@@ -718,3 +718,9 @@ html:not(.night) .remedy-index-mode button.active{background:var(--primary);bord
 .licence-notice pre{margin:0 0 var(--space-3);max-height:min(50dvh,420px);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--text-label);line-height:1.55;color:var(--foreground);background:var(--muted);border-radius:var(--radius-control);padding:var(--space-3)}
 .licence-notice pre:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .licence-notice p{font-size:var(--text-label);margin:0 0 var(--space-3)}
+/* Source, licence and privacy links in About keep a 44px target on every pointer (was phones only). */
+.about-copy a{min-height:44px}
+.about-notices>p{margin:var(--space-3) 0}.about-notices+.about-notices,.about-notices+.licence-notices{margin-top:var(--space-6)}
+.about-notice-body{padding:0 var(--space-1) var(--space-3);font-size:var(--text-label);line-height:1.6;color:var(--muted-foreground)}
+.about-notice-body p{margin:0 0 var(--space-2)}.about-notice-body ul{margin:0 0 var(--space-2);padding-left:1.1em}.about-notice-body li{margin:0 0 var(--space-1)}
+.about-notice-body strong{color:var(--foreground);font-weight:600}

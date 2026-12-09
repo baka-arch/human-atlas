@@ -111,6 +111,13 @@ def run(context, origin):
     expect(page.get_by_label('Human Atlas licence text')).to_contain_text('Copyright (c) 2026 ashemag')
     page.locator('.licence-notice summary',has_text='Open-source notices').click()
     expect(page.get_by_label('Open-source notices text')).to_contain_text('androidx.webkit:webkit:1.14.0')
+    # The privacy summary and educational notice are part of the bundle and open offline too.
+    expect(page.get_by_role('heading',name='Educational use',exact=True)).to_be_visible()
+    expect(page.get_by_role('heading',name='Privacy',exact=True)).to_be_attached()
+    page.locator('.about-notice summary',has_text='Export and removal').click()
+    expect(page.locator('.about-notice[open]')).to_contain_text('uninstall Human Atlas')
+    page.locator('.about-notice summary',has_text='Historical texts and modern summaries').click()
+    expect(page.locator('.about-notice[open]').first).to_contain_text('not evidence-based medical guidance')
     page.keyboard.press('Escape')
     expect(page.locator('.about-sheet')).to_have_count(0)
     page.get_by_role('button',name='Study & Spotter').click()

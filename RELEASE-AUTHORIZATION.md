@@ -1,6 +1,6 @@
 # Public release authorization
 
-Content permission clearance does not authorize deployment. A public release needs two independent gates:
+Content permission clearance does not authorize deployment. The step-by-step procedure (private candidates, signing, checksums, eventual GitHub publication) is in [RELEASE.md](RELEASE.md); this file holds the gates it relies on. A public release needs two independent gates:
 
 1. **Content provenance.** `node scripts/validate-provenance.mjs --release` passes only when no row in [CONTENT-PROVENANCE.md](CONTENT-PROVENANCE.md) is unresolved. Since 2026-12-04 it passes (14 corpora, none unresolved). Those rows cover redistribution rights only.
 2. **Maintainer authorization.** `node scripts/validate-release-authorization.mjs <web|android|ios>` passes only when [RELEASE-AUTHORIZATION.json](RELEASE-AUTHORIZATION.json) marks that target `authorized` with `approvedBy`, an ISO `approvedOn` date and a `scope` note. Every target is `blocked` by default. There is no environment-variable or command-line override.
