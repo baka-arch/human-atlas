@@ -54,6 +54,8 @@ Limits: manufacturer phone-cloning apps (for example a vendor's own clone or swi
 
 Checks: `scripts/test-backup-rules.mjs` (validate and Android jobs) checks the manifest and both rule files and rejects 39 weakened variants; `scripts/validate-apk-backup.py` (Android job) uses `aapt2` to confirm the compiled manifest in the APK keeps `allowBackup=false`, references both packaged rule files and that each excludes every domain.
 
+Packaging result: the private debug APK built from `e3fea3d` (38,125,714 bytes, SHA-256 `a85da0c79fd991db502d2e53fd69d0a6d272c07a51fe1862de38557e1b14986f`, aapt2 from build-tools 38.0.0-rc1) passed `validate-apk-backup.py`: the compiled manifest keeps `allowBackup=false` with no backup agent, both attributes resolve to the packaged rule files, and all three sections exclude the nine domains with no include.
+
 Suggested device check (optional, needs a second phone): install the debug APK on phone A, create a named profile and a study record, transfer to phone B with Android's setup transfer and with the manufacturer's cloning app, then open Human Atlas on B. Expected: the welcome screen of a fresh install. On a debug build only, `adb shell bmgr backupnow com.drriya.bhmsatlas` should report that the package is not eligible or that nothing was backed up.
 
 ## Packaging check
