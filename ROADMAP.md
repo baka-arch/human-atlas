@@ -107,3 +107,17 @@ The Android project, Gradle wrapper, native lifecycle/Back handling, durable Pre
 Implemented optional display-name onboarding, persistent guests, profile editing/switching and stable local IDs. Favorites, bookmarks, revision history, results and persistent exam drafts are profile-scoped. Legacy migration verifies copies and retains source records; Android Preferences hydrates the same versioned namespaces. Device-level theme/graphics settings and native/offline lifecycle behavior are preserved. See [LOCAL-PROFILES.md](LOCAL-PROFILES.md).
 
 Acceptance: real onboarding, restart persistence, interrupted migration/retry, profile isolation, backup recovery, cross-tab ownership and native bridge recovery pass alongside the existing regression suite. Physical Android certification remains open. Local profiles do not implement authentication, synchronization or payments; a future account identity must remain distinct from the local ID.
+
+## Future feature considerations (recorded 2026-12-09, not implemented)
+
+Requested by the maintainer for later planning only. Each needs its own approved task, content sources that allow commercial redistribution, provenance rows and reviewer sign-off before implementation. None is part of the A6 rendering PR.
+
+| Feature | Notes and dependencies |
+|---|---|
+| Dedicated joint anatomy module | BodyParts3D covers bones, ligaments and some capsules; joint concepts and coverage gaps must be mapped explicitly. |
+| Muscle origin and insertion | Needs a reviewed, redistributable attachment dataset keyed to catalogue identities. |
+| Attached bone highlighting | Builds on origin and insertion data; reuse the existing selection and part-state textures. |
+| Exact anatomical attachment landmarks | Needs landmark coordinates in the converter's axis space (see LABELS-DISSECTION.md) and a reviewer. |
+| Bone-to-muscle reverse lookup | Derived from the same attachment data; must handle partial dataset coverage explicitly. |
+| Joint movement animations | BodyParts3D meshes are static; rigging or per-part transforms would need design, performance and accuracy review. |
+| MBBS and BHMS course-specific interfaces | Course modes over the shared viewer and study engine; keep historical BHMS content distinct from reviewed anatomy and medical evidence. |

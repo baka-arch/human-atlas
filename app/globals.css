@@ -535,6 +535,11 @@ button.atlas-label{position:absolute;z-index:1;inline-size:max-content;max-inlin
 
 
 .graphics-setting{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.graphics-details{font-size:.8125rem;color:var(--muted-foreground)}
+.graphics-details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--foreground)}
+.graphics-details dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem .75rem;margin:0 0 .5rem}
+.graphics-details dt{color:var(--foreground)}
+.graphics-details dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .graphics-setting select{background:var(--background);color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius-chip);min-height:44px;padding:0 10px}
 @media(max-width:767px),(max-height:600px) and (orientation:landscape){
  .studio{height:100dvh}

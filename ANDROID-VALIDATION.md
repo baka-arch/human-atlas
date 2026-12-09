@@ -166,4 +166,32 @@ Record Android version, OriginOS/Funtouch build, Android System WebView version 
 | A3 sheet overlaps the explode toolbar | Resolved in software by Phase 3 | Explorer suite: no toolbar and sheet intersection | Check with the sheet at each detent |
 | A4 landscape: tiny model, oversized controls | Resolved in software by Phases 2 and 3 (rail, measured framing) | Explorer suite at 800×360 and 844×390 | Landscape framing and control sizes |
 | A5 tall header, grey bars, black cutout band | Header resolved in Phase 2 (52px). Bars, edge-to-edge and cutout implemented in Phase 8 | Android polish suite (emulated insets, appearance calls); native code compiled by the hosted Android job; maintainer reported "Status bar and camera cutout", "Day and Night themes" and "Portrait and landscape" passing on the iQOO 13 (2026-12-08, APK from `0293e3f`) | Three-button navigation (checklist item 4) not separately reported |
-| A6 low resolution, worse in landscape | Open. Not part of Phase 8; a separate measured rendering-resolution PR after device numbers | None new | Checklist item 14 |
+| A6 low resolution, worse in landscape | Root cause found in software and fixed on `fix/mobile-rendering-quality` (Balanced/Auto ceiling raised on dense screens). Not resolved until measured on the phone | MOBILE-PERFORMANCE.md "A6"; software only | "A6 device measurement" below |
+
+## A6 device measurement (fix/mobile-rendering-quality)
+
+Software evidence (cloud container, Chromium with SwiftShader, emulated DPR 3.5 at 411 × 905 CSS px) is in MOBILE-PERFORMANCE.md, "A6". It shows a 1.5 pixel-ratio ceiling on Balanced and Auto (43% of native per axis at DPR 3.5) and no CSS stretching, resize or antialiasing fault. The branch raises Balanced to two thirds of the device pixel ratio within its 2,048 longer edge. **Physical results: none yet. A6 is not resolved until the rows below are filled from the iQOO 13.**
+
+### Procedure (about 10 minutes, no computer needed)
+
+1. Optional "before": on the APK you have now, open the full body in landscape at Auto and take a screenshot.
+2. Install the new debug APK over it (built with the same BAKA debug key, so data is kept; if Android refuses the update, export progress first, then uninstall). Launch, wait for the body to finish loading.
+3. Open Study tools → About this atlas. Under Graphics quality, tap **Display details**.
+4. For each mode Auto, Low, Balanced, Ultra: choose the mode, close About, orbit the body with one finger for about 3 seconds, pinch in and out, pan with two fingers, then reopen About → Display details and take a screenshot. Do this in portrait, then rotate to landscape and repeat. Rotate back and forth three times once and check that the drawing buffer swaps width and height each time.
+5. In landscape at Auto, take the same full-body screenshot as step 1 for comparison.
+6. Note: Android version, Android System WebView version (Settings → Apps → Android System WebView), display resolution setting, refresh rate setting, and whether the phone felt warm after a few minutes of orbiting at Balanced and Ultra.
+7. Regression spot checks: tap-select a small structure, labels, a section plane, virtual dissection, switch profile and back, background and resume.
+
+Send the screenshots; they will be transcribed into the table below.
+
+**Maintainer report (2026-12-09, APK `23fedb0` on the iQOO 13):** "the graphics look good". Recorded as given; Claude did not observe the device. The screenshot showed two UI issues, fixed on the same branch: the BodyParts3D credit pill was too large and covered part of the skull, and there was no graphics quality control on the viewer. No measured values (DPR, buffer, frame intervals, warmth) were reported, so the table below stays pending and A6 is not marked resolved.
+
+| Mode | Orientation | DPR | CSS canvas | Drawing buffer | % native | Effective (reason) | Median / p95 ms | Calls | Framebuffer MiB |
+|---|---|---|---|---|---|---|---|---|---|
+| Auto | portrait | pending | | | | | | | |
+| Auto | landscape | pending | | | | | | | |
+| Low | portrait / landscape | pending | | | | | | | |
+| Balanced | portrait / landscape | pending | | | | | | | |
+| Ultra | portrait / landscape | pending | | | | | | | |
+
+Interpretation: Auto staying at Balanced with a median under about 17 ms (60 Hz) or 9 ms (120 Hz) means the sharper default costs no smoothness; Auto dropping to Low ("Sustained slow draws") during normal use, a warm phone, or a visibly softer landscape body would mean more work is needed (for example a settled full-resolution redraw after interaction). WebGL context loss and restoration are covered only by the software rendering suite.
