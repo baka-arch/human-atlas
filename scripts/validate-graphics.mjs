@@ -21,4 +21,13 @@ draw(1,16);
 assert.equal(adaptive.level,'Balanced');
 assert.equal(resolution('Ultra',4096,2048,3,2048),.5);
 assert.equal(resolution('Low',390,844,3,4096),.75);
-console.log('Interrupted windows, pressure, hysteresis, cooldown, recovery and hardware bounds passed.');
+// A6: Balanced keeps two thirds of native resolution on dense phones, bounded by its 2,048 edge.
+assert.equal(resolution('Balanced',390,844,1,4096),1);
+assert.equal(resolution('Balanced',390,844,2,4096),1.5);
+assert.equal(resolution('Balanced',390,844,3,4096),2);
+assert.equal(resolution('Balanced',411,905,3.5,4096),2048/905);
+assert.equal(resolution('Balanced',905,411,3.5,4096),2048/905);
+assert.equal(resolution('Balanced',1440,900,2,4096),2048/1440);
+assert.equal(resolution('Low',411,905,3.5,4096),.75);
+assert.equal(resolution('Ultra',411,905,3.5,4096),3);
+console.log('Interrupted windows, pressure, hysteresis, cooldown, recovery and hardware bounds and dense-display Balanced passed.');

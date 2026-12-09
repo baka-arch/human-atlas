@@ -73,7 +73,22 @@ with sync_playwright() as pw:
             selector.select_option(mode)
             page.wait_for_function("m=>atlasRendering().effectiveQuality===m",arg=mode)
             width=page.evaluate("atlasRendering().drawingBuffer[0]")
-            assert width==int(390*min(dpr,{"Low":.75,"Balanced":1.5,"Ultra":3}[mode])),(mode,width)
+            assert width==int(390*min(dpr,{"Low":.75,"Balanced":max(1.5,dpr*2/3),"Ultra":3}[mode],{"Low":1024,"Balanced":2048,"Ultra":4096}[mode]/844)),(mode,width)
+        # A6: the read-only Display details readout reports the live buffer, and a
+        # rotation resizes the buffer at the same scale (no CSS stretching).
+        selector.select_option("Balanced")
+        page.wait_for_function("atlasRendering().effectiveQuality==='Balanced'")
+        page.locator(".graphics-details summary").click()
+        details=page.locator(".graphics-details dl")
+        expect(details).to_contain_text("Drawing buffer")
+        scale=min(dpr,max(1.5,dpr*2/3),2048/844)
+        expect(details).to_contain_text(f"{int(390*scale)} × {int(844*scale)}")
+        for width,height in [(844,390),(390,844),(844,390),(390,844)]:
+            page.set_viewport_size({"width":width,"height":height})
+            page.wait_for_function("([w,h])=>{const c=document.querySelector('.scene canvas');return c.width===w&&c.height===h&&Math.round(c.getBoundingClientRect().width)===" + str(width) + "}",arg=[int(width*scale),int(height*scale)],polling=200)
+        page.locator(".graphics-details summary").click()
+        selector.select_option("Low")
+        page.wait_for_function("atlasRendering().effectiveQuality==='Low'")
         print("Preset and viewport matrix passed",dpr,flush=True)
         page.reload(wait_until="domcontentloaded")
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)

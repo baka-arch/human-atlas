@@ -11,8 +11,14 @@ export function readQuality(): Quality {
   } catch { return 'Auto'; }
 }
 
+/**
+ * Drawing-buffer pixel ratio for a level. Low and Ultra use fixed ceilings. Balanced
+ * (also where Auto starts) renders at least two thirds of the device's native
+ * resolution per axis, so a 3.5x phone is no longer drawn at 43% and stretched; its
+ * longer-edge cap still bounds the pixel cost (A6, see MOBILE-PERFORMANCE.md).
+ */
 export function resolution(level: Level,w: number,h: number,dpr: number,hardwareLimit: number) {
-  const scale = {Low:.75,Balanced:1.5,Ultra:3}[level];
+  const scale = {Low:.75,Balanced:Math.max(1.5,dpr*2/3),Ultra:3}[level];
   const edge = {Low:1024,Balanced:2048,Ultra:4096}[level];
   return Math.min(dpr,scale,Math.min(edge,hardwareLimit)/Math.max(1,w,h));
 }

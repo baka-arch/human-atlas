@@ -97,6 +97,10 @@ function materialFor(system:string,partTexture:T.DataTexture,selectionTexture:T.
    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.85, 0.78), partSelected * selectionTint);');
   };return m;
 }
+export type DisplayReadout={devicePixelRatio:number;pixelRatio:number;cssCanvas:number[];drawingBuffer:number[];nativeFraction:number|null;msaaSamples:number;framebufferMiB:number;maxTextureSize:number;gpuLimit:number;gpu:string|null;quality:string;effectiveQuality:string;qualityReason:string;frameMedianMs:number|null;frameP95Ms:number|null;frameSamples:number;calls:number;triangles:number};
+let readout:(()=>DisplayReadout)|null=null;
+/** Rendering numbers of the mounted viewer, or null when no viewer is mounted. */
+export function displayReadout(){try{return readout?.()??null;}catch{return null;}}
 export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(state),select=useRef(onSelect);
  const studyCamera=useRef<{atlas:Atlas;position:T.Vector3;target:T.Vector3;base:Frame|null;userScale:number;amount:number}|null>(null);
@@ -211,6 +215,16 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    const i=partIndices.get(id);
    return i===undefined?[]:[i];
   });
+  // A6 measurement fields (diagnostics only): density, CSS box, effective scale and an
+  // estimate of default-framebuffer memory. WebGL exposes no available-VRAM figure.
+  const displayDiagnostics=()=>{
+   const gl=renderer.getContext(),box=renderer.domElement.getBoundingClientRect(),w=renderer.domElement.width,h=renderer.domElement.height,samples=gl.getParameter(gl.SAMPLES) as number;
+   const info=gl.getExtension('WEBGL_debug_renderer_info');
+   return {devicePixelRatio,pixelRatio:renderer.getPixelRatio(),cssCanvas:[+box.width.toFixed(2),+box.height.toFixed(2)],
+    nativeFraction:box.width?+(w/(box.width*devicePixelRatio)).toFixed(3):null,msaaSamples:samples,
+    framebufferMiB:+(w*h*(4+(samples>1?8*samples:4))/1048576).toFixed(1),maxTextureSize:renderer.capabilities.maxTextureSize,gpuLimit,
+    gpu:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL) as string:null};
+  };
   const snapshot=()=>{
    const sorted=[...intervals].sort((a,b)=>a-b);
    // Translation sampled from the vertex shader's part-state texture (atlas metres).
@@ -218,12 +232,19 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    pickers.forEach((_,i)=>{const k=4*i;if(data[k+3])maxVisibleOffset=Math.max(maxVisibleOffset,Math.hypot(data[k],data[k+1],data[k+2]));});
    // Projected screen bounds (stage pixels) of the visible model and the selection.
    const selection=selectedIndices(latest.current);
-   return {modelBounds:screenBox(visibleBounds(partIndices.values())),selectionBounds:selection.length?screenBox(visibleBounds(selection)):null,quality:preference,effectiveQuality:preference==='Auto'?adaptive.level:preference,qualityReason:preference==='Auto'?adaptive.reason:'Manual preference',drawingBuffer:[renderer.domElement.width,renderer.domElement.height],callbacks,cameraPosition:camera.position.toArray(),cameraTarget:controls.target.toArray(),safeFrame:{...safeFrame},fitFrame:base&&{...base},fittedContent:content,projection:{...shown,settled:shiftStart<0,userScale},manualCamera:manual,loopIdle:frame===0&&!interacting,renderSubmitMs,annotationMs,renderFrame:renderer.info.render.frame,removed:latest.current.removed.size,section:latest.current.plane,drawnSection,maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
+   return {modelBounds:screenBox(visibleBounds(partIndices.values())),selectionBounds:selection.length?screenBox(visibleBounds(selection)):null,quality:preference,effectiveQuality:preference==='Auto'?adaptive.level:preference,qualityReason:preference==='Auto'?adaptive.reason:'Manual preference',drawingBuffer:[renderer.domElement.width,renderer.domElement.height],...displayDiagnostics(),callbacks,cameraPosition:camera.position.toArray(),cameraTarget:controls.target.toArray(),safeFrame:{...safeFrame},fitFrame:base&&{...base},fittedContent:content,projection:{...shown,settled:shiftStart<0,userScale},manualCamera:manual,loopIdle:frame===0&&!interacting,renderSubmitMs,annotationMs,renderFrame:renderer.info.render.frame,removed:latest.current.removed.size,section:latest.current.plane,drawnSection,maxVisibleOffset,firstVisible,firstSelectable,complete,frameMedianMs:sorted[Math.floor(sorted.length*.5)],frameP95Ms:sorted[Math.floor(sorted.length*.95)],
     fps:intervals.length?1000*intervals.length/intervals.reduce((a,b)=>a+b,0):null,
     calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,resources:{...renderer.info.memory},
     chunks:[...states],heapBytes:(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize};
   };
   if(diagnostics)Object.assign(window,{atlasRendering:snapshot});
+  // About → Display details reads this while open, so device numbers need no inspector.
+  const ownReadout=():DisplayReadout=>{
+   const sorted=[...intervals].sort((a,b)=>a-b);
+   return {...displayDiagnostics(),drawingBuffer:[renderer.domElement.width,renderer.domElement.height],quality:preference,effectiveQuality:preference==='Auto'?adaptive.level:preference,qualityReason:preference==='Auto'?adaptive.reason:'Manual preference',
+    frameMedianMs:sorted.length?sorted[Math.floor(sorted.length*.5)]:null,frameP95Ms:sorted.length?sorted[Math.floor(sorted.length*.95)]:null,frameSamples:sorted.length,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};
+  };
+  readout=ownReadout;
   const loadChunk=async(ci:number)=>{
    const chunk=atlas.chunks[ci],compressed=!!chunk.gzip&&typeof DecompressionStream!=='undefined';const response=await fetchAtlas(compressed?chunk.gzip!:chunk.url,{signal:abort.signal});await verifyNativeResponse(compressed?chunk.gzip!:chunk.url,response);const buffer=await decodeModelResponse(response,chunk.bytes,compressed,abort.signal);if(disposed)return;
    const groups=new Map<string,T.BufferGeometry[]>();
@@ -525,7 +546,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
     const now=performance.now();
     if(activeLastFrame && previousFrame){
      const interval=now-previousFrame;
-     if(diagnostics){intervals.push(interval);if(intervals.length>240)intervals.shift();}
+     intervals.push(interval);if(intervals.length>240)intervals.shift();
      if(preference==='Auto' && adaptive.sample(interval,now))applyResolution();
     }
     previousFrame=now;
@@ -564,6 +585,7 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    window.removeEventListener('orientationchange',cancelGesture);window.removeEventListener('blur',cancelGesture);
    renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('webglcontextrestored',restored);
    renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel);renderer.domElement.removeEventListener('lostpointercapture',lost);renderer.domElement.removeEventListener('touchend',noGhostClick);el.classList.remove('canvas-gesture');
+   if(readout===ownReadout)readout=null;
    if(diagnostics){Reflect.deleteProperty(window,'atlasRendering');Reflect.deleteProperty(window,'atlasSettleCamera');}
    pickerMaterial.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();stopFrameObserver();themeObserver.disconnect();controls.dispose();markerGeometry.dispose();label.dispose();hover.remove();
    // Per-mount objects are gone. Catalogue resources move to the parking slot or are released.
