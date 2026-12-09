@@ -184,6 +184,8 @@ Software evidence (cloud container, Chromium with SwiftShader, emulated DPR 3.5 
 
 Send the screenshots; they will be transcribed into the table below.
 
+**Maintainer report (2026-12-09, APK `23fedb0` on the iQOO 13):** "the graphics look good". Recorded as given; Claude did not observe the device. The screenshot showed two UI issues, fixed on the same branch: the BodyParts3D credit pill was too large and covered part of the skull, and there was no graphics quality control on the viewer. No measured values (DPR, buffer, frame intervals, warmth) were reported, so the table below stays pending and A6 is not marked resolved.
+
 | Mode | Orientation | DPR | CSS canvas | Drawing buffer | % native | Effective (reason) | Median / p95 ms | Calls | Framebuffer MiB |
 |---|---|---|---|---|---|---|---|---|---|
 | Auto | portrait | pending | | | | | | | |

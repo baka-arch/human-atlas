@@ -33,6 +33,7 @@ import {useFavorites,toggleFavorite} from './favorites';
 import {HistoricalNotice} from './provenance-badge';
 import {LicenceNotices} from './licence-notices';
 import {GraphicsDetails} from './graphics-details';
+import {QualityQuick} from './quality-quick';
 import {EducationalUse,PrivacySummary} from './about-notices';
 import {ANATOMY_NOTICE,DEFAULT_VISIBLE,SYSTEMS,EXPLANATIONS,explanation,explanationRecord,type Atlas,type Concept,type SceneState,type SystemId,type View} from './anatomy';
 const Learning=lazy(()=>import('./learning'));
@@ -48,6 +49,7 @@ let catalogue:Atlas|null=null;
 export default function Home({onManageProfile}:{onManageProfile:()=>void}){
  const profile=useProfile();
  const [quality,setQuality]=useState<Quality>(readQuality);
+ const [qualityOpen,setQualityOpen]=useState(false);
  useEffect(()=>{try{writeStored('atlas-quality',quality);}catch{/* Storage can be unavailable in a WebView. */}},[quality]);
  const [chunks,setChunks]=useState<ChunkState[]>([]);
  const retryChunk=useRef<(index:number)=>void>(()=>{});
@@ -202,6 +204,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    if(about){setAbout(false);}
    else if(audio){setAudio(false);}
    else if(menu){setMenu(false);document.querySelector<HTMLElement>('.menu-trigger')?.focus();}
+   else if(qualityOpen){setQualityOpen(false);document.querySelector<HTMLElement>('.quality-quick')?.focus();}
    else if(viewsOpen){setViewsOpen(false);document.querySelector<HTMLElement>('.views-toggle')?.focus();}
    else if(learningActive.current){
     if(!mayLeaveStudy.current||mayLeaveStudy.current())closeLearning();
@@ -221,17 +224,18 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
   document.addEventListener('atlas-back',dismiss);
   window.addEventListener('keydown',escape);
   return ()=>{document.removeEventListener('atlas-back',dismiss);window.removeEventListener('keydown',escape);};
- },[about,menu,audio,viewsOpen,panel,details,section,fullscreen.active]);
+ },[about,menu,qualityOpen,audio,viewsOpen,panel,details,section,fullscreen.active]);
  // Android predictive Back: claim it while the dismissal chain above has something to do,
  // and name the surface it will close so that surface can follow the gesture.
- useBackClaim('studio',!!(about||audio||menu||viewsOpen||learning||fullscreen.active||details||panel||section!=='Explore'));
- const backState=useRef({about,audio,menu,viewsOpen,learning,fullscreen:fullscreen.active,details,panel});
- backState.current={about,audio,menu,viewsOpen,learning,fullscreen:fullscreen.active,details,panel};
+ useBackClaim('studio',!!(about||audio||menu||qualityOpen||viewsOpen||learning||fullscreen.active||details||panel||section!=='Explore'));
+ const backState=useRef({about,audio,menu,qualityOpen,viewsOpen,learning,fullscreen:fullscreen.active,details,panel});
+ backState.current={about,audio,menu,qualityOpen,viewsOpen,learning,fullscreen:fullscreen.active,details,panel};
  useBackPreview('studio',0,useCallback(()=>{
   const s=backState.current,q=(selector:string)=>document.querySelector<HTMLElement>(selector);
   if(s.about)return q('.about-sheet');
   if(s.audio)return q('.ambient-widget');
   if(s.menu)return q('.tools-menu');
+  if(s.qualityOpen)return null;
   if(s.viewsOpen)return q('.views-popover');
   // The examination asks before pausing and full screen restores the shell: no preview.
   if(s.learning||s.fullscreen)return null;
@@ -337,7 +341,7 @@ export default function Home({onManageProfile}:{onManageProfile:()=>void}){
    {resetButton}{!fullscreen.active&&fullscreenButton}
   </div>}
   </div>
-  <footer className="studio-footer">{!fullscreen.active&&<span className="stage-hint">{state.explode>.8?'Drag to pan':'Drag to orbit'} <b>·</b> Pinch to zoom <b>·</b> Tap to inspect</span>}<p className="model-credit"><span><span className="credit-long">Model: </span>BodyParts3D, CC BY 4.0</span><b>·</b><Button variant="ghost" aria-label="Source & credits" onClick={()=>{rememberOpener();closeOverlays();if(!fullscreen.active){setDetails(false);setPanel(null);}setAbout(true);}}><span className="credit-long">Source &amp; credits</span><span className="credit-short">Credits</span> <ArrowUpRight size={12}/></Button></p></footer>
+  <footer className="studio-footer"><QualityQuick value={quality} onChange={setQuality} open={qualityOpen} onOpenChange={setQualityOpen}/>{!fullscreen.active&&<span className="stage-hint">{state.explode>.8?'Drag to pan':'Drag to orbit'} <b>·</b> Pinch to zoom <b>·</b> Tap to inspect</span>}<p className="model-credit"><span className="credit-text"><span className="credit-long">Model: </span>BodyParts3D, CC BY 4.0</span><b>·</b><Button variant="ghost" aria-label="Source & credits" onClick={()=>{rememberOpener();closeOverlays();if(!fullscreen.active){setDetails(false);setPanel(null);}setAbout(true);}}><span className="credit-long">Source &amp; credits</span><span className="credit-short">Credits</span> <ArrowUpRight size={12}/></Button></p></footer>
   </>}
   {progress<100&&!error&&<div className="loading glass" role="status"><Activity size={18}/><div><strong>Preparing the anatomy</strong><span>{progress}% · {chunks.filter(s=>s==='pending').length} chunks pending · Loading {atlas?.parts.length.toLocaleString()??'2,234'} pieces</span>{chunks.map((status,i)=>status==='failed'&&<Button key={i} onClick={()=>retryChunk.current(i)}>Retry chunk {i+1}</Button>)}<div className="loading-track"><i style={{width:`${progress}%`}}/></div></div></div>}
   {error&&<div className="loading glass error" role="alert"><p>{error}</p>{!navigator.onLine&&<p className="offline-hint">You appear to be offline. Reconnect and select “Download for offline” to store the anatomy on this device.</p>}<Button variant="ghost" onClick={()=>location.reload()}>Reload viewer</Button></div>}

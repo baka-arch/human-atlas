@@ -349,6 +349,28 @@ html.night .studio .model-credit, html.night .studio .model-credit button { colo
 /* Landscape: the credit keeps clear of the control stack beside the inspector. */
 .studio[data-layout=landscape] .studio-footer { right: calc(var(--occ-right) + 44px + 2 * var(--edge)); }
 @media (pointer:coarse) { .studio .model-credit button { min-height: 44px; } }
+/* Quick graphics control: a 28px pill inside a 44px touch target, sharing the credit's row. */
+.studio .quality-quick { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 12px; border: 0; background: none; font-size: var(--text-label); font-weight: 500; color: var(--muted-foreground); white-space: nowrap; cursor: pointer; }
+.studio .quality-quick::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); }
+.studio .quality-quick[data-popup-open]::before { border-color: var(--ring); }
+html.night .studio .quality-quick { color: var(--muted-foreground); }
+.quality-menu { min-width: 200px; }
+.quality-menu [data-slot=dropdown-menu-radio-item] { min-height: 44px; }
+.quality-option { display: flex; flex-direction: column; line-height: 1.2; }
+.quality-option small { font-size: var(--text-label); color: var(--muted-foreground); }
+.studio[data-layout=desktop] .studio-footer { justify-content: flex-start; }
+.studio[data-layout=desktop] .studio-footer .model-credit { margin-left: auto; }
+/* Fine pointers keep the row at the credit's 34px height so the model frame does not shrink. */
+@media (pointer:fine) { .studio .quality-quick { min-height: 34px; } .studio .quality-quick::before { inset: 3px 0; } }
+/* Phones and short landscape: the credit becomes the same compact pill. The whole pill opens
+   Source & credits; the BodyParts3D and CC BY 4.0 text stays visible. */
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit { position: relative; isolation: isolate; min-height: 44px; padding: 0 32px 0 12px; border: 0; background: none; gap: 0; }
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); }
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit b,
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit .credit-short { display: none; }
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit button { position: absolute; inset: 0; min-height: 44px; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px 0 0; text-decoration: none; border-radius: var(--radius-pill); }
+.studio[data-layout=phone] .studio-footer { left: calc(var(--edge) + env(safe-area-inset-left)); justify-content: space-between; }
+.studio[data-layout=landscape] .studio-footer { gap: var(--space-2); }
 /* Drawers (search, disease and remedy indexes, repertory, favorites) never cover the credit:
    on desktop and tablet they open below it; on phones the credit moves above the tab bar. */
 .studio { --credit-h: 34px; }
