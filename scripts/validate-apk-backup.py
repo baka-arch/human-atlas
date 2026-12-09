@@ -36,12 +36,14 @@ def check_backup_rules(path):
     assert attr('allowBackup')==['false'],'packaged manifest must keep allowBackup=false: '+repr(attr('allowBackup'))
     assert not attr('backupAgent'),'packaged manifest must not declare a backup agent'
     resources=run('dump','resources',path)
+    # aapt2 prints either "resource 0x.. xml/name -> res/xml/name.xml type=XML" (newer build-tools)
+    # or the path on a following "() (file) res/... type=XML" line (older build-tools).
     files={}
     for block in re.split(r'\n(?=\s*resource 0x)',resources):
-        head=re.match(r'\s*resource (0x[0-9a-f]+) xml/(\w+)',block)
-        file=re.search(r'\(file\) (\S+) type=XML',block)
+        head=re.match(r'\s*resource (0x[0-9a-f]+) xml/(\w+)(?: -> (\S+))?',block)
+        file=head and (head.group(3) or (re.search(r'\(file\) (\S+)',block) or [None,None])[1])
         if head and file:
-            files[head.group(1)]=(head.group(2),file.group(1))
+            files[head.group(1)]=(head.group(2),file)
     def rules(name,expected):
         values=attr(name)
         assert len(values)==1 and values[0].startswith('@0x'),f'packaged manifest has no {name} reference'
@@ -57,7 +59,7 @@ def check_backup_rules(path):
     extraction=rules('dataExtractionRules','data_extraction_rules')
     assert 'E: cross-platform-transfer' not in extraction,'APK declares a cross-platform transfer'
     cloud,device=extraction.split('E: device-transfer',1)
-    assert 'E: cloud-backup' in cloud and re.search(r'disableIfNoEncryptionCapabilities="true"',cloud),'cloud-backup must require encryption'
+    assert 'E: cloud-backup' in cloud and re.search(r'disableIfNoEncryptionCapabilities=(?:"true"|true)\b',cloud),'cloud-backup must require encryption'
     excludes_everything(cloud.split('E: cloud-backup',1)[1],'cloud-backup')
     excludes_everything(device,'device-transfer')
     excludes_everything(rules('fullBackupContent','backup_rules'),'full-backup-content')
