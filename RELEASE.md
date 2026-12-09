@@ -8,14 +8,14 @@ This file is the procedure. The rules it relies on are not changed by it:
 
 - [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md): the two independent gates (strict content provenance and the maintainer's per-target authorization), the list of reviews still pending, and Vercel settings.
 - [ANDROID-BUILD.md](ANDROID-BUILD.md): toolchain, phone installation, release signing, key generation, key backup and `apksigner` verification.
-- [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the proposed `android-candidate` authorization for private signed-candidate testing. Accepted in principle by the maintainer on 2026-12-08, **not implemented**; a separate task will implement it.
+- [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the design of the private signed-candidate gate (option B, implemented on `feat/private-signed-candidate`). Approvals live in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default.
 
 ## Stages
 
 | Stage | Signed with | Who may install it | Gates | Status |
 | --- | --- | --- | --- | --- |
 | 1. Private debug build | Machine debug key | Maintainer's own devices | None (engineering build); `check-auth-artifact.py` and `validate-apk.py` by convention | In use |
-| 2. Private signed candidate | Permanent release key | Maintainer's own devices | Provenance, an authorization for that exact commit, signing | Blocked: needs the permanent key and either the candidate mechanism or a scoped `android` authorization |
+| 2. Private signed candidate | Permanent release key | Maintainer's own devices | Provenance, a candidate approval for that exact commit (RELEASE-CANDIDATES.json), clean source and inputs, signing | Blocked: no permanent key yet and no candidate approved |
 | 3. Public release | Permanent release key, same bytes as the accepted candidate | Anyone | Everything in RELEASE-AUTHORIZATION.md "Still pending" settled, `android` authorized | Not authorized |
 
 ## 1. Private debug builds
@@ -41,25 +41,34 @@ Device acceptance on each candidate build (record results in ANDROID-VALIDATION.
 
 ## 2. Private signed candidate
 
-A release-signed APK is technically the same as a public one, so building one is treated as a release step.
+A release-signed APK is technically the same as a public one, so building one is treated as a release step. It is built with `npm run android:candidate`, never with `npm run android:release`, and it never needs or changes the public `android` authorization.
 
 1. The maintainer generates the permanent key once, outside the repository, and backs it up (ANDROID-BUILD.md, "Generating the permanent key" and "Backup"). Record the certificate's SHA-256 fingerprint; it is public.
-2. Authorization for the candidate, chosen by the maintainer:
-   - **Until the candidate mechanism exists:** a reviewed maintainer commit sets `android` to `authorized` with a scope such as `"private signed candidate of <full sha>, maintainer devices only"`, and a follow-up commit returns it to `blocked` after the build (option A in the proposal). `test-release-gates.mjs` expectations change in the same commits.
-   - **After the proposal is implemented:** an `android-candidate` record pinned to the commit. Not available yet.
-3. Build with the signing settings in the environment or the properties file outside Git, never on the command line: `npm run android:release`.
-4. Verify before installing (ANDROID-BUILD.md, "Signing and verifying an APK"):
+2. The candidate commit `<X>` is merged into `docs/human-atlas-technical-audit` through a reviewed PR as usual.
+3. **Approval, in a later commit.** A commit cannot contain its own SHA, so the approval for `<X>` is added afterwards: the maintainer commits an entry to [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json) on the integration branch (directly or through a reviewed PR) and updates the expected list in `scripts/test-candidate-gate.mjs` in the same commit:
 
-   ```sh
-   BT="$ANDROID_HOME/build-tools/36.0.0"
-   "$BT/apksigner" verify --verbose --print-certs app-release.apk   # v2 and v3 verified, signer SHA-256 = recorded fingerprint
-   "$BT/aapt2" dump badging app-release.apk | head -1                # com.drriya.bhmsatlas, versionCode 1, versionName 0.1.0-alpha
-   python scripts/validate-apk.py app-release.apk
-   sha256sum app-release.apk
+   ```json
+   {"commit": "<full 40-character SHA of X>", "target": "android-candidate", "approvedBy": "Atul", "approvedOn": "2027-01-10",
+    "scope": "private signed candidate, maintainer devices only", "versionName": "0.1.0-alpha", "versionCode": 1}
    ```
 
-5. Export progress, uninstall the debug build (signature mismatch), install the candidate and repeat device acceptance. Test an update from one release-signed build to the next with a higher `versionCode`.
-6. Keep the candidate APK in access-controlled storage. If acceptance fails, delete it, fix, and repeat from a new commit.
+   The gate reads this file only at `origin/docs/human-atlas-technical-audit`, never from the commit being built, and only when that branch contains `<X>`. `approvedBy` must be listed under `approvers` both there and in `<X>` itself. Any malformed entry rejects the whole file. Removing the entry in a later commit revokes it.
+4. **Build from a fresh clone of the exact commit**, with the signing settings in the environment or the properties file outside Git (ANDROID-BUILD.md), never on the command line, and with no `ATLAS_*` pilot or `VITE_*` settings:
+
+   ```sh
+   git clone --branch docs/human-atlas-technical-audit https://github.com/baka-arch/human-atlas.git candidate && cd candidate
+   git checkout --detach <X>                     # origin/docs/human-atlas-technical-audit must already contain the approval
+   npm ci
+   npm run android:candidate
+   ```
+
+   The command stops unless strict provenance passes; HEAD is exactly the approved commit; the tree has no tracked change, no untracked file and no ignored file outside the build directories (for example no `.env*`); `node_modules` matches `package-lock.json`; `origin` is this repository; and the approval is valid. It then builds the web bundle and native assets, records a digest of the generated inputs for that commit, and runs `./gradlew :app:assembleRelease -PatlasReleaseChannel=candidate`. Gradle re-runs the same checks, rejects generated inputs that changed after the stamp, and requires release signing (`validateReleaseSigning`). Finally the APK is verified with `apksigner` (v2 and v3, one non-debug signer) and moved to `android/app/build/outputs/candidate/human-atlas-<version>-<sha12>-PRIVATE-CANDIDATE-DO-NOT-DISTRIBUTE.apk` with a `.apk.sha256` file and a `.record.json` (commit, approval, size, SHA-256, signer certificate SHA-256, acceptance pending). No release-signed APK is left under a neutral name. Nothing inside the APK is marked: the label is the file name, the record and the console banner, so that the accepted bytes can be published unchanged later.
+5. Verify before installing (also done by the command): `apksigner verify --verbose --print-certs` shows the recorded fingerprint, `aapt2 dump badging` shows `com.drriya.bhmsatlas`, versionCode and versionName, `python scripts/validate-apk.py <apk>`, `sha256sum -c <apk>.sha256`.
+6. Export progress, uninstall the debug build (signature mismatch), install the candidate and repeat device acceptance. Test an update from one release-signed build to the next with a higher `versionCode`.
+7. **Acceptance record.** Fill the "Signed candidates" table in ANDROID-VALIDATION.md (commit, SHA-256, bytes, signer fingerprint, device, Android and WebView versions, checks, result, date) and keep the `.record.json` with the APK. If acceptance fails, delete the APK, remove the approval in a later commit, fix and repeat from a new commit.
+8. Keep the candidate APK in access-controlled storage. Never upload it to CI, GitHub Releases, stores, chat or file sharing, and never rebuild it for publication.
+
+What does not unlock a candidate: an environment variable, a command-line flag, a file outside Git, a public authorization, a `-x` exclusion of a gate (Gradle refuses release tasks whose gates are missing), or the channel set in `gradle.properties` or `ORG_GRADLE_PROJECT_*` (refused; only `-P` on the command line selects it). What a candidate approval does not unlock: `npm run android:release`, direct Gradle release tasks without `-PatlasReleaseChannel=candidate`, `build:release`, `build:vercel` or the iOS copy hooks. Limits: the gate stops accidental and automated builds; a person with the signing key, the machine and Git write access could still forge local refs. The real controls are possession of the key and the reviewed approval commit on GitHub.
 
 ## 3. Checksums
 
@@ -68,6 +77,7 @@ Every APK handed to anyone, including the maintainer, is identified by commit an
 - Producer: `sha256sum <file>.apk > <file>.apk.sha256` on the build machine, recorded in HANDOFF.md (private builds) or the release notes (public builds).
 - Tester: `sha256sum -c <file>.apk.sha256` on Linux, `shasum -a 256 <file>.apk` on macOS, `Get-FileHash <file>.apk -Algorithm SHA256` in PowerShell. Compare all 64 characters.
 - Signature: `apksigner verify --print-certs` must show the published certificate fingerprint. A matching checksum proves the file is the one published; the certificate proves who signed it and that updates will install over it.
+- Candidates: the `.apk.sha256` and `.record.json` written by `npm run android:candidate` are the producer record. Copy commit, SHA-256, size and signer fingerprint into the ANDROID-VALIDATION.md "Signed candidates" table when acceptance is recorded.
 
 Debug builds from different machines have different checksums (debug keys and archive timestamps differ). Release builds are compared by checksum only against the published file, not rebuilt.
 
@@ -75,7 +85,7 @@ Debug builds from different machines have different checksums (debug keys and ar
 
 Only after the maintainer authorizes the `android` target for a specific commit, in a reviewed commit to RELEASE-AUTHORIZATION.json, with every pending item in RELEASE-AUTHORIZATION.md settled or explicitly waived in writing for the alpha.
 
-1. Publish the **same bytes** that passed signed-candidate acceptance; do not rebuild.
+1. Publish the **same bytes** that passed signed-candidate acceptance; do not rebuild. Copy the accepted candidate file to `human-atlas-0.1.0-alpha.apk` (renaming changes no byte), then check that `sha256sum` equals the SHA-256 in its `.record.json` and in the ANDROID-VALIDATION.md acceptance row, that `apksigner verify --print-certs` shows the recorded fingerprint, and that the commit in the record is the one the public `android` authorization names. Write the new `.sha256` file for the public name. The public `android` authorization is a separate maintainer commit to RELEASE-AUTHORIZATION.json; the candidate approval never stands in for it.
 2. Tag the accepted commit on the integration branch: `v0.1.0-alpha` (annotated, by the maintainer). The integration branch is intentionally separate from `main`; merging into `main` is a separate maintainer decision.
 3. Create a GitHub Release from that tag, marked **pre-release**, by the maintainer. Attach `human-atlas-0.1.0-alpha.apk` and `human-atlas-0.1.0-alpha.apk.sha256`. In the notes, copy the CHANGELOG.md section, the SHA-256 checksum, the signing certificate SHA-256 fingerprint, the minimum Android version (7.0, API 24), the privacy and educational notices (links to PRIVACY.md and DISCLAIMER.md) and the known limitations.
 4. Move the CHANGELOG.md section from "Unreleased" to the version and date in the same or a following commit, and update README.md's install section to point at the release.
@@ -93,6 +103,7 @@ node scripts/validate-provenance.mjs --release
 node scripts/test-release-gates.mjs
 node scripts/validate-release-authorization.mjs android   # fails until authorized, as intended
 node scripts/test-release-signing.mjs
+node scripts/test-candidate-gate.mjs        # --gradle with the Android toolchain
 node scripts/validate-licenses.mjs --built
 node scripts/test-licence-notices.mjs
 ```
@@ -101,4 +112,4 @@ and confirm all six hosted CI jobs (`validate`, `explorer`, `presentation`, `cli
 
 ## What no one other than the maintainer does
 
-Changing RELEASE-AUTHORIZATION.json, generating or handling the permanent key, tagging, creating a GitHub Release, uploading an APK anywhere, deploying the web build, or merging into `main`.
+Changing RELEASE-AUTHORIZATION.json or RELEASE-CANDIDATES.json, generating or handling the permanent key, tagging, creating a GitHub Release, uploading an APK anywhere, deploying the web build, or merging into `main`.

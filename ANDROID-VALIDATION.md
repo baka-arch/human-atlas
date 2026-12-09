@@ -186,6 +186,8 @@ Send the screenshots; they will be transcribed into the table below.
 
 **Maintainer report (2026-12-09, APK `23fedb0` on the iQOO 13):** "the graphics look good". Recorded as given; Claude did not observe the device. The screenshot showed two UI issues, fixed on the same branch: the BodyParts3D credit pill was too large and covered part of the skull, and there was no graphics quality control on the viewer. No measured values (DPR, buffer, frame intervals, warmth) were reported, so the table below stays pending and A6 is not marked resolved.
 
+**Maintainer report (2026-12-09, APK `43bfaed` on the iQOO 13):** seven physical-device checks passed. Recorded as given: the checks were not itemised, Claude did not observe the device, and no measurements were reported. The APK was the private debug build `app-debug-43bfaed.apk` (commit `43bfaedde66a688b92abee79db3d3b025364c5a0`, 38,141,570 bytes, SHA-256 `429775419395c788168c7b934f034c3ff276435ead9ae57b71dd10cb59f13634`), which added the compact BodyParts3D credit and the quick graphics control. The quantitative A6 rows below remain pending, so A6 is still not marked measured.
+
 | Mode | Orientation | DPR | CSS canvas | Drawing buffer | % native | Effective (reason) | Median / p95 ms | Calls | Framebuffer MiB |
 |---|---|---|---|---|---|---|---|---|---|
 | Auto | portrait | pending | | | | | | | |
@@ -195,3 +197,11 @@ Send the screenshots; they will be transcribed into the table below.
 | Ultra | portrait / landscape | pending | | | | | | | |
 
 Interpretation: Auto staying at Balanced with a median under about 17 ms (60 Hz) or 9 ms (120 Hz) means the sharper default costs no smoothness; Auto dropping to Low ("Sustained slow draws") during normal use, a warm phone, or a visibly softer landscape body would mean more work is needed (for example a settled full-resolution redraw after interaction). WebGL context loss and restoration are covered only by the software rendering suite.
+
+## Signed candidates
+
+Private release-signed candidates built with `npm run android:candidate` (RELEASE.md, section 2). One row per candidate, filled by the maintainer from the candidate's `.record.json` and the device check. A row is the acceptance record that a later public release must match byte for byte (same SHA-256 and signer fingerprint). Debug-build results above do not count as candidate acceptance.
+
+| Commit | Approval commit | APK SHA-256 | Bytes | Signer certificate SHA-256 | Device, Android, WebView | Checks (RELEASE.md device acceptance) | Upgrade test | Result | Date |
+|---|---|---|---|---|---|---|---|---|---|
+| none yet | | | | | | | | | |
