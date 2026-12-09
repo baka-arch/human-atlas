@@ -15,7 +15,8 @@ import {createHash, randomBytes} from 'node:crypto';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {APPROVAL_REF, LEDGER, CandidateError, finalize, gradleGate, parseLedger, stamp, verify} from './release-candidate.mjs';
+import {APPROVAL_BRANCHES, LEDGER, CandidateError, approvalRef, checkLockfile, fetchApproval, finalize, gradleGate, install, parseLedger, stamp, verify} from './release-candidate.mjs';
+const APPROVAL_REF = approvalRef('docs/human-atlas-technical-audit');
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim();
 const read = file => readFileSync(join(root, file), 'utf8');
@@ -27,12 +28,14 @@ const ledger = parseLedger(read(LEDGER), 'checkout');
 // Changing this list is the maintainer's decision, made in the same reviewed commit as the approval itself.
 assert.deepEqual(ledger.approvals, [], 'private candidates stay blocked by default: no approvals in this checkout');
 assert.deepEqual(ledger.approvers, ['Atul'], 'only the maintainer approves candidates');
+assert.equal(ledger.approvalBranch, 'docs/human-atlas-technical-audit', 'approvals come from the integration branch until a reviewed move to main');
+assert.deepEqual(APPROVAL_BRANCHES, ['docs/human-atlas-technical-audit', 'main'], 'only the integration branch or main can hold approvals');
 const authorization = JSON.parse(read('RELEASE-AUTHORIZATION.json'));
 assert.deepEqual(Object.keys(authorization.targets).sort(), ['android', 'ios', 'web'], 'candidates have no public authorization record');
 for (const target of ['web', 'android', 'ios']) assert.equal(authorization.targets[target].status, 'blocked', target + ' stays blocked');
 const scripts = JSON.parse(read('package.json')).scripts;
 const candidate = scripts['android:candidate'];
-const order = ['validate-provenance.mjs --release', 'release-candidate.mjs verify', 'vite build', 'cap sync android', 'release-candidate.mjs stamp',
+const order = ['validate-provenance.mjs --release', 'release-candidate.mjs install', 'release-candidate.mjs fetch', 'release-candidate.mjs verify', 'vite build', 'cap sync android', 'release-candidate.mjs stamp',
   ':app:assembleRelease -PatlasReleaseChannel=candidate', 'release-candidate.mjs finalize'].map(step => candidate.indexOf(step));
 assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), 'android:candidate runs provenance, approval, build, stamp, Gradle and finalize in order');
 assert.doesNotMatch(candidate, /validate-release-authorization/, 'android:candidate does not touch the public authorization');
@@ -44,6 +47,32 @@ assert.match(gradle, /task\.dependsOn\(provenanceGate, channelGate\)/);
 assert.match(gradle, /gradle\.taskGraph\.whenReady/, 'excluded gates are detected');
 assert.doesNotMatch(read('scripts/release-candidate.mjs'), /RELEASE-AUTHORIZATION\.json'|process\.env\.ATLAS_CANDIDATE|argv\.includes\('--(force|allow)/, 'no override path in the candidate gate');
 ok('static: no approvals by default, maintainer-only approvers, public targets blocked, command order and Gradle wiring');
+
+// Lockfile trust: npm ci can only verify registry tarballs with sha512 integrity.
+const lockfile = JSON.parse(read('package-lock.json'));
+checkLockfile(lockfile);
+const lockCase = (label, change) => {
+  const copy = structuredClone(lockfile);
+  const [name] = Object.keys(copy.packages).filter(Boolean);
+  change(copy.packages[name], copy);
+  assert.throws(() => checkLockfile(copy), CandidateError, label);
+  ok('lockfile: ' + label);
+};
+lockCase('missing integrity fails', entry => { delete entry.integrity; });
+lockCase('sha1 integrity fails', entry => { entry.integrity = 'sha1-abc='; });
+lockCase('git dependency fails', entry => { entry.resolved = 'git+ssh://git@github.com/x/y.git#abc'; });
+lockCase('non-registry tarball fails', entry => { entry.resolved = 'https://example.invalid/pkg.tgz'; });
+lockCase('linked package fails', entry => { entry.link = true; });
+lockCase('lockfile version 1 fails', (entry, copy) => { copy.lockfileVersion = 1; });
+// Ledger: the approval branch is part of the reviewed schema.
+const base = {policy: 'x', approvalBranch: 'docs/human-atlas-technical-audit', approvers: ['Atul'], approvals: []};
+parseLedger(JSON.stringify({...base, approvalBranch: 'main'}), 'unit');
+for (const [label, value] of [['feature branch', 'feature/x'], ['remote-qualified ref', 'origin/main'], ['missing', undefined]]) {
+  const copy = {...base, approvalBranch: value};
+  if (value === undefined) delete copy.approvalBranch;
+  assert.throws(() => parseLedger(JSON.stringify(copy), 'unit'), CandidateError);
+  ok('ledger: approvalBranch ' + label + ' fails');
+}
 
 // ---- Temporary clone with fixture approvals ----------------------------------------------------------------
 if (spawnSync('git', ['status', '--porcelain', '--untracked-files=no'], {cwd: root, encoding: 'utf8'}).stdout.trim())
@@ -58,34 +87,61 @@ const refuses = (fn, pattern, label) => {
 const passes = (fn, label) => { const result = fn(); ok(label); return result; };
 const env = {PATH: process.env.PATH, HOME: process.env.HOME};
 let gradleUsed = false;
+let modulesProbe = null;
 try {
   execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', root, clone]);
   const head = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
   g(['checkout', '-q', '--detach', head]);
   g(['remote', 'set-url', 'origin', 'https://github.com/baka-arch/human-atlas.git']);
+  // Start from no approval refs at all; the clone copies whatever branches the source checkout has.
+  for (const branch of APPROVAL_BRANCHES) spawnSync('git', ['update-ref', '-d', approvalRef(branch)], {cwd: clone});
   symlinkSync(join(root, 'node_modules'), join(clone, 'node_modules'));
   const version = {versionName: gradle.match(/versionName "([^"]+)"/)[1], versionCode: Number(gradle.match(/versionCode (\d+)/)[1])};
   const entry = (commit, extra = {}) => ({commit, target: 'android-candidate', approvedBy: 'Atul', approvedOn: '2026-12-09', scope: 'fixture: maintainer devices only', ...version, ...extra});
   const commitEnv = {...process.env, GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid'};
   // An approval commit: the ledger text committed on top of `parent` (or with no parent), pointed to by APPROVAL_REF.
-  const approve = (text, parent = head) => {
+  const approve = (text, parent = head, {ref = APPROVAL_REF, fetch = true, from = head} = {}) => {
     const index = join(work, 'index');
     const blob = g(['hash-object', '-w', '--stdin'], {input: typeof text === 'string' ? text : JSON.stringify(text)});
     const genv = {...commitEnv, GIT_INDEX_FILE: index};
-    execFileSync('git', ['read-tree', head], {cwd: clone, env: genv});
+    execFileSync('git', ['read-tree', from], {cwd: clone, env: genv});
     execFileSync('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},${LEDGER}`], {cwd: clone, env: genv});
     const tree = execFileSync('git', ['write-tree'], {cwd: clone, env: genv, encoding: 'utf8'}).trim();
     rmSync(index, {force: true});
     const commit = execFileSync('git', ['commit-tree', tree, ...(parent ? ['-p', parent] : []), '-m', 'fixture approval'], {cwd: clone, env: commitEnv, encoding: 'utf8'}).trim();
-    g(['update-ref', APPROVAL_REF, commit]);
+    g(['update-ref', ref, commit]);
+    // The fetch step's record, as if GitHub's tip were this commit (module call; the CLI always asks GitHub).
+    if (fetch) fetchApproval(clone, {env, remoteTip: commit});
     return commit;
   };
-  const ledgerWith = (approvals, approvers = ['Atul']) => ({policy: 'fixture', approvers, approvals});
+  const ledgerWith = (approvals, approvers = ['Atul'], approvalBranch = 'docs/human-atlas-technical-audit') => ({policy: 'fixture', approvalBranch, approvers, approvals});
   const check = (options = {}) => verify({root: clone, env, ...options});
+  const recordInstall = () => install(clone, {env, npm: false});
 
-  // Default and missing approvals.
+  // Dependencies: the install record is required and must match the installed contents.
   g(['update-ref', APPROVAL_REF, head]);
+  refuses(check, /fresh dependency install record is missing/, 'missing fresh-install record fails');
+  recordInstall();
+  const installFile = join(clone, 'android/app/build/candidate/install.json');
+  const installed = readFileSync(installFile, 'utf8');
+  writeFileSync(installFile, installed.replace(head, '3'.repeat(40)));
+  refuses(check, /not freshly installed for this commit/, 'install record for another commit fails');
+  writeFileSync(installFile, installed);
+
+  // Approval ref trust: compared with GitHub, unchanged since, fresh.
+  refuses(check, /record of fetching .* is missing/, 'approval ref never compared with GitHub fails');
+  refuses(() => fetchApproval(clone, {env, remoteTip: '4'.repeat(40)}), /differs from GitHub/, 'stale or locally modified approval ref (differs from GitHub) fails');
+  fetchApproval(clone, {env, remoteTip: head});
   refuses(check, /no android-candidate approval/, 'default: integration tip without an approval is blocked');
+  refuses(() => check({now: Date.now() + 3 * 3600e3}), /not compared with GitHub in the last two hours/, 'approval ref compared more than two hours ago fails');
+  g(['update-ref', APPROVAL_REF, approve(ledgerWith([entry(head)]), head, {fetch: false})]);
+  refuses(check, /changed after it was compared with GitHub/, 'approval ref moved after the GitHub comparison fails');
+  g(['config', 'url./tmp/elsewhere/.insteadOf', 'https://github.com/baka-arch/']);
+  refuses(check, /redirects origin away from GitHub/, 'url.insteadOf redirect of origin fails');
+  g(['config', '--unset', 'url./tmp/elsewhere/.insteadOf']);
+  g(['config', 'url.git@github.com:.insteadOf', 'https://github.com/']);
+  refuses(check, /changed after it was compared/, 'an SSH rewrite to GitHub itself is allowed (fails only on the next check)');
+  g(['config', '--unset', 'url.git@github.com:.insteadOf']);
   g(['update-ref', '-d', APPROVAL_REF]);
   refuses(check, /is missing/, 'missing approval ref fails');
   approve(ledgerWith([]));
@@ -102,6 +158,8 @@ try {
   refuses(check, /not a candidate approver/, 'approver added only by the approval commit fails');
   approve(ledgerWith([entry(head, {versionCode: version.versionCode + 1})]));
   refuses(check, /approval is for/, 'approval for another version fails');
+  approve(ledgerWith([entry(head)], ['Atul'], 'main'));
+  refuses(check, /names approvalBranch main, but HEAD names/, 'approval ledger naming another branch than HEAD fails');
 
   // Malformed ledgers fail closed.
   const malformed = {
@@ -116,7 +174,7 @@ try {
     'string versionCode': ledgerWith([entry(head, {versionCode: String(version.versionCode)})]),
     'extra approval key': ledgerWith([{...entry(head), status: 'authorized'}]),
     'duplicate approval': ledgerWith([entry(head), entry(head)]),
-    'approvals not a list': {policy: 'x', approvers: ['Atul'], approvals: {[head]: entry(head)}},
+    'approvals not a list': {policy: 'x', approvalBranch: 'docs/human-atlas-technical-audit', approvers: ['Atul'], approvals: {[head]: entry(head)}},
   };
   for (const [label, text] of Object.entries(malformed)) {
     approve(text);
@@ -127,6 +185,21 @@ try {
   const approval = approve(ledgerWith([entry('1'.repeat(40)), entry(head)]));
   const result = passes(check, 'valid approval for the exact commit passes');
   assert.equal(result.approvalCommit, approval);
+
+  // Moving the approval branch to main: a reviewed commit M switches approvalBranch; M and later commits are
+  // approved on main, earlier commits keep their docs/ approvals and records.
+  const moved = approve(ledgerWith([], ['Atul'], 'main'), head, {ref: 'refs/fixture/moved', fetch: false});
+  g(['checkout', '-q', '--detach', moved]);
+  recordInstall();
+  refuses(check, /refs\/remotes\/origin\/main is missing/, 'after the move, a docs/ approval is not consulted for new commits');
+  approve(ledgerWith([entry(moved)], ['Atul'], 'main'), moved, {ref: approvalRef('main'), from: moved});
+  assert.equal(passes(check, 'after the move, an approval on main for the exact commit passes').branch, 'main');
+  approve(ledgerWith([entry(moved)]), moved, {ref: approvalRef('main'), from: moved});
+  refuses(check, /names approvalBranch docs\/human-atlas-technical-audit, but HEAD names main/, 'after the move, main carrying the old approvalBranch fails');
+  g(['checkout', '-q', '--detach', head]);
+  recordInstall();
+  approve(ledgerWith([entry('1'.repeat(40)), entry(head)]));
+  passes(check, 'the earlier commit still verifies against docs/ after main was added');
 
   // Dirty trees and unexpected inputs.
   const readme = join(clone, 'README.md');
@@ -159,9 +232,29 @@ try {
   hidden.packages[someName] = {...hidden.packages[someName], version: '0.0.0-tampered'};
   writeFileSync(join(fakeModules, '.package-lock.json'), JSON.stringify(hidden));
   refuses(check, /does not match package-lock/, 'node_modules that differ from the lockfile fail');
+  // Installed contents, not only lockfile metadata: any changed, added or removed file is refused.
+  writeFileSync(join(fakeModules, '.package-lock.json'), readFileSync(join(root, 'node_modules/.package-lock.json')));
+  mkdirSync(join(fakeModules, 'fixture-pkg'));
+  writeFileSync(join(fakeModules, 'fixture-pkg/index.js'), 'module.exports = 1;\n');
+  recordInstall();
+  passes(check, 'recorded node_modules contents pass');
+  writeFileSync(join(fakeModules, 'fixture-pkg/index.js'), 'module.exports = 2;\n');
+  refuses(check, /node_modules changed after the fresh install/, 'a modified dependency file fails');
+  writeFileSync(join(fakeModules, 'fixture-pkg/index.js'), 'module.exports = 1;\n');
+  writeFileSync(join(fakeModules, 'fixture-pkg/extra.js'), '');
+  refuses(check, /node_modules changed after the fresh install/, 'an added dependency file fails');
+  unlinkSync(join(fakeModules, 'fixture-pkg/extra.js'));
+  mkdirSync(join(fakeModules, 'fixture-pkg/build'));
+  writeFileSync(join(fakeModules, 'fixture-pkg/build/out.js'), '');
+  refuses(check, /node_modules changed after the fresh install/, 'a build directory is only skipped inside a Gradle project');
+  writeFileSync(join(fakeModules, 'fixture-pkg/build.gradle'), '');
+  recordInstall();
+  writeFileSync(join(fakeModules, 'fixture-pkg/build/out2.js'), '');
+  passes(check, 'Gradle output inside a Capacitor Android project is not a dependency input');
   rmSync(fakeModules, {recursive: true});
   refuses(check, /node_modules is missing/, 'missing node_modules fails');
   symlinkSync(join(root, 'node_modules'), join(clone, 'node_modules'));
+  recordInstall();
 
   // Candidate approval never satisfies a public target.
   for (const target of ['web', 'android', 'ios']) {
@@ -214,6 +307,7 @@ try {
       return {status: run.status, output};
     };
     const releaseApk = join(clone, 'android/app/build/outputs/apk/release');
+    modulesProbe = join(clone, 'node_modules', 'candidate-gate-probe.txt');
     const candidateRun = (label, pattern, extra = signing, args = [':app:assembleRelease', '-PatlasReleaseChannel=candidate']) => {
       const run = gradlew(args, extra);
       assert.notEqual(run.status, 0, label + ' must fail:\n' + run.output.slice(-2000));
@@ -270,7 +364,13 @@ try {
     candidateRun('default (no approval) fails', /no android-candidate approval/);
     approve('{ malformed');
     candidateRun('malformed approval fails', /not valid JSON/);
+    approve(ledgerWith([entry(head)]), head, {fetch: false});
+    candidateRun('approval ref moved after the GitHub comparison fails', /changed after it was compared with GitHub/);
     g(['update-ref', APPROVAL_REF, valid]);
+    fetchApproval(clone, {env, remoteTip: valid});
+    writeFileSync(modulesProbe, 'added after install');
+    candidateRun('dependency contents changed after the fresh install fail', /node_modules changed after the fresh install/);
+    unlinkSync(modulesProbe);
     writeFileSync(readme, original + '\nchange\n');
     candidateRun('dirty checkout fails', /not clean/);
     writeFileSync(readme, original);
@@ -281,28 +381,52 @@ try {
     candidateRun('pilot sign-in setting fails', /unset these build settings/, {...signing, ATLAS_AUTH_HOST: 'pilot.example.org'});
 
     if (process.argv.includes('--package')) {
-      // A real copy: Vite and the notices check resolve packages by real path, which a symlink moves outside the clone.
+      // The real command first: a fresh npm ci and a real fetch of the integration branch from GitHub, whose
+      // ledger has no approval for this fixture commit, so it must stop before building anything.
       unlinkSync(join(clone, 'node_modules'));
-      cpSync(join(root, 'node_modules'), join(clone, 'node_modules'), {recursive: true, verbatimSymlinks: true});
-      const build = spawnSync('npm', ['run', 'android:candidate'], {cwd: clone, env: {...base, ...signing}, encoding: 'utf8'});
-      const output = (build.stdout || '') + (build.stderr || '');
-      assert.ok(!output.includes(password), 'build output contains a password');
-      assert.equal(build.status, 0, output.slice(-4000));
+      const real = spawnSync('npm', ['run', 'android:candidate'], {cwd: clone, env: {...base, ...signing}, encoding: 'utf8'});
+      const realOutput = (real.stdout || '') + (real.stderr || '');
+      assert.ok(!realOutput.includes(password), 'build output contains a password');
+      assert.notEqual(real.status, 0, 'the real integration branch must not approve a fixture commit');
+      assert.match(realOutput, /Fresh dependency install recorded/, realOutput.slice(-3000));
+      assert.match(realOutput, /the local approval ref matches/, realOutput.slice(-3000));
+      assert.match(realOutput, /not on docs\/human-atlas-technical-audit|no android-candidate approval/, realOutput.slice(-3000));
+      assert.ok(!existsSync(join(clone, 'dist/index.html')), 'nothing is built before the approval check');
+      ok('package: npm run android:candidate does a fresh npm ci, compares the approval ref with GitHub and stops without an approval');
+
+      // Then the remaining steps of the same command against a fixture approval (fetch record from the fixture).
+      approve(ledgerWith([entry(head)]));
+      const step = (command, args, cwd = clone) => {
+        const run = spawnSync(command, args, {cwd, env: {...base, ...signing}, encoding: 'utf8'});
+        const output = (run.stdout || '') + (run.stderr || '');
+        assert.ok(!output.includes(password), 'build output contains a password');
+        assert.equal(run.status, 0, `${command} ${args.join(' ')}:\n` + output.slice(-4000));
+        return output;
+      };
+      step(process.execPath, ['scripts/release-candidate.mjs', 'verify']);
+      step(join(clone, 'node_modules/.bin/vite'), ['build']);
+      step(join(clone, 'node_modules/.bin/cap'), ['sync', 'android']);
+      step(process.execPath, ['scripts/release-candidate.mjs', 'stamp']);
+      step('./gradlew', [':app:assembleRelease', '-PatlasReleaseChannel=candidate', '--console=plain'], join(clone, 'android'));
+      const output = step(process.execPath, ['../scripts/release-candidate.mjs', 'finalize'], join(clone, 'android'));
       assert.match(output, /PRIVATE CANDIDATE — DO NOT DISTRIBUTE/);
       const outDir = join(clone, 'android/app/build/outputs/candidate');
       const name = `human-atlas-${version.versionName}-${head.slice(0, 12)}-PRIVATE-CANDIDATE-DO-NOT-DISTRIBUTE`;
       const record = JSON.parse(readFileSync(join(outDir, name + '.record.json'), 'utf8'));
       const bytes = readFileSync(join(outDir, name + '.apk'));
       assert.equal(record.commit, head);
+      assert.equal(record.approvalBranch, 'docs/human-atlas-technical-audit');
+      assert.match(record.dependencies.nodeModulesSha256, /^[0-9a-f]{64}$/);
       assert.equal(record.apk.sha256, createHash('sha256').update(bytes).digest('hex'));
       assert.equal(readFileSync(join(outDir, name + '.apk.sha256'), 'utf8'), `${record.apk.sha256}  ${name}.apk\n`);
       assert.match(record.signerCertificateSha256, /^[0-9a-f]{64}$/);
       assert.ok(!existsSync(join(releaseApk, 'app-release.apk')), 'no release-signed APK is left under a neutral name');
-      ok(`package: npm run android:candidate built ${name}.apk (${bytes.length} bytes, sha256 ${record.apk.sha256.slice(0, 12)}…, throwaway signer ${record.signerCertificateSha256.slice(0, 12)}…), deleted with the clone`);
+      ok(`package: the same steps with a fixture approval built ${name}.apk (${bytes.length} bytes, sha256 ${record.apk.sha256.slice(0, 12)}…, throwaway signer ${record.signerCertificateSha256.slice(0, 12)}…), deleted with the clone`);
     }
   }
   console.log(`Candidate gate checks passed (${cases.length}):\n  ` + cases.join('\n  '));
 } finally {
   if (gradleUsed) spawnSync('./gradlew', ['--stop'], {cwd: join(clone, 'android'), stdio: 'ignore'});
+  if (modulesProbe) rmSync(modulesProbe, {force: true});
   rmSync(work, {recursive: true, force: true});
 }

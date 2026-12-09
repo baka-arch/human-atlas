@@ -52,7 +52,7 @@ A release-signed APK is technically the same as a public one, so building one is
     "scope": "private signed candidate, maintainer devices only", "versionName": "0.1.0-alpha", "versionCode": 1}
    ```
 
-   The gate reads this file only at `origin/docs/human-atlas-technical-audit`, never from the commit being built, and only when that branch contains `<X>`. `approvedBy` must be listed under `approvers` both there and in `<X>` itself. Any malformed entry rejects the whole file. Removing the entry in a later commit revokes it.
+   The gate reads this file only at `origin/<approvalBranch>` (today `docs/human-atlas-technical-audit`, named by `<X>`'s own copy of the file), never from the commit being built, and only when that branch contains `<X>`. The approval commit must name the same `approvalBranch`. `approvedBy` must be listed under `approvers` both there and in `<X>` itself. Any malformed entry rejects the whole file. Removing the entry in a later commit revokes it.
 4. **Build from a fresh clone of the exact commit**, with the signing settings in the environment or the properties file outside Git (ANDROID-BUILD.md), never on the command line, and with no `ATLAS_*` pilot or `VITE_*` settings:
 
    ```sh
@@ -62,13 +62,56 @@ A release-signed APK is technically the same as a public one, so building one is
    npm run android:candidate
    ```
 
-   The command stops unless strict provenance passes; HEAD is exactly the approved commit; the tree has no tracked change, no untracked file and no ignored file outside the build directories (for example no `.env*`); `node_modules` matches `package-lock.json`; `origin` is this repository; and the approval is valid. It then builds the web bundle and native assets, records a digest of the generated inputs for that commit, and runs `./gradlew :app:assembleRelease -PatlasReleaseChannel=candidate`. Gradle re-runs the same checks, rejects generated inputs that changed after the stamp, and requires release signing (`validateReleaseSigning`). Finally the APK is verified with `apksigner` (v2 and v3, one non-debug signer) and moved to `android/app/build/outputs/candidate/human-atlas-<version>-<sha12>-PRIVATE-CANDIDATE-DO-NOT-DISTRIBUTE.apk` with a `.apk.sha256` file and a `.record.json` (commit, approval, size, SHA-256, signer certificate SHA-256, acceptance pending). No release-signed APK is left under a neutral name. Nothing inside the APK is marked: the label is the file name, the record and the console banner, so that the accepted bytes can be published unchanged later.
+   The command stops unless every step passes, in this order:
+
+   - **Source.** Strict provenance; HEAD is a full commit SHA; no tracked change, no untracked file and no ignored file outside the build directories and `tsconfig.tsbuildinfo` (for example no `.env*`); no `ATLAS_*` pilot or `VITE_*` setting; `remote.origin.url` is this repository and no `url.*.insteadOf` rewrite sends it anywhere but GitHub.
+   - **Dependencies (`install`).** Every `package-lock.json` entry resolves to `registry.npmjs.org` with a sha512 `integrity`; then `npm ci --ignore-scripts` reinstalls `node_modules` from scratch, so npm checks every tarball against the reviewed lockfile and no package install script runs. The script records the commit, the lockfile hash and a content digest of every file in `node_modules`.
+   - **Approval ref (`fetch`).** `git fetch origin <approvalBranch>` and `git ls-remote` must agree: the local `origin/<approvalBranch>` must equal GitHub's tip at that moment. The script records it.
+   - **Approval (`verify`).** The install record matches this commit, lockfile and the current `node_modules` contents; the approval ref is the one compared with GitHub, unchanged since, compared less than two hours ago; HEAD is an ancestor of it; and its RELEASE-CANDIDATES.json has a valid approval for exactly HEAD.
+
+   It then builds the web bundle and native assets, records a digest of the generated inputs for that commit (`stamp`), and runs `./gradlew :app:assembleRelease -PatlasReleaseChannel=candidate`. Gradle re-runs every `verify` check (dependency contents, approval ref, approval), rejects generated inputs that changed after the stamp, and requires release signing (`validateReleaseSigning`). Finally the APK is verified with `apksigner` (v2 and v3, one non-debug signer) and moved to `android/app/build/outputs/candidate/human-atlas-<version>-<sha12>-PRIVATE-CANDIDATE-DO-NOT-DISTRIBUTE.apk` with a `.apk.sha256` file and a `.record.json` (commit, approval branch and commit, lockfile and `node_modules` digests, size, SHA-256, signer certificate SHA-256, acceptance pending). No release-signed APK is left under a neutral name. Nothing inside the APK is marked: the label is the file name, the record and the console banner, so that the accepted bytes can be published unchanged later.
 5. Verify before installing (also done by the command): `apksigner verify --verbose --print-certs` shows the recorded fingerprint, `aapt2 dump badging` shows `com.drriya.bhmsatlas`, versionCode and versionName, `python scripts/validate-apk.py <apk>`, `sha256sum -c <apk>.sha256`.
 6. Export progress, uninstall the debug build (signature mismatch), install the candidate and repeat device acceptance. Test an update from one release-signed build to the next with a higher `versionCode`.
 7. **Acceptance record.** Fill the "Signed candidates" table in ANDROID-VALIDATION.md (commit, SHA-256, bytes, signer fingerprint, device, Android and WebView versions, checks, result, date) and keep the `.record.json` with the APK. If acceptance fails, delete the APK, remove the approval in a later commit, fix and repeat from a new commit.
 8. Keep the candidate APK in access-controlled storage. Never upload it to CI, GitHub Releases, stores, chat or file sharing, and never rebuild it for publication.
 
-What does not unlock a candidate: an environment variable, a command-line flag, a file outside Git, a public authorization, a `-x` exclusion of a gate (Gradle refuses release tasks whose gates are missing), or the channel set in `gradle.properties` or `ORG_GRADLE_PROJECT_*` (refused; only `-P` on the command line selects it). What a candidate approval does not unlock: `npm run android:release`, direct Gradle release tasks without `-PatlasReleaseChannel=candidate`, `build:release`, `build:vercel` or the iOS copy hooks. Limits: the gate stops accidental and automated builds; a person with the signing key, the machine and Git write access could still forge local refs. The real controls are possession of the key and the reviewed approval commit on GitHub.
+What does not unlock a candidate: an environment variable, a command-line flag, a file outside Git, a public authorization, a `-x` exclusion of a gate (Gradle refuses release tasks whose gates are missing), or the channel set in `gradle.properties` or `ORG_GRADLE_PROJECT_*` (refused; only `-P` on the command line selects it). What a candidate approval does not unlock: `npm run android:release`, direct Gradle release tasks without `-PatlasReleaseChannel=candidate`, `build:release`, `build:vercel` or the iOS copy hooks.
+
+### Trust boundary
+
+What the gate trusts, and what it does not:
+
+| Input | Trusted because | Not trusted |
+| --- | --- | --- |
+| Source of `<X>` | Exact commit, clean tree, reviewed on the integration branch (ancestor of the approval commit) | Uncommitted, untracked or unexpected ignored files |
+| Dependencies | The reviewed `package-lock.json` (registry URLs, sha512 integrity), `npm ci` integrity checking, the npm registry | An existing `node_modules`, install scripts, git/file/link dependencies, anything changed after the install (content digest re-checked by Gradle) |
+| Approval | RELEASE-CANDIDATES.json at GitHub's tip of the approval branch, fetched over HTTPS or SSH from `github.com/baka-arch/human-atlas` just before the build | A local remote-tracking ref that differs from GitHub, was moved after the comparison or was compared more than two hours earlier; approvals inside `<X>` itself |
+| Who approved | GitHub's branch protection on the approval branch (below) and `approvers` in both `<X>` and the approval commit | The `approvedBy` text on its own: Git authorship is not authenticated |
+| Signing | The keystore outside the repository and its passwords in the environment or an ignored file | `-P` properties, keystores inside the checkout |
+
+The gate stops accidental, stale and automated builds. It is not a defence against the build machine itself: someone who controls that machine, the signing key and its passwords can edit the local records or sign by hand. Key custody, the build machine and GitHub's protection of the approval branch are the real controls.
+
+### Required GitHub settings for the approval branch (maintainer)
+
+The approval is only as trustworthy as the branch it is read from. As checked on 2026-12-09, `docs/human-atlas-technical-audit` has **no branch protection**, so any account with write access could push an approval. Before the first real candidate, in GitHub → Settings → Branches (or Rules → Rulesets), protect `docs/human-atlas-technical-audit` (and later `main`, see below):
+
+1. Require a pull request before merging; require the six status checks (`validate`, `explorer`, `presentation`, `clinical`, `security`, `android`) and an up-to-date branch.
+2. Block force pushes and deletion, so an approved commit can never disappear from the branch's history.
+3. Restrict who can push or merge to the maintainer (keep write access to the repository limited to the maintainer).
+4. Optionally require signed commits, and add a CODEOWNERS entry for `RELEASE-CANDIDATES.json`, `RELEASE-AUTHORIZATION.json`, `scripts/release-candidate.mjs`, `scripts/validate-release-authorization.mjs` and `android/app/*.gradle` once a second reviewer exists (a single maintainer cannot approve their own pull request).
+
+Approval procedure: the maintainer opens a pull request that only adds the approval entry (and the expected list in `scripts/test-candidate-gate.mjs`), waits for the six checks, merges it with a merge commit, and then builds from a fresh clone so the fetch step sees the merged tip. Revoking is the same with the entry removed; a build after the revocation fails at the next fetch.
+
+### Moving the approval branch to main
+
+`approvalBranch` in RELEASE-CANDIDATES.json may only be `docs/human-atlas-technical-audit` or `main` (enforced by the script). When main becomes canonical, with the maintainer's approval:
+
+1. Bring main up to date with the integration branch **by a merge commit or fast-forward, never squash or rebase**, so every approved commit and every approval commit keeps its SHA and stays reachable from main.
+2. Protect `main` as above before step 3.
+3. In one reviewed commit on main, change `approvalBranch` to `"main"`. Commits from then on are approved on main; their own copy names main, and the approval commit on main must name main too.
+4. Keep `docs/human-atlas-technical-audit` frozen (protected, read-only, not deleted). A commit made before the move names the old branch, so rebuilding or re-verifying it still reads its approval there.
+5. Existing `.record.json` files and the ANDROID-VALIDATION.md "Signed candidates" rows stay valid: they identify an APK by commit, SHA-256 and signer fingerprint, and record which branch held the approval. A public release later checks the APK bytes and fingerprint, not the branch name.
+
 
 ## 3. Checksums
 
