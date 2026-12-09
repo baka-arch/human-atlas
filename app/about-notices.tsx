@@ -46,7 +46,7 @@ export function PrivacySummary() {
     </Disclosure>
     <Disclosure title="Network, backup and accounts" detail="Offline use and what is not built yet">
       <p><strong>Network.</strong> The anatomy model, content and notices are part of the app, so it works offline. Links to sources and licences open the website in your browser only when you tap them.</p>
-      <p><strong>Backup.</strong> Android cloud backup is turned off for Human Atlas. Some phones may still copy app data when you transfer to a new device.</p>
+      <p><strong>Backup and phone transfer.</strong> On Android, Human Atlas data is left out of cloud backups and of Android’s transfer to a new phone, so a new phone starts empty. Some manufacturers’ phone-cloning apps use their own copy methods, which these settings may not control. To move your progress, use Export progress JSON.</p>
       {pilot
         ? <p><strong>Accounts.</strong> This test build includes an optional private pilot sign-in for invited testers. Signing in sends your email address or Google identity to the pilot sign-in service; your learning records still stay on this device.</p>
         : <p><strong>Accounts.</strong> Sign-in is turned off in this version.</p>}
