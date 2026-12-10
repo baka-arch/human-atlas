@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {copyFileSync, mkdtempSync, openSync, readSync, closeSync, readFileSync, readdirSync, rmSync, writeFileSync, lstatSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, openSync, readSync, closeSync, readFileSync, readdirSync, rmSync, writeFileSync, lstatSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -29,7 +29,8 @@ assert.doesNotMatch(gradle,/applicationIdSuffix|versionNameSuffix/,'release and 
 
 // Wiring: every release task depends on the signing gate as well as both release gates.
 assert.match(gradle,/apply from: 'release-signing\.gradle'/);
-assert.match(gradle,/task\.dependsOn\(provenanceGate, releaseAuthorizationGate\)/);
+assert.match(gradle,/task\.dependsOn\(provenanceGate, channelGate\)/);
+assert.match(gradle,/releaseChannel == .candidate. \? candidateAuthorizationGate : releaseAuthorizationGate/,"public Gradle release tasks keep the public gate");
 assert.match(gradle,/task\.dependsOn\(releaseSigningGate\)/);
 assert.match(gradle,/releaseGates = \[[^\]]*'validateReleaseSigning'/);
 assert.match(signing,/if \(releaseSigningReady\) signingConfig signingConfigs\.release/,'release uses the release key only');
@@ -119,6 +120,7 @@ if(process.argv.includes('--gradle')){
     assert.notEqual(r.status,0);assert.match(r.output,/no private key under ATLAS_RELEASE_KEY_ALIAS/);
     cases.push('unknown alias fails');
 
+    mkdirSync(join(root,'android','app','build'),{recursive:true});
     copyFileSync(keystore,inRepo);
     r=run([':app:validateReleaseSigning'],{...env,ATLAS_RELEASE_STORE_FILE:inRepo,ATLAS_RELEASE_SIGNING_PROPERTIES:emptyProperties});
     assert.notEqual(r.status,0);assert.match(r.output,/inside the repository checkout/);

@@ -11,10 +11,23 @@ Content permission clearance does not authorize deployment. The step-by-step pro
 | --- | --- | --- |
 | `npm run build:release`, `npm run build:vercel` (Vercel build command) | yes | `web` |
 | `npm run android:release` and every Gradle task whose name contains "release" | yes | `android` (Gradle task `validateReleaseAuthorization`) |
+| `npm run android:candidate` (Gradle release tasks with `-PatlasReleaseChannel=candidate` on the command line) | yes | private candidate only: an approval for the exact commit in RELEASE-CANDIDATES.json on the integration branch (Gradle task `validateCandidateAuthorization`); never `android`, `web` or `ios` |
 | iOS Capacitor copy hooks (scripts/native-copy-before.mjs, scripts/package-native.mjs) | yes | `ios` |
 | `npm run build`, `npm run android:sync`, `npm run android:debug`, CI engineering builds | no | no |
 
-Gradle release tasks additionally depend on `validateReleaseSigning` (ANDROID-BUILD.md, "Release signing"), which runs after both gates. Configured signing never authorizes a release. Private signed-candidate testing and a proposed gate change for it, awaiting maintainer approval, are in [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md).
+Gradle release tasks additionally depend on `validateReleaseSigning` (ANDROID-BUILD.md, "Release signing"), which runs after both gates. Configured signing never authorizes a release. Gradle also refuses to run any release task when one of its gates was excluded (`-x`).
+
+## Private signed candidates
+
+A private candidate is a release-signed APK for the maintainer's own devices (RELEASE.md, section 2; design in [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md)). It has its own gate and never uses or changes the public targets above:
+
+- Approvals are entries in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default (blocked). Each names one full commit SHA, `target: "android-candidate"`, `approvedBy` (an `approvers` name), `approvedOn`, `scope`, `versionName` and `versionCode`. Any malformed entry rejects the file.
+- Because a commit cannot contain its own SHA, `scripts/release-candidate.mjs` reads the approval from that file at `origin/<approvalBranch>` (today `docs/human-atlas-technical-audit`; only it or `main` are accepted), which must contain the commit being built, never from the commit itself. The local ref is used only after the build fetched it and found it equal to GitHub's tip, unchanged and less than two hours old. There is no environment, command-line or out-of-Git override.
+- The build also needs strict provenance, exactly that commit checked out with no tracked, untracked or unexpected ignored file, a fresh `npm ci --ignore-scripts` from a registry-only, integrity-pinned lockfile whose installed contents are re-checked by Gradle, no pilot or Vite build settings, generated native inputs stamped for that commit, and valid release signing.
+- Trust boundary, the GitHub branch protection the approval branch needs (not enabled as of 2026-12-09) and the move to `main`: RELEASE.md, section 2.
+- `validate-release-authorization.mjs` does not know the `android-candidate` target and refuses it; a candidate approval leaves `android:release`, `build:release`, Vercel and iOS blocked.
+
+`node scripts/test-candidate-gate.mjs` (validate workflow) checks these rules on fixture approvals in a temporary clone; with `--gradle` (Android workflow) it runs them through the real Gradle entry points with throwaway keys, without packaging an APK.
 
 Private engineering builds, debug APKs and all tests keep working without either gate. Engineering APKs must never be uploaded as public artifacts.
 
@@ -22,7 +35,7 @@ Private engineering builds, debug APKs and all tests keep working without either
 
 ## Authorizing a release (maintainer only)
 
-Change a target only in a reviewed commit by the maintainer, after deciding on the pending items below. Example:
+A candidate approval is not a public authorization. Change a target only in a reviewed commit by the maintainer, after deciding on the pending items below. Example:
 
 ```json
 "web": {"status": "authorized", "approvedBy": "Atul", "approvedOn": "2027-01-15", "scope": "web release of commit <sha> after medical review"}
