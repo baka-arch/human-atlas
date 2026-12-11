@@ -11,7 +11,7 @@ Content permission clearance does not authorize deployment. The step-by-step pro
 | --- | --- | --- |
 | `npm run build:release`, `npm run build:vercel` (Vercel build command) | yes | `web` |
 | `npm run android:release` and every Gradle task whose name contains "release" | yes | `android` (Gradle task `validateReleaseAuthorization`) |
-| `npm run android:candidate` (Gradle release tasks with `-PatlasReleaseChannel=candidate` on the command line) | yes | private candidate only: an approval for the exact commit in RELEASE-CANDIDATES.json on the integration branch (Gradle task `validateCandidateAuthorization`); never `android`, `web` or `ios` |
+| `npm run android:candidate` (Gradle release tasks with `-PatlasReleaseChannel=candidate` on the command line) | yes | private candidate only: an approval for the exact commit in RELEASE-CANDIDATES.json on `main` (Gradle task `validateCandidateAuthorization`); never `android`, `web` or `ios` |
 | iOS Capacitor copy hooks (scripts/native-copy-before.mjs, scripts/package-native.mjs) | yes | `ios` |
 | `npm run build`, `npm run android:sync`, `npm run android:debug`, CI engineering builds | no | no |
 
@@ -22,9 +22,9 @@ Gradle release tasks additionally depend on `validateReleaseSigning` (ANDROID-BU
 A private candidate is a release-signed APK for the maintainer's own devices (RELEASE.md, section 2; design in [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md)). It has its own gate and never uses or changes the public targets above:
 
 - Approvals are entries in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default (blocked). Each names one full commit SHA, `target: "android-candidate"`, `approvedBy` (an `approvers` name), `approvedOn`, `scope`, `versionName` and `versionCode`. Any malformed entry rejects the file.
-- Because a commit cannot contain its own SHA, `scripts/release-candidate.mjs` reads the approval from that file at `origin/<approvalBranch>` (today `docs/human-atlas-technical-audit`; only it or `main` are accepted), which must contain the commit being built, never from the commit itself. The local ref is used only after the build fetched it and found it equal to GitHub's tip, unchanged and less than two hours old. There is no environment, command-line or out-of-Git override.
+- Because a commit cannot contain its own SHA, `scripts/release-candidate.mjs` reads the approval from that file at `origin/<approvalBranch>` (`main` since 2026-12-11; the frozen `docs/human-atlas-technical-audit` is accepted only for commits made before the move, whose own copy names it), which must contain the commit being built, never from the commit itself. The local ref is used only after the build fetched it and found it equal to GitHub's tip, unchanged and less than two hours old. There is no environment, command-line or out-of-Git override.
 - The build also needs strict provenance, exactly that commit checked out with no tracked, untracked or unexpected ignored file, a fresh `npm ci --ignore-scripts` from a registry-only, integrity-pinned lockfile whose installed contents are re-checked by Gradle, no pilot or Vite build settings, generated native inputs stamped for that commit, and valid release signing.
-- Trust boundary, the GitHub branch protection the approval branch needs (not enabled as of 2026-12-09) and the move to `main`: RELEASE.md, section 2.
+- Trust boundary, the GitHub branch protection the approval branch needs (a ruleset covering `main` and the frozen branch, active since 2026-12-11) and the move to `main`: RELEASE.md, section 2.
 - `validate-release-authorization.mjs` does not know the `android-candidate` target and refuses it; a candidate approval leaves `android:release`, `build:release`, Vercel and iOS blocked.
 
 `node scripts/test-candidate-gate.mjs` (validate workflow) checks these rules on fixture approvals in a temporary clone; with `--gradle` (Android workflow) it runs them through the real Gradle entry points with throwaway keys, without packaging an APK.
@@ -49,7 +49,7 @@ Medical and educator review (anatomy texts, clinical mappings, pathology summari
 
 ## Vercel
 
-`vercel.json` sets `"git": {"deploymentEnabled": false}`, which turns off automatic Git deployments for every branch whose commit contains this file. Branches that do not yet contain it (for example `main`, last updated 2026-10-18) still use the old configuration, and the strict build gates block a build only once this commit is on that branch. To make sure nothing deploys, change these in the Vercel dashboard (project → **Settings**):
+`vercel.json` sets `"git": {"deploymentEnabled": false}`, which turns off automatic Git deployments for every branch whose commit contains this file. `main` contains it since the merge of PR #53 (`a650408`, 2026-12-11), and no Vercel build or deployment status was reported for that commit. Branches that do not contain it (for example `gh-pages` and branches cut from the old `main`) still use the old configuration, and the strict build gates block a build only on branches that contain them. A Vercel production deployment of the old `main` (`b76f3c6`, 2026-10-17) and the GitHub Pages copy on `gh-pages` (2026-09-21) predate the gates and may still be online; they are not releases. To make sure nothing deploys, change these in the Vercel dashboard (project → **Settings**):
 
 1. **Build and Deployment → Ignored Build Step:** set the behavior to **Don't build anything**. This cancels every Git-triggered build on every branch, including `main`, regardless of the files in the branch. (Canceled builds still count toward deployment quotas.)
 2. **Git → Connected Git Repository:** optionally select **Disconnect** to stop all automatic deployments from GitHub entirely. Reconnect when a release is authorized.

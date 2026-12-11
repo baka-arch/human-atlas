@@ -2,13 +2,13 @@
 
 How a Human Atlas build goes from a private test APK to a published release. It applies to the planned **v0.1.0-alpha** (Android, `versionName 0.1.0-alpha`, `versionCode 1`, application ID `com.drriya.bhmsatlas`) and later versions.
 
-**Status (2026-12-09): nothing is released.** No public APK, GitHub Release, store listing or web deployment exists or is authorized. `RELEASE-AUTHORIZATION.json` blocks `web`, `android` and `ios`. The permanent release key has not been generated. Only private debug APKs, built on the maintainer's computer, have been installed, on the maintainer's own phone.
+**Status (2026-12-11): nothing is released.** No public APK, GitHub Release or store listing exists, and no web or app release is authorized. Vercel's automatic Git deployments are off and no deployment was made from `main` after the merge of the integration branch. Two older web copies made before the release gates existed, a Vercel production deployment of `main` at `b76f3c6` (2026-10-17) and the `gh-pages` branch (2026-09-21), are not releases; removing them is the maintainer's step (RELEASE-AUTHORIZATION.md, "Vercel"). `RELEASE-AUTHORIZATION.json` blocks `web`, `android` and `ios`. The permanent release key has not been generated. Only private debug APKs, built on the maintainer's computer, have been installed, on the maintainer's own phone.
 
 This file is the procedure. The rules it relies on are not changed by it:
 
 - [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md): the two independent gates (strict content provenance and the maintainer's per-target authorization), the list of reviews still pending, and Vercel settings.
 - [ANDROID-BUILD.md](ANDROID-BUILD.md): toolchain, phone installation, release signing, key generation, key backup and `apksigner` verification.
-- [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the design of the private signed-candidate gate (option B, implemented on `feat/private-signed-candidate`). Approvals live in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default.
+- [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the design of the private signed-candidate gate (option B, implemented in PR #51). Approvals live in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default.
 
 ## Stages
 
@@ -23,7 +23,7 @@ This file is the procedure. The rules it relies on are not changed by it:
 Build on a trusted machine (today: the maintainer's computer; the cloud container cannot reach Google's Android SDK host, and CI artifacts on this public repository would be public).
 
 ```sh
-git clone --branch docs/human-atlas-technical-audit https://github.com/baka-arch/human-atlas.git
+git clone --branch main https://github.com/baka-arch/human-atlas.git
 cd human-atlas && git checkout <commit>
 env | grep '^ATLAS_' && echo 'unset the ATLAS_* settings first'   # pilot auth must stay off
 npm ci && npm run check
@@ -44,20 +44,20 @@ Device acceptance on each candidate build (record results in ANDROID-VALIDATION.
 A release-signed APK is technically the same as a public one, so building one is treated as a release step. It is built with `npm run android:candidate`, never with `npm run android:release`, and it never needs or changes the public `android` authorization.
 
 1. The maintainer generates the permanent key once, outside the repository, and backs it up (ANDROID-BUILD.md, "Generating the permanent key" and "Backup"). Record the certificate's SHA-256 fingerprint; it is public.
-2. The candidate commit `<X>` is merged into `docs/human-atlas-technical-audit` through a reviewed PR as usual.
-3. **Approval, in a later commit.** A commit cannot contain its own SHA, so the approval for `<X>` is added afterwards: the maintainer commits an entry to [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json) on the integration branch (directly or through a reviewed PR) and updates the expected list in `scripts/test-candidate-gate.mjs` in the same commit:
+2. The candidate commit `<X>` is merged into `main` through a reviewed PR as usual.
+3. **Approval, in a later commit.** A commit cannot contain its own SHA, so the approval for `<X>` is added afterwards: the maintainer commits an entry to [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json) on `main` through a reviewed PR and updates the expected list in `scripts/test-candidate-gate.mjs` in the same commit:
 
    ```json
    {"commit": "<full 40-character SHA of X>", "target": "android-candidate", "approvedBy": "Atul", "approvedOn": "2027-01-10",
     "scope": "private signed candidate, maintainer devices only", "versionName": "0.1.0-alpha", "versionCode": 1}
    ```
 
-   The gate reads this file only at `origin/<approvalBranch>` (today `docs/human-atlas-technical-audit`, named by `<X>`'s own copy of the file), never from the commit being built, and only when that branch contains `<X>`. The approval commit must name the same `approvalBranch`. `approvedBy` must be listed under `approvers` both there and in `<X>` itself. Any malformed entry rejects the whole file. Removing the entry in a later commit revokes it.
+   The gate reads this file only at `origin/<approvalBranch>` (`main` for commits made since the move on 2026-12-11; the frozen `docs/human-atlas-technical-audit` for earlier commits, named by `<X>`'s own copy of the file), never from the commit being built, and only when that branch contains `<X>`. The approval commit must name the same `approvalBranch`. `approvedBy` must be listed under `approvers` both there and in `<X>` itself. Any malformed entry rejects the whole file. Removing the entry in a later commit revokes it.
 4. **Build from a fresh clone of the exact commit**, with the signing settings in the environment or the properties file outside Git (ANDROID-BUILD.md), never on the command line, and with no `ATLAS_*` pilot or `VITE_*` settings:
 
    ```sh
-   git clone --branch docs/human-atlas-technical-audit https://github.com/baka-arch/human-atlas.git candidate && cd candidate
-   git checkout --detach <X>                     # origin/docs/human-atlas-technical-audit must already contain the approval
+   git clone --branch main https://github.com/baka-arch/human-atlas.git candidate && cd candidate
+   git checkout --detach <X>                     # origin/main must already contain the approval
    npm ci
    npm run android:candidate
    ```
@@ -83,7 +83,7 @@ What the gate trusts, and what it does not:
 
 | Input | Trusted because | Not trusted |
 | --- | --- | --- |
-| Source of `<X>` | Exact commit, clean tree, reviewed on the integration branch (ancestor of the approval commit) | Uncommitted, untracked or unexpected ignored files |
+| Source of `<X>` | Exact commit, clean tree, reviewed on `main` (ancestor of the approval commit) | Uncommitted, untracked or unexpected ignored files |
 | Dependencies | The reviewed `package-lock.json` (registry URLs, sha512 integrity), `npm ci` integrity checking, the npm registry | An existing `node_modules`, install scripts, git/file/link dependencies, anything changed after the install (content digest re-checked by Gradle) |
 | Approval | RELEASE-CANDIDATES.json at GitHub's tip of the approval branch, fetched over HTTPS or SSH from `github.com/baka-arch/human-atlas` just before the build | A local remote-tracking ref that differs from GitHub, was moved after the comparison or was compared more than two hours earlier; approvals inside `<X>` itself |
 | Who approved | GitHub's branch protection on the approval branch (below) and `approvers` in both `<X>` and the approval commit | The `approvedBy` text on its own: Git authorship is not authenticated |
@@ -93,7 +93,7 @@ The gate stops accidental, stale and automated builds. It is not a defence again
 
 ### Required GitHub settings for the approval branch (maintainer)
 
-The approval is only as trustworthy as the branch it is read from. As checked on 2026-12-09, `docs/human-atlas-technical-audit` has **no branch protection**, so any account with write access could push an approval. Before the first real candidate, in GitHub → Settings → Branches (or Rules → Rulesets), protect `docs/human-atlas-technical-audit` (and later `main`, see below):
+The approval is only as trustworthy as the branch it is read from. As checked on 2026-12-11, the active repository ruleset "Human Atlas Branch Protection" (no bypass actors) covers `main` and `docs/human-atlas-technical-audit`: pull requests required, merge commits only, the six status checks required on an up-to-date branch, force pushes and deletion blocked. It does not restrict who may push or merge (write access is limited to the maintainer by the collaborator list), require signed commits or name code owners. Keep these settings in GitHub → Settings → Rules → Rulesets:
 
 1. Require a pull request before merging; require the six status checks (`validate`, `explorer`, `presentation`, `clinical`, `security`, `android`) and an up-to-date branch.
 2. Block force pushes and deletion, so an approved commit can never disappear from the branch's history.
@@ -104,7 +104,7 @@ Approval procedure: the maintainer opens a pull request that only adds the appro
 
 ### Moving the approval branch to main
 
-`approvalBranch` in RELEASE-CANDIDATES.json may only be `docs/human-atlas-technical-audit` or `main` (enforced by the script). When main becomes canonical, with the maintainer's approval:
+`approvalBranch` in RELEASE-CANDIDATES.json may only be `docs/human-atlas-technical-audit` or `main` (enforced by the script). Done on 2026-12-11: step 1 by PR #53 (merge commit `a650408`, whose parents are the old `main` and the integration tip `06854b5`), step 2 by the ruleset above, step 3 by the branch `chore/main-workflow-migration`, which set `approvalBranch` to `"main"` with the ledger still empty. The procedure, kept for reference:
 
 1. Bring main up to date with the integration branch **by a merge commit or fast-forward, never squash or rebase**, so every approved commit and every approval commit keeps its SHA and stays reachable from main.
 2. Protect `main` as above before step 3.
@@ -129,7 +129,7 @@ Debug builds from different machines have different checksums (debug keys and ar
 Only after the maintainer authorizes the `android` target for a specific commit, in a reviewed commit to RELEASE-AUTHORIZATION.json, with every pending item in RELEASE-AUTHORIZATION.md settled or explicitly waived in writing for the alpha.
 
 1. Publish the **same bytes** that passed signed-candidate acceptance; do not rebuild. Copy the accepted candidate file to `human-atlas-0.1.0-alpha.apk` (renaming changes no byte), then check that `sha256sum` equals the SHA-256 in its `.record.json` and in the ANDROID-VALIDATION.md acceptance row, that `apksigner verify --print-certs` shows the recorded fingerprint, and that the commit in the record is the one the public `android` authorization names. Write the new `.sha256` file for the public name. The public `android` authorization is a separate maintainer commit to RELEASE-AUTHORIZATION.json; the candidate approval never stands in for it.
-2. Tag the accepted commit on the integration branch: `v0.1.0-alpha` (annotated, by the maintainer). The integration branch is intentionally separate from `main`; merging into `main` is a separate maintainer decision.
+2. Tag the accepted commit on `main`: `v0.1.0-alpha` (annotated, by the maintainer).
 3. Create a GitHub Release from that tag, marked **pre-release**, by the maintainer. Attach `human-atlas-0.1.0-alpha.apk` and `human-atlas-0.1.0-alpha.apk.sha256`. In the notes, copy the CHANGELOG.md section, the SHA-256 checksum, the signing certificate SHA-256 fingerprint, the minimum Android version (7.0, API 24), the privacy and educational notices (links to PRIVACY.md and DISCLAIMER.md) and the known limitations.
 4. Move the CHANGELOG.md section from "Unreleased" to the version and date in the same or a following commit, and update README.md's install section to point at the release.
 5. CI never builds, signs or uploads releases, and holds no signing secrets (ANDROID-BUILD.md). Publication is a manual maintainer step.
