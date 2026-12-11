@@ -12,7 +12,11 @@ GPU_IDLE places a WebGL fence after the latest submitted frame and is true once 
 signalled with no newer frame. With ?atlasDiagnostics it also requires the render loop to be
 idle and the camera projection settled. It polls on a timer, not requestAnimationFrame, which
 is what a backlog starves. Same method as the presentation suite's settle().
+
+A wait for prompt requestAnimationFrame delivery is not enough: locally, two prompt frames
+were followed by a 3.4 s stall once the compositor needed the canvas's queued frame.
 """
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 GPU_IDLE = """() => {
     const state = window.atlasRendering?.();
@@ -34,8 +38,20 @@ GPU_IDLE = """() => {
 }"""
 
 
+GPU_BUDGET_MS = 120000
+
+
 def wait_for_gpu_idle(page):
     """Block until the frames already submitted to the viewer's canvas are complete on the GPU.
 
-    Uses Playwright's default 30 s timeout; hosted backlogs measured 3 to 4 s (HANDOFF.md, H2)."""
-    page.wait_for_function(GPU_IDLE, polling=100)
+    The budget matches the suites' model-load budget: hosted drains measured 3 to 4 s in the
+    mobile suite but up to 39 s on a slow explorer runner (HANDOFF.md, H2). On timeout, print
+    the viewer state and re-raise."""
+    try:
+        page.wait_for_function(GPU_IDLE, polling=100, timeout=GPU_BUDGET_MS)
+    except PlaywrightTimeout:
+        print('Submitted WebGL work did not finish within the budget:', page.evaluate(
+            """()=>{const r=window.atlasRendering?.();return r&&{renderFrame:r.renderFrame,
+              loopIdle:r.loopIdle,settled:r.projection.settled,renderSubmitMs:r.renderSubmitMs}}"""),
+            flush=True)
+        raise
