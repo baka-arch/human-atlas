@@ -1,0 +1,533 @@
+/* Clinical Immersion Phase 4: clinical details, disease index, materia medica,
+   remedy comparison and repertory (DESIGN.md P-6, P-6a, P-6b, P-6g; frames
+   f-*-clinical-* in docs/design/redesign-2026-12/concepts/final-hybrid.html).
+   Presentation only: content, citations, notices and their order are unchanged.
+   Imported after explorer.css; every colour comes from the theme roles in globals.css. */
+
+/* ---------- Shared clinical primitives ---------- */
+.studio .clinical-drawer,
+.studio .clinical-panel,
+.studio .clinical-empty { --clin-row: 40px; --clin-chip: 32px; }
+@media (pointer:coarse) {
+  .studio .clinical-drawer, .studio .clinical-panel, .studio .clinical-empty { --clin-row: 44px; --clin-chip: 44px; }
+}
+
+/* Notices keep their roles and text; they get the approved 10px notice surface. */
+.studio :is(.clinical-drawer,.inspector) .historical-notice,
+.studio :is(.clinical-drawer,.inspector) .modern-notice {
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 0;
+}
+.studio :is(.clinical-drawer,.inspector) .historical-notice svg,
+.studio :is(.clinical-drawer,.inspector) .modern-notice svg { width: 14px; height: 14px; margin-top: 1px; }
+
+/* Provenance badges read as citations in sentence case, wrapping instead of clipping. */
+.studio :is(.clinical-drawer,.inspector) .provenance-badge {
+  display: inline;
+  padding: 1px 6px;
+  border-radius: var(--radius-compact);
+  font-size: 11.5px;
+  line-height: 1.6;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Segmented control (remedy index and repertory modes). */
+.studio .remedy-index-mode {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--background);
+  align-self: stretch;
+}
+.studio .remedy-index-mode button,
+html.night .studio .remedy-index-mode button {
+  flex: 1;
+  justify-content: center;
+  min-height: var(--clin-chip);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--text-control);
+  font-weight: 500;
+}
+.studio .remedy-index-mode button.active,
+html.night .studio .remedy-index-mode button.active,
+html:not(.night) .studio .remedy-index-mode button.active {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 0;
+  box-shadow: var(--shadow-raised);
+}
+.studio .remedy-index-mode button.active svg { color: var(--primary); }
+
+/* Pill search fields. */
+.studio .clinical-drawer .repertory-input-wrap,
+html.night .studio .clinical-drawer .repertory-input-wrap {
+  margin: 0;
+  min-height: var(--clin-row);
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--background);
+}
+.studio .clinical-drawer .repertory-input-wrap:focus-within { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.studio .clinical-drawer .repertory-input { height: calc(var(--clin-row) - 2px); font-size: var(--text-body); }
+@media (pointer:coarse) { .studio .clinical-drawer .repertory-input { font-size: var(--text-input-touch); } }
+
+/* Remedy record: name, citation, keynotes on a hairline (the approved "remx" pattern). */
+.studio :is(.clinical-drawer,.inspector) .remedy-card,
+html.night .studio :is(.clinical-drawer,.inspector) .remedy-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  padding: var(--space-3) 14px;
+}
+.studio :is(.clinical-drawer,.inspector) .remedy-head { gap: var(--space-2); margin-bottom: 6px; flex-wrap: wrap; }
+.studio :is(.clinical-drawer,.inspector) .remedy-head h4 { font-size: var(--text-body); font-weight: 600; color: var(--foreground); }
+.studio :is(.clinical-drawer,.inspector) .remedy-head .clinical-grade { margin-left: auto; }
+.studio :is(.clinical-drawer,.inspector) .remedy-keynotes {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 2px 0 2px var(--space-3);
+  border-left: 2px solid var(--border);
+  gap: 6px;
+}
+.studio :is(.clinical-drawer,.inspector) .remedy-keynotes li { font-size: 13px; line-height: 1.55; color: var(--foreground); }
+.studio :is(.clinical-drawer,.inspector) .provenance-page { font-size: 11.5px; color: var(--muted-foreground); }
+.studio :is(.clinical-drawer,.inspector) .remedy-modalities,
+.studio :is(.clinical-drawer,.inspector) .remedy-relationships {
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+  padding-top: var(--space-2);
+  font-size: var(--text-label);
+  color: var(--muted-foreground);
+}
+/* Section labels: sentence-case eyebrow in the clinical teal. Only the label span, never the badge. */
+.studio :is(.clinical-drawer,.inspector) .remedy-modalities > span,
+.studio :is(.clinical-drawer,.inspector) .remedy-relationships > p > span,
+.studio :is(.clinical-drawer,.inspector) .quiz-hint > span,
+.studio :is(.clinical-drawer,.inspector) .allen-region h5,
+.studio :is(.clinical-drawer,.inspector) .allen-details summary {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--primary);
+}
+.studio :is(.clinical-drawer,.inspector) .remedy-relationships > p { margin: 3px 0; font-size: var(--text-label); line-height: 1.5; color: var(--muted-foreground); }
+.studio :is(.clinical-drawer,.inspector) .allen-details { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 2px; }
+.studio :is(.clinical-drawer,.inspector) .allen-details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--clin-row);
+  padding: 0;
+  cursor: pointer;
+}
+.studio :is(.clinical-drawer,.inspector) .allen-details summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--radius-chip); }
+.studio :is(.clinical-drawer,.inspector) .allen-tag {
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--primary);
+  border-radius: var(--radius-compact);
+  padding: 1px 6px;
+  margin-left: var(--space-2);
+}
+.studio :is(.clinical-drawer,.inspector) .clinical-grade,
+html.night .studio :is(.clinical-drawer,.inspector) .clinical-grade {
+  height: 22px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-compact);
+  background: var(--accent);
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---------- Clinical & Materia Medica tab (inspector) ---------- */
+.studio .clinical-scroll { gap: var(--space-3); }
+.studio .inspector .clinical-panel { gap: var(--space-3); padding-top: var(--space-1); }
+.studio .inspector .clinical-intro { gap: 10px; }
+.studio .inspector .clinical-intro-row { flex-wrap: wrap; gap: var(--space-2); }
+.studio .inspector .clinical-intro-actions { gap: 6px; margin-left: auto; }
+.studio .inspector .clinical-intro p { font-size: 13px; line-height: 1.55; color: var(--muted-foreground); }
+.studio .inspector .quiz-toggle,
+html.night .studio .inspector .quiz-toggle {
+  min-height: var(--clin-chip);
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.studio .inspector .quiz-toggle svg { color: var(--primary); }
+.studio .inspector .quiz-toggle.active,
+html.night .studio .inspector .quiz-toggle.active { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.studio .inspector .quiz-toggle.active svg { color: currentColor; }
+.studio :is(.inspector,.clinical-drawer) .fav-star {
+  display: inline-grid;
+  place-items: center;
+  width: var(--clin-chip);
+  height: var(--clin-chip);
+  min-width: var(--clin-chip);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted-foreground);
+  background: var(--surface);
+}
+.studio :is(.inspector,.clinical-drawer) .fav-star.active { color: var(--historical-ink); border-color: color-mix(in srgb, var(--historical-ink) 45%, var(--border)); background: var(--historical-bg); }
+
+/* Pathologies as bordered accordion cards with the favourite inside the header. */
+.studio .inspector .clinical-panel [data-slot=accordion] { gap: var(--space-2); }
+.studio .inspector .clinical-panel [data-slot=accordion-item] {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+.studio .inspector .clinical-disclosure { gap: var(--space-1); padding-right: 6px; }
+.studio .inspector .clinical-disclosure [data-slot=accordion-trigger] {
+  min-height: 48px;
+  align-items: center;
+  padding: 10px var(--space-1) 10px var(--space-3);
+  border-radius: var(--radius-card);
+  text-decoration: none;
+}
+.studio .inspector .clinical-disclosure [data-slot=accordion-trigger]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (hover:hover) { .studio .inspector .clinical-disclosure [data-slot=accordion-trigger]:hover { background: var(--hover-fill); } }
+.studio .inspector .clinical-disease { font-size: var(--text-body); font-weight: 500; line-height: 1.4; color: var(--foreground); }
+.studio .inspector .clinical-index { font-size: var(--text-label); color: var(--muted-foreground); }
+.studio .inspector .clinical-disclosure .fav-star { border-color: transparent; background: transparent; }
+.studio .inspector .clinical-disclosure .fav-star.active { background: var(--historical-bg); }
+.studio .inspector .clinical-panel [data-slot=accordion-content] > div { padding: 0 var(--space-3) var(--space-3); }
+.studio .inspector .clinical-section-label {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.studio .inspector .clinical-summary { font-size: 13.5px; line-height: 1.6; color: var(--foreground); margin: 0 0 var(--space-2); }
+.studio .inspector .summary-sources { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.studio .inspector .summary-source-list { font-size: var(--text-label); color: var(--muted-foreground); margin: 0; }
+.studio .inspector .remedy-list { gap: var(--space-2); }
+/* Inside a pathology card the remedies are rows divided by hairlines, as in the approved frames. */
+.studio .inspector .clinical-panel .remedy-list .remedy-card,
+html.night .studio .inspector .clinical-panel .remedy-list .remedy-card {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 0 2px;
+}
+
+/* Quiz mode */
+.studio .inspector .quiz-score { padding: var(--space-1) 0; color: var(--primary); }
+.studio .inspector .quiz-score em { color: var(--muted-foreground); }
+.studio .inspector .quiz-card,
+html.night .studio .inspector .quiz-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  padding: 14px;
+}
+.studio .inspector .quiz-pathology { text-transform: none; letter-spacing: 0; font-size: var(--text-label); color: var(--primary); }
+.studio .inspector .quiz-question { font-size: 15px; line-height: 1.4; }
+.studio .inspector .quiz-hint,
+html.night .studio .inspector .quiz-hint { border-radius: 10px; background: var(--background); color: var(--foreground); }
+.studio .inspector .quiz-reveal,
+html.night .studio .inspector .quiz-reveal {
+  min-height: var(--clin-row);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 500;
+}
+.studio .inspector .quiz-actions button { min-height: var(--clin-row); border-radius: var(--radius-pill); }
+.studio .inspector .quiz-progress { font-size: var(--text-label); color: var(--muted-foreground); }
+
+/* Links to the indexes and tools (f-desktop-clinical). */
+.studio .clinical-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.studio .clinical-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  min-height: var(--clin-chip);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.studio .clinical-links button svg { color: var(--primary); }
+.studio .clinical-links .small-number { margin-left: 2px; color: var(--muted-foreground); }
+@media (hover:hover) { .studio .clinical-links button:hover { background: var(--hover-fill); border-color: var(--primary); } }
+.studio .inspector .clinical-foot { align-items: flex-start; font-size: var(--text-label); line-height: 1.5; color: var(--muted-foreground); }
+.studio .inspector .clinical-foot svg { margin-top: 3px; flex: none; }
+.studio .inspector .clinical-empty { gap: var(--space-3); }
+
+/* ---------- Drawers: disease index, remedy index, repertory, favourites ---------- */
+.studio > .clinical-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+  max-height: none;
+  animation: clinical-drawer-in 180ms ease-out;
+}
+@keyframes clinical-drawer-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .studio > .clinical-drawer { animation: none; } }
+.studio > .clinical-drawer > .panel-heading {
+  gap: var(--space-2);
+  min-height: 44px;
+  margin: 0 -6px 0 0;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.studio > .clinical-drawer > .panel-heading > svg { color: var(--primary); }
+.studio > .clinical-drawer > .panel-heading > span { margin-right: auto; }
+.studio > .clinical-drawer > .panel-heading .icon-button { border-radius: 50%; color: var(--muted-foreground); }
+.studio > .clinical-drawer .disease-note { margin: -6px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted-foreground); }
+.studio > .clinical-drawer .favorites-empty { margin: 0; font-size: 13px; color: var(--muted-foreground); }
+/* The list or the active view takes the remaining height and scrolls on its own. */
+.studio > .clinical-drawer :is(.disease-list,.remedy-index,.repertory-panel) { flex: 1; min-height: 0; max-height: none; }
+.studio > .clinical-drawer .remedy-index,
+.studio > .clinical-drawer > .repertory-panel { display: flex; flex-direction: column; gap: var(--space-3); overflow: hidden; }
+.studio > .clinical-drawer .repertory-panel .repertory-panel { gap: var(--space-3); overflow: hidden; }
+.studio > .clinical-drawer :is(.disease-list,.remedy-index-list,.repertory-results,.compare-wrap) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+.studio > .clinical-drawer :is(.repertory-results,.compare-wrap) { flex: 1; }
+.studio > .clinical-drawer .remedy-index-list { flex: 1; margin: 0 -6px; padding: 0 6px; }
+
+/* Disease index: organ groups with sticky headings and 40/44px rows. */
+.studio > .clinical-drawer .disease-list { margin: 0 -6px; padding: 0 6px; }
+.studio > .clinical-drawer .disease-group h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 10px var(--space-1) 6px;
+  background: var(--surface);
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted-foreground);
+}
+.studio > .clinical-drawer .disease-group:first-child h3 { padding-top: 2px; }
+.studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row),
+html.night .studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--clin-row);
+  padding: 6px var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--foreground);
+  white-space: normal;
+  height: auto;
+}
+.studio > .clinical-drawer .disease-group > button > span:first-child,
+.studio > .clinical-drawer .remedy-index-name { min-width: 0; overflow-wrap: anywhere; }
+@media (hover:hover) {
+  .studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row):hover { background: var(--hover-fill); border-radius: var(--radius-control); }
+}
+.studio > .clinical-drawer :is(.disease-group:not(.fav-row) > button,.fav-row > button:first-child,.remedy-index-row):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-control); }
+.studio > .clinical-drawer :is(.rx-count,.remedy-index-row .small-number) {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: var(--text-label);
+  white-space: nowrap;
+}
+.studio > .clinical-drawer .fav-row { display: flex; align-items: center; gap: var(--space-1); margin: 0; border-bottom: 1px solid var(--border); }
+/* The name takes the row and wraps; the remove control stays a fixed 44px circle in both themes. */
+.studio > .clinical-drawer .fav-row > button:first-child,
+html.night .studio > .clinical-drawer .fav-row > button:first-child { flex: 1 1 auto; min-width: 0; justify-content: flex-start; border-bottom: 0; }
+.studio > .clinical-drawer .fav-row > button:first-child svg { color: var(--historical-ink); }
+.studio > .clinical-drawer .fav-row > button:first-child .small-number { margin-left: auto; background: none; }
+.studio > .clinical-drawer .fav-row > .icon-button { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; color: var(--muted-foreground); }
+
+/* Remedy comparison: two cards side by side when the drawer has room, stacked otherwise. */
+.studio > .clinical-drawer .compare-wrap { gap: var(--space-3); container-type: inline-size; }
+.studio > .clinical-drawer .compare-pickers { display: grid; grid-template-columns: minmax(0,1fr) 44px minmax(0,1fr); gap: 6px; }
+.studio > .clinical-drawer .compare-pickers select,
+html.night .studio > .clinical-drawer .compare-pickers select {
+  height: var(--clin-row);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--text-body);
+}
+@media (pointer:coarse) { .studio > .clinical-drawer .compare-pickers select { font-size: var(--text-input-touch); } }
+.studio > .clinical-drawer .compare-swap,
+html.night .studio > .clinical-drawer .compare-swap {
+  width: 44px;
+  height: var(--clin-row);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--primary);
+}
+.studio > .clinical-drawer .compare-columns { grid-template-columns: minmax(0,1fr); gap: var(--space-3); }
+@container (min-width: 480px) { .studio > .clinical-drawer .compare-columns { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+.studio > .clinical-drawer .compare-card { min-width: 0; overflow-wrap: anywhere; }
+.studio > .clinical-drawer .compare-entries { gap: var(--space-3); }
+.studio > .clinical-drawer .compare-entry { border-top: 1px solid var(--border); padding-top: 10px; }
+.studio > .clinical-drawer .compare-context { font-size: var(--text-label); color: var(--muted-foreground); margin: 0 0 6px; }
+.studio > .clinical-drawer .compare-context b { color: var(--foreground); font-weight: 600; }
+
+/* Repertory */
+.studio > .clinical-drawer .symptom-builder { gap: 10px; }
+.studio > .clinical-drawer :is(.repertory-chips,.symptom-suggest,.symptom-chips) { gap: 6px; }
+.studio > .clinical-drawer :is(.repertory-chips button,.symptom-suggest button),
+html.night .studio > .clinical-drawer :is(.repertory-chips button,.symptom-suggest button) {
+  min-height: var(--clin-chip);
+  padding: 4px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+}
+.studio > .clinical-drawer .repertory-chips button.active { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.studio > .clinical-drawer .symptom-chip {
+  min-height: var(--clin-chip);
+  padding: 0 var(--space-3) 0 0;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.studio > .clinical-drawer .symptom-chip-x,
+html.night .studio > .clinical-drawer .symptom-chip-x {
+  width: var(--clin-chip);
+  height: var(--clin-chip);
+  min-width: var(--clin-chip);
+  min-height: var(--clin-chip);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--primary);
+  opacity: 1;
+}
+.studio > .clinical-drawer .repertory-count { font-size: var(--text-label); line-height: 1.5; color: var(--muted-foreground); margin: 0; }
+.studio > .clinical-drawer .repertory-organ { font-size: var(--text-label); color: var(--muted-foreground); margin: -2px 0 6px; }
+.studio > .clinical-drawer .repertory-results { gap: var(--space-2); }
+
+/* Placement: right of the stage on desktop and tablet, below the credit (explorer.css sets top),
+   clear of the bottom toolbar; full height between bars on phones; beside the rail in landscape. */
+.studio:is([data-layout=desktop],[data-layout=tablet]) > .clinical-drawer {
+  left: auto;
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  width: min(var(--drawer-w, 400px), calc(100% - var(--occ-left) - 2 * var(--edge) - env(safe-area-inset-right)));
+  bottom: calc(var(--edge) + 80px + env(safe-area-inset-bottom));
+}
+.studio > .clinical-drawer[data-drawer=diseases],
+.studio > .clinical-drawer[data-drawer=favorites] { --drawer-w: 380px; }
+.studio > .clinical-drawer[data-drawer=remedies],
+.studio > .clinical-drawer[data-drawer=repertory] { --drawer-w: 440px; }
+.studio > .clinical-drawer[data-drawer=remedies]:has(.compare-wrap) { --drawer-w: 640px; }
+/* Tablet: the toolbar rides above the sheet at the bottom edge. */
+.studio[data-layout=tablet] > .clinical-drawer { bottom: calc(2 * var(--edge) + 64px + env(safe-area-inset-bottom)); }
+.studio[data-layout=phone] > .clinical-drawer {
+  top: calc(var(--stage-top) + var(--edge)) !important;
+  bottom: calc(var(--tab-h) + 2 * var(--edge) + var(--credit-h));
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  right: calc(var(--edge) + env(safe-area-inset-right));
+  width: auto;
+  padding: var(--space-3) 14px 14px;
+  z-index: 40;
+}
+.studio[data-layout=landscape] > .clinical-drawer {
+  top: calc(var(--edge) + env(safe-area-inset-top)) !important;
+  bottom: calc(2 * var(--edge) + var(--credit-h) + env(safe-area-inset-bottom));
+  left: calc(var(--stage-left) + var(--edge));
+  right: auto;
+  width: min(var(--drawer-w, 400px), calc(100% - var(--stage-left) - 44px - 4 * var(--edge) - env(safe-area-inset-right)));
+  padding: var(--space-2) 14px var(--space-3);
+  gap: var(--space-2);
+  z-index: 40;
+}
+.studio[data-layout=landscape] > .clinical-drawer[data-drawer=remedies]:has(.compare-wrap) { --drawer-w: 100%; }
+
+/* Favourites count on the tools button (restored from before the shell). */
+.studio .app-shell .tool-count {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: 600 10px/16px var(--font-sans, inherit);
+  font-style: normal;
+  text-align: center;
+  pointer-events: none;
+}
+.studio .app-shell button:has(> .tool-count) { position: relative; }
+.studio .app-shell .tools-menu .tool-count { display: none; }
+@media (min-width:1441px) { .studio .app-shell .top-actions .tool-count { display: none; } }
+
+/* Short screens: the drawer scrolls as one column so the list or comparison never collapses
+   below its fixed header (notice, search and mode switch). */
+@media (max-height: 600px) {
+  .studio > .clinical-drawer .remedy-index,
+  .studio > .clinical-drawer > .repertory-panel { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .studio > .clinical-drawer .remedy-index > *,
+  .studio > .clinical-drawer > .repertory-panel > * { flex: none; }
+  .studio > .clinical-drawer :is(.remedy-index-list,.compare-wrap,.repertory-results),
+  .studio > .clinical-drawer .repertory-panel .repertory-panel { overflow: visible; flex: none; min-height: auto; }
+}
+/* Phone: the control stack hides behind an open drawer instead of peeking past its edge. */
+.studio[data-layout=phone]:has(> .clinical-drawer) .studio-dock { visibility: hidden; }

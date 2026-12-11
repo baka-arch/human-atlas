@@ -1,0 +1,170 @@
+name: Validate atlas
+on:
+  pull_request:
+  push:
+    branches: [docs/human-atlas-technical-audit]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    # The browser suites take 20 to 30 minutes on hosted software WebGL.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: node scripts/validate-provenance.mjs --release
+      - run: node scripts/test-release-gates.mjs
+      - run: node scripts/test-release-signing.mjs
+      - run: node scripts/test-candidate-gate.mjs
+      - run: node scripts/test-backup-rules.mjs
+      - run: node scripts/validate-release-authorization.mjs
+      - run: node scripts/test-auth-config.mjs
+      - run: scripts/test-account-ownership.sh
+      - run: python3 scripts/test-local-auth.py
+      - run: node scripts/validate-content-sources.mjs
+      - run: node scripts/validate-licenses.mjs
+      - run: node scripts/test-licence-notices.mjs
+      - run: node scripts/test-atlas-integrity.mjs
+      - run: node scripts/validate-graphics.mjs
+      - run: node scripts/validate-learning.mjs
+      - run: node scripts/validate-profiles.mjs
+      - run: node scripts/validate-atlas.mjs
+      - run: node scripts/validate-interactions.mjs
+      - run: node scripts/validate-clinical-navigation.mjs
+      - run: npm run build
+      - run: node scripts/validate-release-models.mjs
+      - run: node scripts/validate-content-sources.mjs --built
+      - run: node scripts/validate-licenses.mjs --built
+      - run: npx cap sync android
+      - run: node scripts/validate-native-assets.mjs
+      - run: node scripts/validate-licenses.mjs --built --native
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Exercise production build in Chromium
+        shell: bash
+        run: |
+          python -m http.server 4173 --bind 127.0.0.1 --directory dist &
+          server=$!
+          python -m http.server 4174 --bind 127.0.0.1 --directory android/app/src/main/assets/public &
+          native_server=$!
+          trap 'kill "$server" "$native_server"' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
+          # The clinical suite runs in its own job below (seven viewports in two themes).
+          for suite in accessibility rendering dissection study mobile profiles greeting privacy; do
+            echo "::group::$suite browser regression"
+            log="$RUNNER_TEMP/$suite-browser.log"
+            if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
+              # Surface renderer diagnostics even when signed log downloads are unavailable.
+              diagnostic=$(tail -c 10000 "$log")
+              diagnostic=${diagnostic//'%'/'%25'}
+              diagnostic=${diagnostic//$'\r'/'%0D'}
+              diagnostic=${diagnostic//$'\n'/'%0A'}
+              echo "::error title=$suite browser regression::$diagnostic"
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+          python -u scripts/test-storage-browser.py http://127.0.0.1:4173 http://127.0.0.1:4174
+          python -u scripts/test-native-browser.py http://127.0.0.1:4174
+          python -u scripts/test-android-polish-browser.py http://127.0.0.1:4174
+
+      - name: Check offline downloads and release updates
+        run: python scripts/test-offline-browser.py
+
+      - name: Verify optional pilot account flows using synthetic identities
+        env:
+          ATLAS_SUPABASE_URL: https://atlasfixture.supabase.co
+          ATLAS_SUPABASE_PUBLISHABLE_KEY: sb_publishable_atlas_test
+          ATLAS_AUTH_HOST: pilot.example.org
+          SUPABASE_SERVICE_ROLE_KEY: atlas_private_canary
+        run: |
+          npm run build -- --outDir "$RUNNER_TEMP/auth-pilot"
+          python scripts/check-auth-artifact.py "$RUNNER_TEMP/auth-pilot"
+          python scripts/test-auth-browser.py "$RUNNER_TEMP/auth-pilot"
+
+  # Give the pixel regression its own runner and keep the existing explorer check name.
+  explorer:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: explorer
+            suites: callout foundations explorer
+          - check: presentation
+            suites: presentation
+          - check: clinical
+            suites: clinical
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.62.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Exercise browser regression
+        shell: bash
+        env:
+          ATLAS_SUITES: ${{ matrix.suites }}
+        run: |
+          python -m http.server 4173 --bind 127.0.0.1 --directory dist &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 --silent --output /dev/null http://127.0.0.1:4173/
+          for suite in $ATLAS_SUITES; do
+            echo "::group::$suite browser regression"
+            log="$RUNNER_TEMP/$suite-browser.log"
+            if ! python -u "scripts/test-$suite-browser.py" http://127.0.0.1:4173 2>&1 | tee "$log"; then
+              # Surface renderer diagnostics even when signed log downloads are unavailable.
+              diagnostic=$(tail -c 10000 "$log")
+              diagnostic=${diagnostic//'%'/'%25'}
+              diagnostic=${diagnostic//$'\r'/'%0D'}
+              diagnostic=${diagnostic//$'\n'/'%0A'}
+              echo "::error title=$suite browser regression::$diagnostic"
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - name: Audit production dependency graph
+        run: npm audit --omit=dev --audit-level=high
+      - name: Audit complete lockfile
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high

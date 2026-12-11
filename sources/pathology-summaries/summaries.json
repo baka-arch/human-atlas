@@ -1,0 +1,855 @@
+{
+ "note": "Phase 4b pathology summaries. Original wording written for Human Atlas on 2026-12-04 from the cited public-domain or copyright-free US federal pages (accessed 2026-12-04). Modern medical explanations only; homeopathic material lives in the Boericke 1927 and Allen 1899 corpora. Not medically reviewed: do not add reviewer fields without a named reviewer and date.",
+ "accessed": "2026-12-04",
+ "licences": {
+  "medlineplus-pd": {
+   "terms": "MedlinePlus health topic summaries are works of the US federal government and not copyrighted; they may be reproduced and redistributed freely with acknowledgement (\"Source: MedlinePlus, National Library of Medicine\"). A.D.A.M. encyclopedia articles, drug and herb monographs and most images on MedlinePlus are copyrighted and were not used.",
+   "url": "https://medlineplus.gov/copyright.html",
+   "checked": "page updated 2026-11-23"
+  },
+  "niddk": {
+   "terms": "Most NIDDK health information is copyright free and may be reproduced; credit NIDDK, remove NIDDK/NIH logos from edited content and do not imply endorsement or give specific medical advice. Co-sponsored documents and some licensed graphics are excluded (none used).",
+   "url": "https://www.niddk.nih.gov/copyright",
+   "checked": "last reviewed 2024-05"
+  },
+  "cdc": {
+   "terms": "Most CDC content is in the public domain and may be used without permission; attribute the developing agency, do not alter substantive content when reproducing, and do not imply endorsement. Contractor, grantee and third-party materials are excluded (none used).",
+   "url": "https://www.cdc.gov/other/agencymaterials.html",
+   "checked": "last reviewed 2026-10-28"
+  },
+  "owh": {
+   "terms": "Office on Women's Health page content is free of copyright restrictions and may be copied without permission; citation is appreciated.",
+   "url": "https://womenshealth.gov/breastfeeding/breastfeeding-challenges/common-breastfeeding-challenges",
+   "checked": "updated 2025-10-23"
+  }
+ },
+ "sources": {
+  "ml-indigestion": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Indigestion",
+   "url": "https://medlineplus.gov/indigestion.html",
+   "dated": "updated 2025-12-04",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-pepticulcer": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Peptic Ulcer",
+   "url": "https://medlineplus.gov/pepticulcer.html",
+   "dated": "updated 2024-01-25",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-asthma": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Asthma",
+   "url": "https://medlineplus.gov/asthma.html",
+   "dated": "updated 2024-01-24",
+   "licence": "medlineplus-pd"
+  },
+  "ml-acutebronchitis": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Acute Bronchitis",
+   "url": "https://medlineplus.gov/acutebronchitis.html",
+   "dated": "updated 2025-09-23",
+   "summaryCredit": "NHLBI",
+   "licence": "medlineplus-pd"
+  },
+  "ml-pneumonia": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Pneumonia",
+   "url": "https://medlineplus.gov/pneumonia.html",
+   "dated": "updated 2023-12-08",
+   "summaryCredit": "NHLBI",
+   "licence": "medlineplus-pd"
+  },
+  "ml-angina": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Angina",
+   "url": "https://medlineplus.gov/angina.html",
+   "dated": "updated 2025-03-17",
+   "summaryCredit": "NHLBI",
+   "licence": "medlineplus-pd"
+  },
+  "ml-cad": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Coronary Artery Disease",
+   "url": "https://medlineplus.gov/coronaryarterydisease.html",
+   "dated": "updated 2026-07-31",
+   "summaryCredit": "NHLBI",
+   "licence": "medlineplus-pd"
+  },
+  "ml-arrhythmia": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Arrhythmia",
+   "url": "https://medlineplus.gov/arrhythmia.html",
+   "dated": "updated 2025-06-19",
+   "summaryCredit": "NHLBI",
+   "licence": "medlineplus-pd"
+  },
+  "ml-hepatitis": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Hepatitis",
+   "url": "https://medlineplus.gov/hepatitis.html",
+   "dated": "updated 2023-10-20",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-steatotic": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Steatotic Liver Disease",
+   "url": "https://medlineplus.gov/steatoticliverdisease.html",
+   "dated": "updated 2026-07-10",
+   "licence": "medlineplus-pd"
+  },
+  "ml-cirrhosis": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Cirrhosis",
+   "url": "https://medlineplus.gov/cirrhosis.html",
+   "dated": "updated 2025-06-30",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-kidneystones": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Kidney Stones",
+   "url": "https://medlineplus.gov/kidneystones.html",
+   "dated": "updated 2025-07-25",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-ibs": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Irritable Bowel Syndrome",
+   "url": "https://medlineplus.gov/irritablebowelsyndrome.html",
+   "dated": "updated 2025-11-18",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-migraine": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Migraine",
+   "url": "https://medlineplus.gov/migraine.html",
+   "dated": "updated 2025-11-20",
+   "summaryCredit": "NINDS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-epilepsy": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Epilepsy",
+   "url": "https://medlineplus.gov/epilepsy.html",
+   "dated": "updated 2026-01-09",
+   "summaryCredit": "NINDS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-uti": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Urinary Tract Infections",
+   "url": "https://medlineplus.gov/urinarytractinfections.html",
+   "dated": "updated 2025-06-07",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-diabetes": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Diabetes",
+   "url": "https://medlineplus.gov/diabetes.html",
+   "dated": "updated 2025-02-03",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-periodpain": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Period Pain",
+   "url": "https://medlineplus.gov/periodpain.html",
+   "dated": "updated 2024-08-12",
+   "licence": "medlineplus-pd"
+  },
+  "ml-fibroids": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Uterine Fibroids",
+   "url": "https://medlineplus.gov/uterinefibroids.html",
+   "dated": "updated 2025-03-24",
+   "summaryCredit": "NICHD",
+   "licence": "medlineplus-pd"
+  },
+  "ml-pelvicfloor": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Pelvic Floor Disorders",
+   "url": "https://medlineplus.gov/pelvicfloordisorders.html",
+   "dated": "updated 2024-08-12",
+   "summaryCredit": "NICHD",
+   "licence": "medlineplus-pd"
+  },
+  "ml-pcos": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Polycystic Ovary Syndrome",
+   "url": "https://medlineplus.gov/polycysticovarysyndrome.html",
+   "dated": "updated 2026-09-22",
+   "licence": "medlineplus-pd"
+  },
+  "ml-ovariancysts": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Ovarian Cysts",
+   "url": "https://medlineplus.gov/ovariancysts.html",
+   "dated": "updated 2024-08-13",
+   "summaryCredit": "HHS Office on Women's Health",
+   "licence": "medlineplus-pd"
+  },
+  "ml-pid": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Pelvic Inflammatory Disease",
+   "url": "https://medlineplus.gov/pelvicinflammatorydisease.html",
+   "dated": "updated 2025-07-15",
+   "licence": "medlineplus-pd"
+  },
+  "ml-breastdiseases": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Breast Diseases",
+   "url": "https://medlineplus.gov/breastdiseases.html",
+   "dated": "updated 2025-05-02",
+   "summaryCredit": "NCI",
+   "licence": "medlineplus-pd"
+  },
+  "ml-psoriasis": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Psoriasis",
+   "url": "https://medlineplus.gov/psoriasis.html",
+   "dated": "updated 2019-02-20",
+   "summaryCredit": "NIAMS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-eczema": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Eczema",
+   "url": "https://medlineplus.gov/eczema.html",
+   "dated": "updated 2025-06-15",
+   "summaryCredit": "NIAMS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-tonsillitis": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Tonsillitis",
+   "url": "https://medlineplus.gov/tonsillitis.html",
+   "dated": "updated 2025-08-16",
+   "licence": "medlineplus-pd"
+  },
+  "ml-sorethroat": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Sore Throat",
+   "url": "https://medlineplus.gov/sorethroat.html",
+   "dated": "updated 2025-06-29",
+   "licence": "medlineplus-pd"
+  },
+  "ml-voice": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Voice Disorders",
+   "url": "https://medlineplus.gov/voicedisorders.html",
+   "dated": "updated 2025-12-08",
+   "summaryCredit": "NIDCD",
+   "licence": "medlineplus-pd"
+  },
+  "ml-croup": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Croup",
+   "url": "https://medlineplus.gov/croup.html",
+   "dated": "updated 2026-06-28",
+   "licence": "medlineplus-pd"
+  },
+  "ml-hayfever": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Hay Fever",
+   "url": "https://medlineplus.gov/hayfever.html",
+   "dated": "updated 2026-10-29",
+   "licence": "medlineplus-pd"
+  },
+  "ml-sinusitis": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Sinusitis",
+   "url": "https://medlineplus.gov/sinusitis.html",
+   "dated": "updated 2025-06-29",
+   "licence": "medlineplus-pd"
+  },
+  "ml-earinfections": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Ear Infections",
+   "url": "https://medlineplus.gov/earinfections.html",
+   "dated": "updated 2025-12-04",
+   "summaryCredit": "NIDCD",
+   "licence": "medlineplus-pd"
+  },
+  "ml-pinkeye": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Pink Eye",
+   "url": "https://medlineplus.gov/pinkeye.html",
+   "dated": "updated 2026-10-11",
+   "summaryCredit": "NEI",
+   "licence": "medlineplus-pd"
+  },
+  "ml-eyelid": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Eyelid Disorders",
+   "url": "https://medlineplus.gov/eyeliddisorders.html",
+   "dated": "updated 2025-12-01",
+   "licence": "medlineplus-pd"
+  },
+  "ml-canker": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Canker Sores",
+   "url": "https://medlineplus.gov/cankersores.html",
+   "dated": "updated 2025-09-02",
+   "licence": "medlineplus-pd"
+  },
+  "ml-tongue": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Tongue Disorders",
+   "url": "https://medlineplus.gov/tonguedisorders.html",
+   "dated": "updated 2024-01-09",
+   "licence": "medlineplus-pd"
+  },
+  "ml-gum": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Gum Disease",
+   "url": "https://medlineplus.gov/gumdisease.html",
+   "dated": "updated 2025-12-14",
+   "summaryCredit": "NIDCR",
+   "licence": "medlineplus-pd"
+  },
+  "ml-gerd": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "GERD",
+   "url": "https://medlineplus.gov/gerd.html",
+   "dated": "updated 2025-11-24",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-hypothyroidism": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Hypothyroidism",
+   "url": "https://medlineplus.gov/hypothyroidism.html",
+   "dated": "updated 2026-08-05",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-thyroid": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Thyroid Diseases",
+   "url": "https://medlineplus.gov/thyroiddiseases.html",
+   "dated": "updated 2024-04-22",
+   "summaryCredit": "HHS Office on Women's Health",
+   "licence": "medlineplus-pd"
+  },
+  "ml-hyperthyroidism": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Hyperthyroidism",
+   "url": "https://medlineplus.gov/hyperthyroidism.html",
+   "dated": "updated 2024-03-22",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-addison": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Addison Disease",
+   "url": "https://medlineplus.gov/addisondisease.html",
+   "dated": "updated 2025-06-29",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-spleen": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Spleen Diseases",
+   "url": "https://medlineplus.gov/spleendiseases.html",
+   "dated": "updated 2025-06-01",
+   "licence": "medlineplus-pd"
+  },
+  "ml-malaria": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Malaria",
+   "url": "https://medlineplus.gov/malaria.html",
+   "dated": "updated 2025-12-05",
+   "summaryCredit": "CDC",
+   "licence": "medlineplus-pd"
+  },
+  "ml-gallstones": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Gallstones",
+   "url": "https://medlineplus.gov/gallstones.html",
+   "dated": "updated 2025-09-03",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-gallbladder": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Gallbladder Diseases",
+   "url": "https://medlineplus.gov/gallbladderdiseases.html",
+   "dated": "updated 2025-11-30",
+   "licence": "medlineplus-pd"
+  },
+  "ml-hemorrhoids": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Hemorrhoids",
+   "url": "https://medlineplus.gov/hemorrhoids.html",
+   "dated": "updated 2023-11-13",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-anal": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Anal Disorders",
+   "url": "https://medlineplus.gov/analdisorders.html",
+   "dated": "updated 2025-12-20",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-bph": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Enlarged Prostate (BPH)",
+   "url": "https://medlineplus.gov/enlargedprostatebph.html",
+   "dated": "updated 2023-12-15",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-prostate": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Prostate Diseases",
+   "url": "https://medlineplus.gov/prostatediseases.html",
+   "dated": "updated 2023-12-15",
+   "summaryCredit": "NIDDK",
+   "licence": "medlineplus-pd"
+  },
+  "ml-ra": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Rheumatoid Arthritis",
+   "url": "https://medlineplus.gov/rheumatoidarthritis.html",
+   "dated": "updated 2025-09-13",
+   "summaryCredit": "NIAMS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-gout": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Gout",
+   "url": "https://medlineplus.gov/gout.html",
+   "dated": "updated 2024-02-26",
+   "summaryCredit": "NIAMS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-backpain": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Back Pain",
+   "url": "https://medlineplus.gov/backpain.html",
+   "dated": "updated 2025-06-29",
+   "summaryCredit": "NIAMS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-neck": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Neck Injuries and Disorders",
+   "url": "https://medlineplus.gov/neckinjuriesanddisorders.html",
+   "dated": "updated 2026-08-04",
+   "licence": "medlineplus-pd"
+  },
+  "ml-stenosis": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Spinal Stenosis",
+   "url": "https://medlineplus.gov/spinalstenosis.html",
+   "dated": "updated 2025-09-24",
+   "summaryCredit": "NIAMS",
+   "licence": "medlineplus-pd"
+  },
+  "ml-sciatica": {
+   "publisher": "MedlinePlus, U.S. National Library of Medicine",
+   "title": "Sciatica",
+   "url": "https://medlineplus.gov/sciatica.html",
+   "dated": "updated 2024-09-16",
+   "licence": "medlineplus-pd"
+  },
+  "niddk-gastritis": {
+   "publisher": "National Institute of Diabetes and Digestive and Kidney Diseases (NIH)",
+   "title": "Symptoms & Causes of Gastritis & Gastropathy",
+   "url": "https://www.niddk.nih.gov/health-information/digestive-diseases/gastritis-gastropathy/symptoms-causes",
+   "dated": "last reviewed 2019-08",
+   "licence": "niddk"
+  },
+  "niddk-glomerular": {
+   "publisher": "National Institute of Diabetes and Digestive and Kidney Diseases (NIH)",
+   "title": "Glomerular Disease",
+   "url": "https://www.niddk.nih.gov/health-information/kidney-disease/glomerular-disease",
+   "dated": "last reviewed 2022-06",
+   "licence": "niddk"
+  },
+  "niddk-graves": {
+   "publisher": "National Institute of Diabetes and Digestive and Kidney Diseases (NIH)",
+   "title": "Graves' Disease",
+   "url": "https://www.niddk.nih.gov/health-information/endocrine-diseases/graves-disease",
+   "dated": "last reviewed 2021-11",
+   "licence": "niddk"
+  },
+  "cdc-amebiasis": {
+   "publisher": "Centers for Disease Control and Prevention",
+   "title": "About Amebiasis",
+   "url": "https://www.cdc.gov/amebiasis/about/index.html",
+   "dated": "updated 2025-06-20",
+   "licence": "cdc"
+  },
+  "cdc-malaria-clinical": {
+   "publisher": "Centers for Disease Control and Prevention",
+   "title": "Clinical Features of Malaria",
+   "url": "https://www.cdc.gov/malaria/hcp/clinical-features/index.html",
+   "dated": "updated 2024-03-20",
+   "licence": "cdc"
+  },
+  "owh-breastfeeding": {
+   "publisher": "HHS Office on Women's Health",
+   "title": "Common breastfeeding challenges",
+   "url": "https://womenshealth.gov/breastfeeding/breastfeeding-challenges/common-breastfeeding-challenges",
+   "dated": "updated 2025-10-23",
+   "licence": "owh"
+  }
+ },
+ "pathologies": [
+  {
+   "organ": "Stomach",
+   "name": "Acute Gastritis",
+   "sources": [
+    "niddk-gastritis"
+   ],
+   "summary": "Inflammation of the stomach lining. Many people have no symptoms; others have upper abdominal pain, nausea or vomiting, early or prolonged fullness after meals and poor appetite. Common causes are Helicobacter pylori infection and irritation from NSAIDs or alcohol; sudden erosive injury can follow severe illness, burns or sepsis. Signs of stomach bleeding need urgent care."
+  },
+  {
+   "organ": "Stomach",
+   "name": "Chronic Gastritis / Dyspepsia",
+   "sources": [
+    "ml-indigestion",
+    "niddk-gastritis"
+   ],
+   "summary": "Dyspepsia (indigestion) is discomfort or burning in the upper abdomen, sometimes with belching, bloating, nausea or heartburn. It may follow overeating, fatty food, stress, smoking, alcohol or some medicines, or reflect an ulcer or reflux disease. Long-standing gastritis can result from H. pylori, repeated irritation by NSAIDs, alcohol or bile reflux, or autoimmune damage. Symptoms lasting over two weeks, or severe pain, need medical assessment."
+  },
+  {
+   "organ": "Stomach",
+   "name": "Peptic Ulcer (Gastric & Duodenal)",
+   "sources": [
+    "ml-pepticulcer"
+   ],
+   "summary": "A sore in the lining of the stomach or duodenum where digestive acid has damaged the mucosa, most often after Helicobacter pylori infection or long-term use of NSAIDs such as aspirin or ibuprofen. The typical pain is burning, felt between meals or at night, eased for a while by food or antacids, and returns over days or weeks. Stress and spicy food do not cause ulcers but can aggravate them."
+  },
+  {
+   "organ": "Lungs",
+   "name": "Bronchial Asthma",
+   "sources": [
+    "ml-asthma"
+   ],
+   "summary": "A chronic lung disease in which inflamed, narrowed airways cause wheeze, breathlessness, chest tightness and cough, often at night or early morning; flare-ups are asthma attacks. Genes and environment both contribute, and triggers include allergens, cold air, respiratory infections, smoke and workplace chemicals. It often starts in childhood and is more likely with a family history, allergies, obesity or second-hand smoke exposure."
+  },
+  {
+   "organ": "Lungs",
+   "name": "Acute Bronchitis",
+   "sources": [
+    "ml-acutebronchitis"
+   ],
+   "summary": "Short-term inflammation of the bronchial tubes, usually caused by cold and influenza viruses and less often by bacteria or by irritants such as smoke, dust and fumes. The main symptom is cough, often with mucus, sometimes with wheeze, breathlessness, chest tightness and low fever. Most people improve within days, although the cough can persist for weeks."
+  },
+  {
+   "organ": "Lungs",
+   "name": "Pneumonia",
+   "sources": [
+    "ml-pneumonia"
+   ],
+   "summary": "Lung infection in which the air sacs fill with fluid or pus. Bacteria are the commonest cause, then viruses and fungi; inhaled food or fluid can also cause it. It brings fever, chills, cough with sputum, breathlessness and chest pain on breathing or coughing; older adults may instead show confusion or a low temperature. Risk is higher in young children, adults over 65, smokers and people with chronic illness or weak immunity."
+  },
+  {
+   "organ": "Heart",
+   "name": "Hypertensive & Ischaemic Heart Disease (Angina Pectoris)",
+   "sources": [
+    "ml-angina",
+    "ml-cad"
+   ],
+   "summary": "Angina is chest pain or pressure that occurs when the heart muscle gets too little blood, usually because plaque (atherosclerosis) narrows the coronary arteries. The discomfort can spread to the shoulders, arms, neck, jaw or back. Stable angina comes with exertion and settles with rest or medicine; unstable angina is unpredictable and can precede a heart attack. High blood pressure, high cholesterol, diabetes, smoking, inactivity and family history raise the risk of coronary artery disease."
+  },
+  {
+   "organ": "Heart",
+   "name": "Palpitation & Tachyarrhythmia",
+   "sources": [
+    "ml-arrhythmia"
+   ],
+   "summary": "Arrhythmias are disturbances of heart rate or rhythm caused by changes in the heart's electrical signalling: too fast (tachycardia), too slow (bradycardia) or with early extra beats. Many cause no symptoms; others produce a pounding or skipped beat, dizziness, fainting, breathlessness, chest pain or fatigue. Contributing factors include heart disease, previous heart attack, stress, smoking, some medicines and illegal drugs."
+  },
+  {
+   "organ": "Liver",
+   "name": "Acute Viral Hepatitis",
+   "sources": [
+    "ml-hepatitis"
+   ],
+   "summary": "Inflammation of the liver caused by the hepatitis viruses A, B, C, D and E. Types A and E spread mainly through contaminated food or water; B, C and D spread through blood, and B and D also through other body fluids. Many infections are silent; others cause fever, fatigue, nausea, abdominal pain, dark urine and jaundice."
+  },
+  {
+   "organ": "Liver",
+   "name": "Fatty Liver & Cirrhosis (Portal Hypertension)",
+   "sources": [
+    "ml-steatotic",
+    "ml-cirrhosis"
+   ],
+   "summary": "Steatotic (fatty) liver disease is excess fat in the liver, either associated with obesity, type 2 diabetes, raised blood lipids and high blood pressure (MASLD) or caused by heavy drinking; it usually causes few symptoms. Cirrhosis is scarring of the liver after long-term injury, most often from alcohol or chronic hepatitis. It can lead to easy bruising and bleeding, swelling of the abdomen and legs, jaundice, itching, raised pressure in the portal vein with bleeding varices, and kidney failure. Existing scarring cannot be reversed."
+  },
+  {
+   "organ": "Kidney",
+   "name": "Acute Nephritis / Nephrotic Syndrome",
+   "sources": [
+    "niddk-glomerular"
+   ],
+   "summary": "Glomerular diseases damage the kidney's filtering units so that protein, and sometimes red blood cells, leak into the urine. Signs include foamy urine, swelling of the hands, legs and around the eyes, weight gain, high blood pressure and blood in the urine that may be visible only under a microscope. Causes include infections such as strep throat, diabetes, lupus and primary kidney disorders. Nephrotic syndrome is the combination of heavy urinary protein loss, low blood albumin, swelling and raised blood cholesterol."
+  },
+  {
+   "organ": "Kidney",
+   "name": "Renal Calculus (Urolithiasis)",
+   "sources": [
+    "ml-kidneystones"
+   ],
+   "summary": "A kidney stone is a hard mass formed from substances in the urine, from the size of a grain of sand to that of a pearl. Most pass without treatment, but a stone that lodges in the urinary tract can block the flow of urine and cause severe pain in the back or side. Other warning signs are blood in the urine, vomiting, fever and chills, cloudy or foul-smelling urine and burning on urination."
+  },
+  {
+   "organ": "Intestine",
+   "name": "Irritable Bowel Syndrome & Mucous Colitis",
+   "sources": [
+    "ml-ibs"
+   ],
+   "summary": "A common disorder of the large intestine with abdominal cramps, bloating and altered bowel habit: constipation, diarrhoea or both in turn. It does not damage the bowel and has no specific test, so other diseases are excluded first. The cause is unknown. Women are affected about twice as often as men, mostly before age 45; diet, stress management, probiotics or medicines usually control symptoms."
+  },
+  {
+   "organ": "Intestine",
+   "name": "Amoebiasis & Dysentery",
+   "sources": [
+    "cdc-amebiasis"
+   ],
+   "summary": "Infection with the parasite Entamoeba histolytica, acquired by swallowing food, water or other material contaminated with faeces. Only about 10 to 20 percent of infected people become ill, usually with mild diarrhoea, abdominal pain and cramps; amoebic dysentery, the severe form, causes bloody stools, cramps and fever. Rarely the parasite reaches the liver and forms an abscess. Poor sanitation is the main risk factor."
+  },
+  {
+   "organ": "Brain",
+   "name": "Migraine",
+   "sources": [
+    "ml-migraine"
+   ],
+   "summary": "A recurring headache with intense, throbbing pain, often on one side, which may come with nausea, weakness and sensitivity to light and sound. An attack can pass through warning (prodrome), aura (visual or sensory change), headache and exhausted postdrome phases. Migraine runs in families; triggers vary and include stress, hormonal change, bright light, altered sleep, missed meals and overuse of pain medicine. Women are about three times as likely as men to have it."
+  },
+  {
+   "organ": "Brain",
+   "name": "Epilepsy",
+   "sources": [
+    "ml-epilepsy"
+   ],
+   "summary": "A brain disorder of recurrent seizures, which occur when groups of nerve cells send abnormal signals. A seizure may cause strange sensations or emotions, unusual behaviour, violent muscle spasms or loss of consciousness. Causes include illness, brain injury and abnormal brain development, but often none is found."
+  },
+  {
+   "organ": "Urinary Bladder",
+   "name": "Cystitis & Urinary Tract Infection",
+   "sources": [
+    "ml-uti"
+   ],
+   "summary": "Infection of the urinary system, including the bladder. Symptoms include painful or burning urination, frequent urge to pass urine, pressure in the lower abdomen, cloudy, foul-smelling or reddish urine, fever or tiredness, and pain in the back or side below the ribs. Women have urinary infections about four times as often as men; diabetes, urinary catheters and spinal cord injury raise the risk."
+  },
+  {
+   "organ": "Pancreas",
+   "name": "Diabetes Mellitus (Type 1 & 2)",
+   "sources": [
+    "ml-diabetes"
+   ],
+   "summary": "A chronic condition of raised blood glucose. In type 1 the pancreas makes little or no insulin; in type 2, the commonest form, the body does not use insulin well. Type 1 is linked to genes and environmental factors, type 2 to genes and lifestyle. Symptoms include thirst, hunger, frequent urination, tiredness, blurred vision, slow-healing sores and weight loss, and prolonged high glucose leads to serious long-term complications."
+  },
+  {
+   "organ": "Uterus",
+   "name": "Dysmenorrhoea (Painful Menses)",
+   "sources": [
+    "ml-periodpain"
+   ],
+   "summary": "Painful menstruation, mainly cramping lower abdominal pain, sometimes with backache, nausea, diarrhoea or headache. Primary dysmenorrhoea starts soon after the first periods, has no underlying disease and is linked to excess prostaglandins that make the uterine muscle contract; it often eases with age or after childbirth. Secondary dysmenorrhoea starts later, is due to conditions such as endometriosis or fibroids, and tends to worsen over time."
+  },
+  {
+   "organ": "Uterus",
+   "name": "Uterine Fibroids & Prolapse",
+   "sources": [
+    "ml-fibroids",
+    "ml-pelvicfloor"
+   ],
+   "summary": "Fibroids are common non-cancerous growths of muscle and other tissue in or around the uterus, whose growth is promoted by oestrogen and progesterone. Many cause no symptoms; others cause heavy or painful periods, bleeding between periods, pelvic fullness, frequent urination, low back pain or fertility problems. Prolapse follows weakening or injury of the pelvic floor, mainly from pregnancy and childbirth and also with ageing, excess weight and surgery, and causes pelvic heaviness, a bulge in the vagina and urinary problems or leakage."
+  },
+  {
+   "organ": "Ovaries",
+   "name": "Polycystic Ovarian Syndrome (PCOS)",
+   "sources": [
+    "ml-pcos"
+   ],
+   "summary": "A hormonal disorder of the ovaries and other body systems, usually recognised when at least two of these are present: irregular or absent ovulation, high androgen levels and many small fluid-filled sacs on the ovaries. Symptoms include irregular periods, excess facial or body hair, acne, oily skin, weight gain, dark skin patches and infertility. The cause is unknown; genes, androgen excess and insulin resistance may contribute. It often begins around the time of the first period."
+  },
+  {
+   "organ": "Ovaries",
+   "name": "Ovarian Cyst & Pelvic Inflammatory Disease",
+   "sources": [
+    "ml-ovariancysts",
+    "ml-pid"
+   ],
+   "summary": "Ovarian cysts are fluid-filled sacs in or on an ovary, usually formed around ovulation; most are small, harmless and resolve on their own, while larger ones may cause pressure, bloating or pain on one side of the lower abdomen. Pelvic inflammatory disease is infection of the uterus, ovaries and other reproductive organs, most often from sexually transmitted gonorrhoea or chlamydia. Lower abdominal pain is the commonest symptom, with fever, abnormal discharge, bleeding between periods or pain during sex or urination; scarring can cause infertility, ectopic pregnancy and chronic pelvic pain."
+  },
+  {
+   "organ": "Breast",
+   "name": "Mastitis & Fibrocystic Breast Disease",
+   "sources": [
+    "owh-breastfeeding",
+    "ml-breastdiseases"
+   ],
+   "summary": "Mastitis is a breast infection, usually of one breast during breastfeeding, causing soreness or a lump with a warm, red area, fever and flu-like aches. Fibrocystic change is a common benign condition with lumpiness, swelling and tenderness, often before a period. Most breast changes are not cancer, but a new lump, nipple discharge, skin change or pain should be examined, sometimes with imaging or biopsy."
+  },
+  {
+   "organ": "Skin",
+   "name": "Psoriasis & Eczema",
+   "sources": [
+    "ml-psoriasis",
+    "ml-eczema"
+   ],
+   "summary": "Psoriasis is a long-term immune-related skin disease in which skin cells are renewed in days instead of about a month, producing inflamed, scaly patches, often on the elbows, knees, scalp and trunk; it flares and settles and can involve the joints (psoriatic arthritis). Eczema (dermatitis) covers several conditions with dry, itchy skin and rashes, often on the face, inner elbows, behind the knees and on the hands and feet, made worse by scratching. Eczema is not contagious, is most common in babies and children, and often occurs with hay fever and asthma."
+  },
+  {
+   "organ": "Pharynx & Tonsils",
+   "name": "Acute Tonsillitis & Pharyngitis",
+   "sources": [
+    "ml-tonsillitis",
+    "ml-sorethroat"
+   ],
+   "summary": "Tonsillitis is inflammation of the tonsils, usually viral and sometimes bacterial (for example streptococcal). It causes sore throat, red swollen tonsils that may carry a white or yellow coating, difficult swallowing, swollen neck glands, fever and bad breath, and is commonest in children. A sore throat (pharyngitis) more generally follows colds or influenza and can also result from allergies, smoking, infectious mononucleosis or strep throat."
+  },
+  {
+   "organ": "Larynx",
+   "name": "Laryngitis & Voice Disorders",
+   "sources": [
+    "ml-voice",
+    "ml-croup"
+   ],
+   "summary": "The voice is produced as air from the lungs vibrates the vocal cords in the larynx. Voice disorders cause a hoarse or raspy voice, loss of range, sudden deepening and strained, effortful speech; causes include infection, overuse such as shouting or constant throat clearing, smoking, acid reflux, growths and vocal cord paralysis. In young children, croup is swelling of the larynx and windpipe, usually viral, with hoarseness, a barking cough and noisy breathing that are typically worse at night."
+  },
+  {
+   "organ": "Nose & Sinuses",
+   "name": "Allergic Rhinitis & Sinusitis",
+   "sources": [
+    "ml-hayfever",
+    "ml-sinusitis"
+   ],
+   "summary": "Hay fever (allergic rhinitis) is an allergy to airborne pollen from trees, grasses and weeds, causing sneezing, a runny or blocked nose, itchy eyes, nose and throat, watery red eyes and postnasal drip. Sinusitis is inflammation of the sinuses, which can swell and block, causing pain, congestion, postnasal drip, cough and tiredness; it often follows a cold that becomes a bacterial infection, or allergies. It is called acute when it lasts up to four weeks and chronic beyond twelve."
+  },
+  {
+   "organ": "Ear",
+   "name": "Otitis Media & Ear Conditions",
+   "sources": [
+    "ml-earinfections"
+   ],
+   "summary": "Most ear infections affect the middle ear (otitis media), where fluid and mucus build up. Young children are most often affected: about three in four have had one by age three. A child too young to describe pain may tug at the ear, cry more, sleep poorly, have fluid draining from the ear, or show poor balance or hearing. The fluid can impair hearing, and children with repeated infections may need ear tubes."
+  },
+  {
+   "organ": "Eye",
+   "name": "Conjunctivitis, Stye & Eye Strain",
+   "sources": [
+    "ml-pinkeye",
+    "ml-eyelid"
+   ],
+   "summary": "Conjunctivitis (pink eye) is inflammation of the outer layer of the eye and the inner eyelid, caused by bacterial or viral infection, allergy or irritants; it brings redness, swelling, itching, burning and discharge, usually without affecting vision, and infectious forms spread easily. A stye (hordeolum) is a small, red, painful lump caused by bacterial infection of an oil gland in the eyelid; a painless chalazion may follow."
+  },
+  {
+   "organ": "Tongue & Mouth",
+   "name": "Aphthous Stomatitis & Glossitis",
+   "sources": [
+    "ml-canker",
+    "ml-tongue",
+    "ml-gum"
+   ],
+   "summary": "Aphthous ulcers (canker sores) are round, often very painful mouth ulcers with a grey centre and red rim, found on the cheeks, under the tongue or at the back of the throat. Unlike cold sores they are not caused by herpes and are not contagious; stress, food allergy, nutritional deficiency, hormonal change or menstruation may trigger them, and they usually heal by themselves. Tongue disorders include pain, swelling and changes in colour, texture, movement or taste. Gingivitis gives red, puffy gums that bleed easily and, untreated, can progress to periodontitis with loss of supporting bone."
+  },
+  {
+   "organ": "Esophagus",
+   "name": "GERD & Esophagitis",
+   "sources": [
+    "ml-gerd"
+   ],
+   "summary": "Gastro-oesophageal reflux disease is reflux of stomach contents into the oesophagus at least twice a week, or with oesophageal damage, because the lower oesophageal sphincter is weak or relaxes at the wrong time. Heartburn is the main symptom, often after large meals or lying down; others are a sour taste, dry cough, hoarseness and difficulty swallowing. Excess weight, pregnancy, smoking and hiatus hernia raise the risk. Untreated, it can cause oesophagitis, scarring and Barrett's oesophagus."
+  },
+  {
+   "organ": "Thyroid",
+   "name": "Hypothyroidism & Goitre",
+   "sources": [
+    "ml-hypothyroidism",
+    "ml-thyroid"
+   ],
+   "summary": "Hypothyroidism is an underactive thyroid gland that makes too little hormone, most often because of autoimmune Hashimoto's disease and also after thyroiditis, thyroid surgery or radiation, or with some medicines. It develops slowly, with tiredness, weight gain, cold intolerance, constipation, dry skin, thinning hair, low mood and a slow heart rate. A goitre is an enlarged thyroid gland and can accompany it. It is commoner in women and in people over 60."
+  },
+  {
+   "organ": "Thyroid",
+   "name": "Hyperthyroidism (Graves' Disease)",
+   "sources": [
+    "ml-hyperthyroidism",
+    "niddk-graves"
+   ],
+   "summary": "Hyperthyroidism is overproduction of thyroid hormone, most often from Graves' disease, an autoimmune disorder in which antibodies mimic thyroid-stimulating hormone. Features include nervousness, tremor, heat intolerance, poor sleep, rapid or irregular heartbeat, frequent bowel movements, weight loss, muscle weakness and a goitre. Graves' eye disease, with bulging eyes, affects more than a third of patients; Graves' disease is commoner in women and after age 30."
+  },
+  {
+   "organ": "Adrenal Gland",
+   "name": "Addisonian states & Stress Adaptation",
+   "sources": [
+    "ml-addison"
+   ],
+   "summary": "In Addison disease (primary adrenal insufficiency) the adrenal glands make too little of the hormones that help regulate the stress response, blood pressure and salt and water balance, usually because of autoimmune damage and sometimes because of infection or cancer. It causes worsening fatigue, muscle weakness, weight loss, low blood pressure and darkened or patchy skin."
+  },
+  {
+   "organ": "Spleen",
+   "name": "Splenomegaly & Chronic Malaria",
+   "sources": [
+    "ml-spleen",
+    "ml-malaria",
+    "cdc-malaria-clinical"
+   ],
+   "summary": "The spleen, under the left ribs, filters the blood, removes old cells and holds infection-fighting white cells; several diseases can enlarge it, and an enlarged spleen ruptures more easily after injury. Malaria is a mosquito-borne parasitic infection causing fever, chills, sweats, headache, body aches, vomiting and fatigue, and an enlarged spleen and anaemia are common findings. Repeated infections can cause hyperreactive malarial splenomegaly, with marked enlargement of the spleen and liver."
+  },
+  {
+   "organ": "Gallbladder",
+   "name": "Cholelithiasis & Cholecystitis",
+   "sources": [
+    "ml-gallstones",
+    "ml-gallbladder"
+   ],
+   "summary": "Gallstones are hardened deposits of bile substances in the gallbladder, the small organ under the liver that stores bile for fat digestion. Many cause no symptoms and are found by chance on imaging. Gallbladder problems usually arise when a stone blocks the flow of bile; an attack typically follows a meal, with pain in the abdomen, the back or below the right arm, nausea and vomiting. Symptomatic stones are usually treated by removing the gallbladder. Risk is higher in women, older adults and people who are overweight."
+  },
+  {
+   "organ": "Rectum & Anus",
+   "name": "Haemorrhoids & Anal Fissure",
+   "sources": [
+    "ml-hemorrhoids",
+    "ml-anal"
+   ],
+   "summary": "Haemorrhoids are swollen, inflamed veins around the anus or lower rectum. External ones lie under the skin and cause itching, tender lumps and pain on sitting; internal ones are usually painless unless they prolapse but can bleed bright red blood. Straining, constipation or diarrhoea, long periods of sitting, a low-fibre diet, pregnancy, ageing and heavy lifting contribute. An anal fissure is a small tear in the lining of the anus that causes pain and bleeding."
+  },
+  {
+   "organ": "Prostate",
+   "name": "BPH & Prostatitis",
+   "sources": [
+    "ml-bph",
+    "ml-prostate"
+   ],
+   "summary": "Benign prostatic hyperplasia is non-cancerous enlargement of the prostate, common after age 50, causing frequent or urgent urination, waking at night to pass urine, a weak or interrupted stream, dribbling and a feeling of incomplete emptying; it does not raise the risk of prostate cancer. Prostatitis is inflammation of the prostate, from urinary infection or other causes, with frequency, painful urination, pelvic or genital pain and sometimes fever and chills."
+  },
+  {
+   "organ": "Joints & Muscles",
+   "name": "Rheumatoid Arthritis, Gout & Low-Back Pain",
+   "sources": [
+    "ml-ra",
+    "ml-gout",
+    "ml-backpain"
+   ],
+   "summary": "Rheumatoid arthritis is an autoimmune arthritis that usually affects matching joints on both sides, with pain, swelling, warmth and stiffness that are worse in the morning or after rest, plus fatigue and sometimes nodules under the skin; it is commoner in women. Gout is caused by uric acid crystals in a joint, typically the big toe, with sudden severe pain, swelling and redness, often at night, settling within one to two weeks. Low back pain (lumbago) is acute when it lasts days to weeks and chronic beyond three months; most cases improve on their own."
+  },
+  {
+   "organ": "Spine & Vertebrae",
+   "name": "Cervical & Lumbar Spondylosis, Sciatica",
+   "sources": [
+    "ml-neck",
+    "ml-stenosis",
+    "ml-sciatica"
+   ],
+   "summary": "Neck pain is very common and usually comes from muscle strain, overuse or an awkward sleeping position. Spinal stenosis is narrowing within the spine, to which arthritis can contribute, that presses on nerves and causes neck or back pain with numbness, weakness or pain in the arms or legs. Sciatica is pain, tingling, numbness or weakness along the sciatic nerve, usually on one side and sometimes reaching the foot, most often from a herniated disc or spinal stenosis."
+  }
+ ]
+}

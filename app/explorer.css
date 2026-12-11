@@ -1,0 +1,461 @@
+/*
+ * Clinical Immersion Phase 3: explorer, inspector and model controls
+ * (DESIGN.md P-6c, P-6d, P-6g, P-6h, P-6k). Layout comes from data attributes
+ * on .studio that app/page.tsx derives from app/explorer-layout.ts:
+ *   data-layout    desktop | tablet | phone | landscape
+ *   data-systems   open | collapsed | sheet
+ *   data-inspector none | open | collapsed | peek | half | full
+ * The renderer measures the visible surfaces (app/safe-frame.ts), so these
+ * rules only place surfaces; they never need to describe the model frame.
+ */
+
+.studio {
+  --edge: 12px;
+  --rail: 56px;
+  --systems-w: 264px;
+  --inspector-w: 384px;
+  --peek-h: 92px;
+  --stage-top: calc(56px + env(safe-area-inset-top));
+  --stage-left: 0px;
+  --tab-h: 0px;
+  --sheet-h: 0px;
+  --occ-left: calc(var(--stage-left) + var(--edge) + env(safe-area-inset-left));
+  --occ-right: calc(var(--edge) + env(safe-area-inset-right));
+}
+.studio[data-layout=phone] { --stage-top: calc(52px + env(safe-area-inset-top)); --tab-h: calc(64px + env(safe-area-inset-bottom)); }
+.studio[data-layout=landscape] { --edge: 8px; --stage-top: env(safe-area-inset-top); --stage-left: calc(72px + env(safe-area-inset-left)); --inspector-w: 300px; }
+/* The full detent stops below the credit line, so the BodyParts3D attribution stays visible. */
+.studio { --sheet-full: calc(100dvh - var(--stage-top) - var(--tab-h) - 56px); }
+.studio[data-inspector=peek], .studio .detail-sheet[data-detent=peek] { --sheet-h: var(--peek-h); }
+.studio[data-inspector=half], .studio .detail-sheet[data-detent=half] { --sheet-h: calc(var(--sheet-full) * .5); }
+.studio[data-inspector=full], .studio .detail-sheet[data-detent=full] { --sheet-h: var(--sheet-full); }
+.studio[data-systems=open] { --occ-left: calc(var(--stage-left) + var(--systems-w) + 2 * var(--edge) + env(safe-area-inset-left)); }
+.studio[data-systems=collapsed] { --occ-left: calc(var(--stage-left) + var(--rail) + 2 * var(--edge) + env(safe-area-inset-left)); }
+.studio:is([data-layout=desktop],[data-layout=landscape])[data-inspector=open] { --occ-right: calc(var(--inspector-w) + 2 * var(--edge) + env(safe-area-inset-right)); }
+.studio:is([data-layout=desktop],[data-layout=landscape])[data-inspector=collapsed] { --occ-right: calc(var(--rail) + 2 * var(--edge) + env(safe-area-inset-right)); }
+
+/* Measured by the renderer for the safe frame: the viewport less its safe-area insets. */
+.safe-area-probe {
+  position: fixed;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ---------- Systems panel: floating, collapsible to a rail (desktop, tablet) ---------- */
+.studio:is([data-layout=desktop],[data-layout=tablet]) .layers-panel {
+  display: flex;
+  top: calc(var(--stage-top) + var(--edge));
+  bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+  left: calc(var(--edge) + env(safe-area-inset-left));
+  width: var(--systems-w);
+  max-height: none;
+  padding: var(--space-3) var(--space-3) 0;
+  border-radius: 16px;
+  z-index: 21;
+}
+.studio .layers-panel .panel-heading { gap: var(--space-1); }
+.studio .layers-panel .panel-heading > span { margin-right: auto; }
+.studio .layers-panel .panel-collapse, .studio .inspector .inspector-toggle { background: none; }
+.studio .layers-panel .panel-collapse { order: 9; min-width: 44px; min-height: 44px; border-radius: var(--radius-pill); color: var(--muted-foreground); }
+.studio .systems-body:not([hidden]) { display: contents; }
+.studio .layers-panel[data-collapsed] { width: var(--rail); bottom: auto; padding: 6px; }
+.studio .layers-panel[data-collapsed] .panel-heading > :not(.panel-collapse) { display: none; }
+.studio .layers-panel[data-collapsed] .panel-heading { justify-content: center; }
+/* The tablet panel is full width (264px), so it keeps the per-system piece counts. */
+.studio[data-layout=tablet] .layers-panel .system-count { display: block; }
+
+/* ---------- Inspector: shared structure ---------- */
+.studio .detail-sheet.inspector { padding: 0 !important; gap: 0 !important; overflow: clip !important; display: flex; flex-direction: column; }
+.studio .inspector .detail-header {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: start;
+  column-gap: var(--space-2);
+  row-gap: 4px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.studio .inspector .detail-header > :not(.inspector-toggle) { grid-column: 1; }
+.studio .inspector .inspector-toggle { grid-column: 2; grid-row: 1 / span 2; min-width: 44px; min-height: 44px; border-radius: var(--radius-pill); color: var(--muted-foreground); margin-right: 40px; }
+.studio .inspector .eyebrow { padding: 0; letter-spacing: 0; font-weight: 500; font-size: var(--text-label); gap: 8px; min-width: 0; }
+.studio .inspector .detail-accent { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.studio .inspector .structure-title { font-size: 22px !important; line-height: 1.2 !important; padding: 0; }
+.studio .inspector .detail-meta { margin: 0; font-size: var(--text-label); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.studio .inspector .detail-header > .detail-actions { grid-column: 1 / -1; }
+.studio .inspector .detail-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0 0; border-top: 0; }
+.studio .inspector .detail-actions .primary-action { padding: 0 18px 0 14px; gap: 8px; min-height: 40px; border-radius: var(--radius-pill); }
+.studio .inspector .detail-actions .study-card-action { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); font-weight: 500; font-size: var(--text-label); }
+.studio .inspector .detail-actions .secondary-action { min-height: 40px; padding: 0 var(--space-2); }
+.studio .inspector [data-slot=sheet-close] { top: 14px; right: 12px; min-width: 44px; min-height: 44px; border-radius: var(--radius-pill); }
+.studio .inspector .detail-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) 22px 18px; overflow: clip; }
+.studio .inspector .detail-body > p { margin: 0; font-size: var(--text-label); }
+/* Underlined text tabs fit the long clinical label at every inspector width. */
+.studio .inspector .detail-tab-list { height: auto; min-height: 44px; padding: 0; gap: var(--space-4); background: none; border-radius: 0; border-bottom: 1px solid var(--border); justify-content: flex-start; }
+.studio .inspector .detail-tab-list [data-slot=tabs-trigger] { flex: 0 1 auto; min-height: 44px; padding: 0 2px; border: 0; border-radius: 0; background: none; box-shadow: none; white-space: normal; text-align: left; line-height: 1.25; font-size: var(--text-control); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.studio .inspector .detail-tab-list [data-slot=tabs-trigger][aria-selected=true] { color: var(--foreground); border-bottom-color: var(--primary); background: none; }
+html.night .studio .inspector .detail-tab-list { background: none; }
+
+/* Touch layouts and coarse pointers keep 44px targets in the inspector. */
+.studio:is([data-layout=phone],[data-layout=tablet],[data-layout=landscape]) .inspector .detail-actions :is(.primary-action,.study-card-action,.secondary-action) { min-height: 44px; }
+@media (pointer:coarse) { .studio .inspector .detail-actions :is(.primary-action,.study-card-action,.secondary-action) { min-height: 44px; } }
+
+/* ---------- Inspector as a docked floating panel (desktop, short landscape) ---------- */
+.studio:is([data-layout=desktop],[data-layout=landscape]) .detail-sheet {
+  top: calc(var(--stage-top) + var(--edge)) !important;
+  bottom: calc(var(--edge) + env(safe-area-inset-bottom)) !important;
+  right: calc(var(--edge) + env(safe-area-inset-right)) !important;
+  left: auto !important;
+  width: var(--inspector-w) !important;
+  max-width: calc(100vw - var(--stage-left) - 2 * var(--edge)) !important;
+  height: auto !important;
+  max-height: none !important;
+  border-radius: 16px;
+  z-index: 22;
+}
+.studio[data-layout=landscape] .detail-sheet { top: calc(var(--edge) + env(safe-area-inset-top)) !important; }
+.studio[data-layout=landscape] .inspector .detail-header { padding: 12px 14px 10px; }
+.studio[data-layout=landscape] .inspector .structure-title { font-size: 18px !important; }
+.studio[data-layout=landscape] .inspector .detail-body { padding: var(--space-2) 14px 12px; gap: var(--space-2); }
+.studio[data-layout=landscape] .inspector [data-slot=sheet-close] { top: 8px; right: 6px; }
+.studio[data-layout=landscape] .inspector .detail-actions .secondary-action { display: none; }
+.studio .detail-sheet[data-collapsed] { width: var(--rail) !important; bottom: auto !important; }
+.studio .detail-sheet[data-collapsed] .detail-header { display: flex; justify-content: center; padding: 6px; border: 0; }
+.studio .detail-sheet[data-collapsed] .detail-header > :not(.inspector-toggle),
+.studio .detail-sheet[data-collapsed] .detail-body,
+.studio .detail-sheet[data-collapsed] [data-slot=sheet-close] { display: none; }
+.studio .detail-sheet[data-collapsed] .inspector-toggle { margin: 0; }
+
+/* ---------- Inspector as a bottom sheet with detents (tablet, phone) ---------- */
+.studio:is([data-layout=phone],[data-layout=tablet]) .detail-sheet,
+.studio:is([data-layout=phone],[data-layout=tablet]) .detail-sheet.is-isolated {
+  top: auto !important;
+  left: env(safe-area-inset-left) !important;
+  right: env(safe-area-inset-right) !important;
+  bottom: var(--tab-h) !important;
+  width: auto !important;
+  max-width: none !important;
+  height: var(--sheet-full) !important;
+  max-height: none !important;
+  border-radius: 20px 20px 0 0;
+  border-bottom: 0;
+  /* Detents translate the full-height sheet; its hidden part sits under the tab bar. */
+  transform: translateY(calc(var(--sheet-full) - var(--sheet-h)));
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1), opacity 180ms ease-out;
+  z-index: 41;
+  touch-action: pan-y;
+}
+.studio[data-layout=tablet] .detail-sheet { bottom: env(safe-area-inset-bottom) !important; }
+.studio .detail-sheet[data-sheet-dragging] { transition: none; }
+.studio .inspector .sheet-grabber { position: absolute; top: 0; left: 0; right: 0; height: 18px; touch-action: none; cursor: grab; z-index: 1; }
+.studio .inspector .sheet-grabber::after { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border-strong, var(--border)); }
+.studio:is([data-layout=phone],[data-layout=tablet]) .inspector .detail-header { touch-action: none; padding: 16px 16px 12px; min-height: var(--peek-h); }
+.studio:is([data-layout=phone],[data-layout=tablet]) .inspector .detail-body { padding: var(--space-3) 16px; padding-bottom: calc(var(--sheet-full) - var(--sheet-h) + 16px); }
+.studio:is([data-layout=phone],[data-layout=tablet]) .inspector [data-slot=sheet-close] { top: 20px; right: 8px; }
+.studio:is([data-layout=phone],[data-layout=tablet]) .inspector .inspector-toggle { margin-right: 44px; margin-top: 4px; grid-row: 1 / span 3; }
+/* P-6k peek row: name, system and piece count, Isolate, expand, close. */
+.studio .detail-sheet[data-detent=peek] .detail-header { grid-template-columns: minmax(0,1fr) auto auto; align-items: center; row-gap: 2px; border-bottom: 0; }
+.studio .detail-sheet[data-detent=peek] .detail-header > :is(.eyebrow,.structure-title,.detail-meta) { grid-column: 1; }
+.studio .detail-sheet[data-detent=peek] .structure-title { grid-row: 1; font-size: 18px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.studio .detail-sheet[data-detent=peek] .eyebrow { grid-row: 2; white-space: nowrap; overflow: hidden; }
+.studio .detail-sheet[data-detent=peek] .detail-meta { display: none; }
+.studio .detail-sheet[data-detent=peek] .detail-header > .detail-actions { grid-column: 2; grid-row: 1 / span 2; padding: 0; flex-wrap: nowrap; }
+.studio .detail-sheet[data-detent=peek] .detail-actions > :not(.primary-action) { display: none; }
+.studio .detail-sheet[data-detent=peek] .detail-actions .primary-action { min-height: 44px; }
+.studio .detail-sheet[data-detent=peek] .inspector-toggle { grid-column: 3; grid-row: 1 / span 2; margin-top: 0; }
+.studio .detail-sheet[data-detent=peek] [data-slot=sheet-close] { top: 24px; }
+@media (max-width:360px) {
+  .studio .detail-sheet[data-detent=peek] .primary-action span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .studio .detail-sheet[data-detent=peek] .detail-actions .primary-action { width: 44px; padding: 0; justify-content: center; }
+}
+
+/* Short phone half-detents have less space than the full-height sheet's grid.
+   Keep the controls in view; full detent wraps the original heading for reading. */
+@media (max-width:360px) and (max-height:680px) {
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-header { padding-bottom: var(--space-1); }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .structure-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-actions {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-actions button {
+    flex-shrink: 1;
+    min-width: 44px;
+    padding-inline: var(--space-1);
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .studio[data-layout=phone] .detail-sheet[data-detent=half] .detail-body { padding-top: var(--space-1); }
+}
+
+/* ---------- Model controls ---------- */
+.studio .studio-dock { display: block; position: absolute; inset: auto; pointer-events: none; z-index: 20; }
+.studio .studio-dock .bottom-dock { position: absolute; pointer-events: auto; transform: none; margin: 0; max-width: none; }
+.studio .bottom-dock .view-controls { position: relative; inset: auto; transform: none; margin: 0; padding: 0; display: flex; flex-direction: row; gap: 0; background: none; border: 0; box-shadow: none; visibility: visible; width: auto; }
+.studio .bottom-dock button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-pill); color: var(--muted-foreground); font-size: var(--text-label); font-weight: 500; padding: 0 10px; width: auto; height: auto; }
+.studio .bottom-dock button.active, .studio .bottom-dock button[aria-pressed=true], .studio .bottom-dock .view-controls.open .views-toggle { color: var(--primary); background: var(--accent); }
+@media (hover:hover) { .studio .bottom-dock button:not(:disabled):hover { background: var(--hover-fill); color: var(--foreground); } }
+.studio .bottom-dock .compact-text { display: none; }
+.studio .views-popover { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 6px; margin: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-raised); }
+.studio .views-popover button { width: auto; min-width: 44px; padding: 0 10px; }
+.studio .views-row { display: flex; gap: 2px; }
+html.night .studio .views-popover { background: var(--surface); border-color: var(--border); }
+
+/* Horizontal pill toolbar between the side panels (desktop, tablet). */
+.studio:is([data-layout=desktop],[data-layout=tablet]) .studio-dock {
+  left: var(--occ-left);
+  right: var(--occ-right);
+  bottom: calc(var(--edge) + var(--tab-h) + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+}
+/* Tablet: the toolbar is centred on the whole stage and the systems panel stops above it. */
+.studio[data-layout=tablet] .studio-dock { left: calc(var(--edge) + env(safe-area-inset-left)); right: calc(var(--edge) + env(safe-area-inset-right)); }
+.studio[data-layout=tablet] .layers-panel:not([data-collapsed]) { bottom: calc(2 * var(--edge) + 56px + var(--sheet-h) + env(safe-area-inset-bottom)); }
+.studio[data-layout=tablet] .studio-dock { transform: translateY(calc(-1 * var(--sheet-h))); transition: transform 220ms cubic-bezier(.2,.8,.2,1); }
+.studio .explorer-toolbar {
+  position: relative !important;
+  inset: auto !important;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  height: 56px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+.studio .explorer-toolbar .toolbar-separator { width: 1px; height: 24px; margin: 0 6px; background: var(--border); flex: none; }
+.studio .explorer-toolbar .views-popover { bottom: calc(100% + 12px); left: 0; }
+.studio .explorer-toolbar .explode-control { display: flex; align-items: center; gap: var(--space-2); flex: 0 1 auto; min-width: 0; padding: 0 6px; }
+.studio .explorer-toolbar .explode-label { display: contents; }
+.studio .explorer-toolbar .explode-label label { order: 0; font-size: var(--text-label); font-weight: 500; color: var(--muted-foreground); }
+.studio .explorer-toolbar .explode-control [data-slot=slider] { order: 1; width: 120px; padding: 0; min-height: 44px; display: flex; align-items: center; }
+.studio .explorer-toolbar .explode-label output { order: 2; min-width: 40px; padding: 0; border: 0; background: none; text-align: right; font-size: var(--text-label); }
+.studio .explorer-toolbar .slider-endpoints { display: none; }
+.studio .explorer-toolbar .dock-reset { border: 0; padding: 0 10px; flex-direction: row; }
+/* Narrow stages keep every tool and drop only the visible words. */
+/* The toolbar sits between the side panels: it sheds its words and narrows its
+   slider by the room it has, not the window width, so it never runs under a panel. */
+.studio:is([data-layout=desktop],[data-layout=tablet]) .studio-dock { container: explorer-dock / inline-size; }
+.studio .explorer-toolbar { max-width: 100%; }
+@container explorer-dock (max-width: 719px) {
+  .studio .explorer-toolbar .toolbar-text > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .studio .explorer-toolbar .explode-control [data-slot=slider] { width: 96px; }
+}
+@container explorer-dock (max-width: 499px) {
+  .studio .explorer-toolbar .explode-control [data-slot=slider] { width: 64px; }
+  .studio .explorer-toolbar .toolbar-separator { margin: 0 2px; }
+}
+@media (max-width:1279px) {
+  .studio .explorer-toolbar .toolbar-text > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .studio .explorer-toolbar .explode-control [data-slot=slider] { width: 96px; }
+}
+
+/* Vertical stack of round controls (phone, short landscape). */
+.studio:is([data-layout=phone],[data-layout=landscape]) .studio-dock { inset: auto var(--occ-right) calc(var(--tab-h) + var(--edge)) auto; }
+.studio[data-layout=landscape] .studio-dock { bottom: calc(var(--edge) + env(safe-area-inset-bottom)); }
+.studio[data-layout=phone] .studio-dock { transform: translateY(calc(-1 * var(--sheet-h))); transition: transform 220ms cubic-bezier(.2,.8,.2,1); }
+/* The full reading detent hides the whole toolbar, including camera controls. */
+.studio:is([data-layout=tablet],[data-layout=phone])[data-inspector=full] .studio-dock { display: none; }
+.studio .explorer-stack {
+  position: relative !important;
+  inset: auto !important;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.studio .explorer-stack > button, .studio .explorer-stack .views-toggle {
+  width: 44px; height: 44px; padding: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--foreground);
+}
+.studio .explorer-stack .toolbar-text > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.studio .explorer-stack .views-popover { right: calc(100% + 10px); bottom: 0; flex-direction: column; width: min(300px, calc(100vw - var(--stage-left) - 96px)); padding: 10px; gap: var(--space-2); }
+.studio .explorer-stack .views-popover .toolbar-text > span, .studio .explorer-stack .views-popover .compact-text { position: static; width: auto; height: auto; clip-path: none; display: inline; }
+.studio .explorer-stack .views-popover button { min-height: 44px; }
+.studio .explorer-stack .views-row { flex-wrap: wrap; }
+.studio .explorer-stack .explode-control { padding: 4px 4px 0; }
+.studio .explorer-stack .explode-control [data-slot=slider] { display: flex; align-items: center; min-height: 44px; padding: 0; }
+.studio .explorer-stack .explode-label { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: var(--text-label); }
+.studio .explorer-stack .explode-label label { color: var(--muted-foreground); font-weight: 500; }
+.studio[data-layout=landscape] .explorer-stack { gap: 6px; }
+.studio[data-layout=landscape] .explorer-stack .views-popover { max-height: calc(100dvh - 2 * var(--edge)); overflow-y: auto; }
+
+/* Panels and popups own the stage on phones while open. */
+.studio[data-layout=phone] .layers-panel.mobile-open { bottom: calc(var(--tab-h) + var(--edge)); max-height: calc(100dvh - var(--stage-top) - var(--tab-h) - 2 * var(--edge)); z-index: 30; }
+.studio:is([data-layout=phone],[data-layout=landscape]) .layers-panel .panel-collapse { display: none; }
+body:has(.repertory-panel-wrap) .studio .bottom-dock .view-controls, body:has(.disease-panel) .studio .bottom-dock .view-controls { visibility: visible; }
+
+/* ---------- Caption and credit ---------- */
+.studio .scene-caption { display: none; }
+.studio[data-layout=phone][data-inspector=none] .scene-caption {
+  display: flex;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--tab-h) + var(--edge));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 2 * (44px + 2 * var(--edge)));
+  margin: 0;
+  padding: 8px 14px;
+  gap: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  z-index: 19;
+}
+.studio .scene-caption .caption-line { display: none; }
+.studio .studio-footer {
+  position: absolute;
+  inset: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  top: calc(var(--stage-top) + var(--edge));
+  bottom: auto;
+  right: calc(var(--occ-right));
+  z-index: 19;
+  pointer-events: none;
+  justify-content: flex-end;
+}
+.studio .studio-footer > * { pointer-events: auto; }
+/* An opaque pill keeps the credit legible over any part of the stage, in both themes. */
+.studio .model-credit { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--text-label); color: var(--muted-foreground); white-space: nowrap; }
+html.night .studio .model-credit, html.night .studio .model-credit button { color: var(--muted-foreground); }
+.studio .model-credit b { font-weight: 400; }
+.studio .model-credit button { min-height: 32px; padding: 0 2px; text-decoration: underline; text-underline-offset: 2px; }
+.studio .studio-footer .stage-hint { display: none; }
+.studio[data-layout=desktop] .studio-footer .stage-hint { display: block; }
+.studio[data-layout=desktop] .studio-footer { left: var(--occ-left); justify-content: space-between; }
+.studio[data-layout=phone] .studio-footer { top: calc(var(--stage-top) + 4px); right: calc(var(--edge) + env(safe-area-inset-right)); }
+.studio[data-layout=landscape] .studio-footer { top: auto; bottom: calc(4px + env(safe-area-inset-bottom)); left: calc(var(--stage-left) + var(--edge)); right: auto; justify-content: flex-start; }
+.studio .credit-short { display: none; }
+.studio:is([data-layout=phone],[data-layout=landscape]) .credit-long { display: none; }
+.studio:is([data-layout=phone],[data-layout=landscape]) .credit-short { display: inline; }
+/* Landscape: the credit keeps clear of the control stack beside the inspector. */
+.studio[data-layout=landscape] .studio-footer { right: calc(var(--occ-right) + 44px + 2 * var(--edge)); }
+@media (pointer:coarse) { .studio .model-credit button { min-height: 44px; } }
+/* Quick graphics control: a 28px pill inside a 44px touch target, sharing the credit's row. */
+.studio .quality-quick { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 12px; border: 0; background: none; font-size: var(--text-label); font-weight: 500; color: var(--muted-foreground); white-space: nowrap; cursor: pointer; }
+.studio .quality-quick::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); }
+.studio .quality-quick[data-popup-open]::before { border-color: var(--ring); }
+html.night .studio .quality-quick { color: var(--muted-foreground); }
+.quality-menu { min-width: 200px; }
+.quality-menu [data-slot=dropdown-menu-radio-item] { min-height: 44px; }
+.quality-option { display: flex; flex-direction: column; line-height: 1.2; }
+.quality-option small { font-size: var(--text-label); color: var(--muted-foreground); }
+.studio[data-layout=desktop] .studio-footer { justify-content: flex-start; }
+.studio[data-layout=desktop] .studio-footer .model-credit { margin-left: auto; }
+/* Fine pointers keep the row at the credit's 34px height so the model frame does not shrink. */
+@media (pointer:fine) { .studio .quality-quick { min-height: 34px; } .studio .quality-quick::before { inset: 3px 0; } }
+/* Phones and short landscape: the credit becomes the same compact pill. The whole pill opens
+   Source & credits; the BodyParts3D and CC BY 4.0 text stays visible. */
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit { position: relative; isolation: isolate; min-height: 44px; padding: 0 32px 0 12px; border: 0; background: none; gap: 0; }
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit::before { content: ''; position: absolute; inset: 8px 0; z-index: -1; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); }
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit b,
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit .credit-short { display: none; }
+.studio:is([data-layout=phone],[data-layout=landscape]) .model-credit button { position: absolute; inset: 0; min-height: 44px; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px 0 0; text-decoration: none; border-radius: var(--radius-pill); }
+.studio[data-layout=phone] .studio-footer { left: calc(var(--edge) + env(safe-area-inset-left)); justify-content: space-between; }
+.studio[data-layout=landscape] .studio-footer { gap: var(--space-2); }
+/* Drawers (search, disease and remedy indexes, repertory, favorites) never cover the credit:
+   on desktop and tablet they open below it; on phones the credit moves above the tab bar. */
+.studio { --credit-h: 34px; }
+@media (pointer:coarse) { .studio { --credit-h: 46px; } }
+.studio:is([data-layout=desktop],[data-layout=tablet]) > :is(.search-panel,.disease-panel,.repertory-panel-wrap) { top: calc(var(--stage-top) + 2 * var(--edge) + var(--credit-h)) !important; }
+.studio[data-layout=phone]:has(> :is(.search-panel,.disease-panel,.repertory-panel-wrap)) .studio-footer { top: auto; bottom: calc(var(--tab-h) + var(--edge) + var(--sheet-h)); left: calc(var(--edge) + env(safe-area-inset-left)); right: auto; }
+.studio[data-layout=phone]:has(> :is(.search-panel,.disease-panel,.repertory-panel-wrap)) .scene-caption { display: none; }
+
+/* ---------- Motion (P-6f): transform and opacity only, removed under reduced motion ---------- */
+.studio .views-popover { animation: explorer-fade 160ms ease-out; }
+@keyframes explorer-fade { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .studio .detail-sheet, .studio .studio-dock, .studio .views-popover { transition: none !important; animation: none !important; }
+}
+
+/* Isolation presentation and distraction-free fullscreen. */
+.studio .isolation-tools {
+ position:absolute;
+ z-index:21;
+ top:calc(var(--stage-top) + var(--edge) + 48px);
+ left:var(--occ-left);
+ display:flex;
+ align-items:center;
+ gap:var(--space-2);
+ max-width:calc(100% - var(--occ-left) - var(--occ-right) - var(--isolation-control-room,0px));
+ padding-inline:var(--space-2);
+ border-radius:var(--radius-panel);
+ font-size:var(--text-label);
+}
+/* Reserve the side toolbar on compact layouts and the exit button in fullscreen. */
+.studio:is([data-layout=phone],[data-layout=landscape],[data-fullscreen]) {
+ --isolation-control-room:52px;
+}
+.isolation-tools button[aria-describedby="isolation-name"] {
+ flex-shrink:1;
+ height:44px;
+ min-width:44px;
+ padding:4px;
+ text-align:start;
+}
+#isolation-name {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+.isolation-tools label {flex:none;display:flex;align-items:center;gap:var(--space-2);min-height:44px;padding-inline:var(--space-2);cursor:pointer;}
+.isolation-tools label > span:not([data-slot]) {min-width:8.5em;}
+.isolation-tools [data-slot=switch]::after {
+ inset:50% auto auto 50%;
+ width:44px;
+ height:44px;
+ transform:translate(-50%,-50%);
+}
+.studio[data-fullscreen] {
+ --stage-top:env(safe-area-inset-top);
+ --stage-left:0px;
+ --occ-left:calc(var(--edge) + env(safe-area-inset-left));
+ --occ-right:calc(var(--edge) + env(safe-area-inset-right));
+ --sheet-h:0px;
+ --tab-h:env(safe-area-inset-bottom);
+}
+.studio[data-fullscreen] > :is(.app-shell,.layers-panel,.search-panel,.disease-panel,.repertory-panel-wrap,.scene-caption):not([hidden]),
+.studio[data-fullscreen] .dock-layers {display:none;}
+.studio[data-fullscreen] .studio-footer {
+ inset:auto auto calc(var(--edge) + env(safe-area-inset-bottom)) var(--occ-left);
+}
+.studio[data-fullscreen] .isolation-tools {top:calc(var(--stage-top) + var(--edge));}
+.studio .fullscreen-exit {
+ position:absolute;
+ top:calc(var(--stage-top) + var(--edge));
+ right:calc(var(--edge) + env(safe-area-inset-right));
+ z-index:23;
+ width:44px;
+ height:44px;
+}
+.studio[data-fullscreen] .studio-dock:has(.explorer-toolbar) {bottom:calc(60px + env(safe-area-inset-bottom));}
+.studio[data-fullscreen] .bottom-dock {transition:opacity 180ms ease-out;}
+.studio[data-fullscreen][data-dimmed] .bottom-dock:not(:focus-within) {opacity:.28;}
+@media(prefers-reduced-motion:reduce) {
+ .studio[data-fullscreen] .bottom-dock {transition:none;}
+}
+
+.studio .toolbar-icon[aria-label="Full screen"] {min-width:44px;min-height:44px;}
+
+/* ---------- Phase 8 native polish ---------- */
+/* The software keyboard takes the bottom navigation's place on phones, so the field being
+   typed in and the panel around it keep the space above the keyboard. */
+html[data-keyboard] .studio[data-layout=phone]:not([data-fullscreen]) { --tab-h: 0px; --tab-height: 0px; }
+html[data-keyboard] .studio[data-layout=phone] .shell-nav { display: none; }
+/* Predictive Back preview (app/native-back.ts) scales the closing surface inline while the gesture runs. */
+[data-back-preview] { will-change: scale; }

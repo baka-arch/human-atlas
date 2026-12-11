@@ -1,0 +1,62 @@
+{
+  "public/favicon-180.png": {
+    "tile": "square",
+    "size": 180,
+    "sha256": "67cdee854ef674aec5044fa3653f157a49f1c6865ec58d8e785caccb44afba03"
+  },
+  "public/favicon-512.png": {
+    "tile": "square",
+    "size": 512,
+    "sha256": "a6edaabdb2e6d8196c27192af8edd96e3f39b90134720330ec08c4381504c260"
+  },
+  "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": {
+    "tile": "rounded",
+    "size": 48,
+    "sha256": "08ba62e1864a77e8933a3823c63212d81d999a15bd3a09d9d8203510c9a7b34c"
+  },
+  "android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png": {
+    "tile": "circle",
+    "size": 48,
+    "sha256": "44eb40c19fff46a830ce11210eaab249ad7863e397cf4e8d346f482348889923"
+  },
+  "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": {
+    "tile": "rounded",
+    "size": 72,
+    "sha256": "a2e0c509b915f0f3d0d46c290e281b50723f81d4c5435ce766bc656b179ff557"
+  },
+  "android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png": {
+    "tile": "circle",
+    "size": 72,
+    "sha256": "adc4f25625f0f302048700ac88eb6a65d4bc70d2ece3cce0d530af628e7314cd"
+  },
+  "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": {
+    "tile": "rounded",
+    "size": 96,
+    "sha256": "9c8daa1c57caa874374aa12001efedda17b10ad17fef5e41e011bcaf8b698b01"
+  },
+  "android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png": {
+    "tile": "circle",
+    "size": 96,
+    "sha256": "e0e89c74b5fddc5aea9d9dba574c88b0f29cca48dab8943b07e311e91482aaf3"
+  },
+  "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": {
+    "tile": "rounded",
+    "size": 144,
+    "sha256": "b2254946eec769a6fe340104b74481a1d840fbc8b8d73b86ca278a1ceb3b2ed3"
+  },
+  "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png": {
+    "tile": "circle",
+    "size": 144,
+    "sha256": "e601e78b47a6d5c7321386b1498d2b6368e5027da90f890046b59ed59b0924cd"
+  },
+  "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": {
+    "tile": "rounded",
+    "size": 192,
+    "sha256": "d286a19ae5e81e8ec5d4e14c3ce905011852d3601c4c6539704b96000d36a40e"
+  },
+  "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": {
+    "tile": "circle",
+    "size": 192,
+    "sha256": "1622847bf2a5762812d578ec210c3ef679b2fc0cde74cf2045ae24a49648a14b"
+  }
+}

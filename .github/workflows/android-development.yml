@@ -1,0 +1,68 @@
+name: Android development build
+on:
+  pull_request:
+  push:
+    branches: [docs/human-atlas-technical-audit]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      # ubuntu-24.04 includes JDK 21 and the Android SDK. Require them explicitly.
+      - name: Select Android toolchain
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+      - run: npm ci
+      - run: npm run check
+      - run: npm run android:sync
+      - run: node scripts/validate-native-assets.mjs
+      - run: node scripts/test-backup-rules.mjs
+      - run: node scripts/validate-licenses.mjs --built --native
+      - name: Compile private engineering APK
+        working-directory: android
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+      - run: python scripts/validate-apk.py android/app/build/outputs/apk/debug/app-debug.apk
+      - run: python scripts/validate-apk-backup.py android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Require strict content provenance
+        run: node scripts/validate-provenance.mjs --release
+      - name: Verify unresolved provenance and missing authorization still block release
+        run: node scripts/test-release-gates.mjs
+      - name: Ensure release packaging stays blocked until the maintainer authorizes it
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleRelease --dry-run --no-daemon > "$RUNNER_TEMP/release-plan.txt"
+          grep -q ':app:validateContentProvenance SKIPPED' "$RUNNER_TEMP/release-plan.txt"
+          grep -q ':app:validateReleaseAuthorization SKIPPED' "$RUNNER_TEMP/release-plan.txt"
+          grep -q ':app:validateReleaseSigning SKIPPED' "$RUNNER_TEMP/release-plan.txt"
+          if ./gradlew :app:validateReleaseAuthorization --no-daemon; then
+            echo "Public Android release is authorized; review the release policy before updating this assertion."
+            exit 1
+          fi
+      # Throwaway random keys in a temporary directory, deleted afterwards; CI never holds release credentials.
+      - name: Verify release signing fails clearly and never leaks credentials
+        run: node scripts/test-release-signing.mjs --gradle
+      # Fixture approvals in a temporary clone and throwaway keys; nothing is packaged and no real candidate is approved.
+      - name: Verify private candidate gates through Gradle and keep public release blocked
+        run: node scripts/test-candidate-gate.mjs --gradle
+      - name: Verify configured private APK with synthetic public settings
+        env:
+          ATLAS_SUPABASE_URL: https://atlasfixture.supabase.co
+          ATLAS_SUPABASE_PUBLISHABLE_KEY: sb_publishable_atlas_test
+          ATLAS_AUTH_HOST: pilot.example.org
+          SUPABASE_SERVICE_ROLE_KEY: atlas_private_canary
+        run: |
+          npm run android:debug
+          python scripts/check-auth-artifact.py android/app/build/outputs/apk/debug/app-debug.apk
+      # Engineering APKs are private builds. Never upload them as public artifacts.
