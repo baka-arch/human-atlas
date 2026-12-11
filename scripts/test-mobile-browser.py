@@ -1,4 +1,5 @@
 from browser_profile import complete_onboarding
+from frame_probe import trace
 """Production mobile layout, GPU resolution, touch, suspension and history."""
 import os
 import sys
@@ -20,6 +21,7 @@ with sync_playwright() as pw:
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
         print("Loaded DPR",dpr,flush=True)
         if dpr==2:
+            trace(page,"true","mobile DPR2 after load")
             # Quick graphics control on the viewer: one shared preference, no renderer remount.
             canvas=page.locator(".scene canvas").element_handle()
             quick=page.locator(".quality-quick")
@@ -34,6 +36,7 @@ with sync_playwright() as pw:
             menu.get_by_role("menuitemradio",name="Ultra").click()
             expect(menu).to_have_count(0)
             page.wait_for_function("atlasRendering().effectiveQuality==='Ultra'")
+            trace(page,"true","mobile DPR2 after Ultra")
             expect(quick).to_have_accessible_name("Graphics: Ultra")
             assert page.evaluate("c=>c.isConnected&&document.querySelector('.scene canvas')===c",canvas)
             quick.focus()
@@ -42,6 +45,7 @@ with sync_playwright() as pw:
             page.keyboard.press("ArrowDown")
             expect(page.get_by_role("menuitemradio",name="Low")).to_be_focused()
             page.keyboard.press("Escape")
+            trace(page,"!document.querySelector('[role=menu]')","mobile DPR2 menu after Escape")
             expect(page.get_by_role("menu")).to_have_count(0)
             expect(quick).to_be_focused()
             quick.click()

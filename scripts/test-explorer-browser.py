@@ -12,6 +12,7 @@ import sys
 
 from playwright.sync_api import expect, sync_playwright
 from browser_profile import complete_onboarding
+from frame_probe import trace
 
 origin = sys.argv[1].rstrip('/')
 failures = []
@@ -367,6 +368,7 @@ with sync_playwright() as pw:
             cdp = context.new_cdp_session(page)
             cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'left': 0, 'right': 0, 'top': 47, 'bottom': 34}})
             page.evaluate("inspect_anatomical_structure.execute({id:'FMA7148'})")
+            trace(page,"(e=>e&&!e.hasAttribute('data-starting-style'))(document.querySelector('.detail-sheet'))",label+" sheet starting style")
             expect(sheet).to_be_visible()
             expect(sheet).not_to_have_attribute('data-starting-style','')
             page.wait_for_function("""()=>atlasRendering().safeFrame.bottom<=
