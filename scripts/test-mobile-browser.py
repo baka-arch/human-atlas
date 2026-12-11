@@ -1,4 +1,5 @@
 from browser_profile import complete_onboarding
+from gpu_idle import wait_for_gpu_idle
 """Production mobile layout, GPU resolution, touch, suspension and history."""
 import os
 import sys
@@ -20,6 +21,9 @@ with sync_playwright() as pw:
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=120000)
         print("Loaded DPR",dpr,flush=True)
         if dpr==2:
+            # Base UI opens and closes the menu on animation frames; let the progressive load's
+            # frames finish on the software GPU first (scripts/gpu_idle.py, HANDOFF.md H2).
+            wait_for_gpu_idle(page)
             # Quick graphics control on the viewer: one shared preference, no renderer remount.
             canvas=page.locator(".scene canvas").element_handle()
             quick=page.locator(".quality-quick")
@@ -34,6 +38,7 @@ with sync_playwright() as pw:
             menu.get_by_role("menuitemradio",name="Ultra").click()
             expect(menu).to_have_count(0)
             page.wait_for_function("atlasRendering().effectiveQuality==='Ultra'")
+            wait_for_gpu_idle(page)  # Ultra re-renders at a larger drawing buffer.
             expect(quick).to_have_accessible_name("Graphics: Ultra")
             assert page.evaluate("c=>c.isConnected&&document.querySelector('.scene canvas')===c",canvas)
             quick.focus()

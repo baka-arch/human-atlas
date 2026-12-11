@@ -5,6 +5,7 @@ import sys
 import tempfile
 from playwright.sync_api import sync_playwright, expect
 from browser_profile import complete_onboarding, profile_key, audit_surface, assert_focus_ring, REFERENCE_VIEWPORTS, wait_surface_settled, record_entry_frames, entry_frames, assert_tab_contained, greeting
+from gpu_idle import wait_for_gpu_idle
 
 origin=sys.argv[1].rstrip('/')
 with sync_playwright() as pw:
@@ -311,6 +312,9 @@ with sync_playwright() as pw:
             assert_focus_ring(ui,new_field,'new profile field '+theme)
             ui.evaluate("document.documentElement.style.removeProperty('--keyboard-inset')")
             # The About sheet is the other modal sheet; it gets the same containment.
+            # The viewport changes above re-render the canvas; Base UI unmounts the sheet on an
+            # animation frame, which waits behind those frames on the software GPU (HANDOFF.md H2).
+            wait_for_gpu_idle(ui)
             ui.keyboard.press('Escape')
             expect(ui.get_by_role('dialog',name='Local profiles')).to_have_count(0)
             ui.set_viewport_size({'width':1440,'height':900})
@@ -319,6 +323,7 @@ with sync_playwright() as pw:
             ui.get_by_role('button',name='About this atlas',exact=True).first.click()
             wait_surface_settled(ui,'.about-sheet')
             assert_tab_contained(ui,'.about-sheet',f'about sheet focus {theme} {motion}')
+            wait_for_gpu_idle(ui)
             ui.keyboard.press('Escape')
             expect(ui.locator('.about-sheet')).to_have_count(0)
             ui_context.close()

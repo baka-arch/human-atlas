@@ -12,6 +12,7 @@ import sys
 
 from playwright.sync_api import expect, sync_playwright
 from browser_profile import complete_onboarding
+from gpu_idle import wait_for_gpu_idle
 
 origin = sys.argv[1].rstrip('/')
 failures = []
@@ -367,6 +368,9 @@ with sync_playwright() as pw:
             cdp = context.new_cdp_session(page)
             cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'left': 0, 'right': 0, 'top': 47, 'bottom': 34}})
             page.evaluate("inspect_anatomical_structure.execute({id:'FMA7148'})")
+            # Selecting re-renders the scene; Base UI clears the opening style on the next
+            # animation frame, which waits behind those frames on the software GPU (HANDOFF.md H2).
+            wait_for_gpu_idle(page)
             expect(sheet).to_be_visible()
             expect(sheet).not_to_have_attribute('data-starting-style','')
             page.wait_for_function("""()=>atlasRendering().safeFrame.bottom<=
