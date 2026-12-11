@@ -15,7 +15,7 @@
 // RELEASE-AUTHORIZATION.json, and its approval never satisfies the web, android or ios targets.
 //
 // Self-reference: a commit cannot contain its own SHA, so the approval for commit X is not read from X.
-// It is read from RELEASE-CANDIDATES.json as committed at the tip of the reviewed integration branch, in a
+// It is read from RELEASE-CANDIDATES.json as committed at the tip of the reviewed approval branch (main), in a
 // later maintainer commit that has X as an ancestor. X's own copy of the file names that branch
 // (approvalBranch, one of APPROVAL_BRANCHES) and the approvers. The local remote-tracking ref is trusted only
 // after the fetch step compared it with GitHub, and only for FETCH_MAX_AGE. There is no environment variable,
@@ -27,8 +27,9 @@ import {join, relative} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 export const LEDGER = 'RELEASE-CANDIDATES.json';
-// The canonical integration branch can only be one of these. Moving to main is a reviewed change of
-// approvalBranch in RELEASE-CANDIDATES.json (RELEASE.md, "Moving the approval branch to main").
+// The approval branch can only be one of these. main is canonical since the reviewed move of approvalBranch in
+// RELEASE-CANDIDATES.json (RELEASE.md, "Moving the approval branch to main"); the frozen integration branch stays
+// accepted so that a commit made before the move, whose own ledger names it, still verifies against its approval.
 export const APPROVAL_BRANCHES = ['docs/human-atlas-technical-audit', 'main'];
 export const approvalRef = branch => 'refs/remotes/origin/' + branch;
 export const FETCH_MAX_AGE = 2 * 3600e3;

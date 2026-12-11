@@ -1,6 +1,6 @@
 {
   "policy": "Private signed-candidate approvals (RELEASE.md section 2, RELEASE-AUTHORIZATION.md). An entry lets one exact commit be built with npm run android:candidate for the maintainer's own devices; it never authorizes a public web, android or ios release. The gate reads this file only from the tip of the approvalBranch named here (fetched from GitHub and compared with it immediately before the build), so the approval for a commit is added by the maintainer in a later reviewed commit that has the approved commit as an ancestor. Empty by default: private candidates are blocked. Only listed approvers may approve, only the maintainer may change this file, and scripts/test-candidate-gate.mjs must be updated in the same commit.",
-  "approvalBranch": "docs/human-atlas-technical-audit",
+  "approvalBranch": "main",
   "approvers": ["Atul"],
   "approvals": []
 }
