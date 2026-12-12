@@ -2,8 +2,6 @@
 
 An interactive 3D anatomy explorer built with React, Three.js, and shadcn/ui. Take the BodyParts3D adult male reference apart into **2,234 individually selectable meshes**, explore **15 anatomical systems**, and search **3,432 named concepts**.
 
-**[Explore the live demo](https://human-atlas-seven.vercel.app)**
-
 ![Human Atlas desktop viewer showing the assembled BodyParts3D model, system toggles and study tools](docs/screenshots/human-atlas-desktop.png)
 
 *Screenshot of this application's production build. Anatomy rendered from BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Interface icons from Lucide (ISC). See [content provenance](CONTENT-PROVENANCE.md).*
@@ -60,13 +58,13 @@ The repository includes browser-ready geometry. Rebuilding it is optional: obtai
 
 ## Deploy
 
-Import this repository into Vercel as a Vite project. The included `vercel.json` configures `npm ci`, `npm run build`, and the `dist` output directory. It can also be served by a static host.
+There is no public web deployment, and none is authorized. `vercel.json` turns off Vercel's automatic Git deployments, and its build command, `npm run build:release`, stops unless strict content provenance passes and the maintainer has authorized the `web` target. `npm run build` produces `dist/` for local and private testing only. See [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md).
 
 ## License
 
 Original application code is released under the [MIT License](LICENSE). **The anatomy data has its own CC BY 4.0 license**; preserve the attribution when redistributing it. Third-party dependencies retain their respective licenses; their notices ship in [public/THIRD-PARTY-NOTICES.txt](public/THIRD-PARTY-NOTICES.txt) and open from About in the app. This project derives from [ashemag/human-atlas](https://github.com/ashemag/human-atlas).
 
-Issues and pull requests are welcome. Please include reproduction steps and browser/device details for interaction problems.
+Issues and pull requests are welcome; open pull requests against `main`. Please include reproduction steps and browser/device details for interaction problems.
 
 ## Android
 

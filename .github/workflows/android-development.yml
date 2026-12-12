@@ -2,7 +2,7 @@ name: Android development build
 on:
   pull_request:
   push:
-    branches: [docs/human-atlas-technical-audit]
+    branches: [main, docs/human-atlas-technical-audit]
   workflow_dispatch:
 permissions:
   contents: read

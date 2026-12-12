@@ -64,9 +64,9 @@ Android AAPT expands assets ending in .gz and removes the suffix. Native copy as
 
 ## Repository protection
 
-The validation workflow runs on pull requests and pushes to docs/human-atlas-technical-audit. The security job also runs weekly. Android CI builds both the application and instrumentation APK and validates the application archive. It uploads neither APK. The Vercel configuration now invokes strict release validation.
+Both workflows run on pull requests and on pushes to `main` (the canonical branch) and to the frozen `docs/human-atlas-technical-audit`. The security job also runs weekly. Android CI builds both the application and instrumentation APK and validates the application archive. It uploads neither APK. The Vercel configuration now invokes strict release validation.
 
-Configure branch protection or a ruleset for the integration branch and main with required reviews, required validate/security/android checks, stale-review dismissal and restricted direct pushes. These repository settings have not been verified or enabled by this change. Content-provenance failure is a distribution block, and should remain separate from the private engineering validation checks.
+Since 2026-12-11 an active repository ruleset covers `main` and the frozen integration branch: pull requests (merge commits only), the six required checks on an up-to-date branch, and no force pushes or deletion (RELEASE.md, section 2). Content-provenance failure is a distribution block, and should remain separate from the private engineering validation checks.
 
 ## Local Android build result
 

@@ -16,7 +16,10 @@ import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlin
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {APPROVAL_BRANCHES, LEDGER, CandidateError, approvalRef, checkLockfile, fetchApproval, finalize, gradleGate, install, parseLedger, stamp, verify} from './release-candidate.mjs';
-const APPROVAL_REF = approvalRef('docs/human-atlas-technical-audit');
+// main is the canonical approval branch; LEGACY is the frozen integration branch named by commits before the move.
+const CANONICAL = 'main';
+const LEGACY = 'docs/human-atlas-technical-audit';
+const APPROVAL_REF = approvalRef(CANONICAL);
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim();
 const read = file => readFileSync(join(root, file), 'utf8');
@@ -28,8 +31,8 @@ const ledger = parseLedger(read(LEDGER), 'checkout');
 // Changing this list is the maintainer's decision, made in the same reviewed commit as the approval itself.
 assert.deepEqual(ledger.approvals, [], 'private candidates stay blocked by default: no approvals in this checkout');
 assert.deepEqual(ledger.approvers, ['Atul'], 'only the maintainer approves candidates');
-assert.equal(ledger.approvalBranch, 'docs/human-atlas-technical-audit', 'approvals come from the integration branch until a reviewed move to main');
-assert.deepEqual(APPROVAL_BRANCHES, ['docs/human-atlas-technical-audit', 'main'], 'only the integration branch or main can hold approvals');
+assert.equal(ledger.approvalBranch, CANONICAL, 'approvals come from main since the reviewed move (RELEASE.md, "Moving the approval branch to main")');
+assert.deepEqual(APPROVAL_BRANCHES, [LEGACY, CANONICAL], 'only main or the frozen integration branch (for commits made before the move) can hold approvals');
 const authorization = JSON.parse(read('RELEASE-AUTHORIZATION.json'));
 assert.deepEqual(Object.keys(authorization.targets).sort(), ['android', 'ios', 'web'], 'candidates have no public authorization record');
 for (const target of ['web', 'android', 'ios']) assert.equal(authorization.targets[target].status, 'blocked', target + ' stays blocked');
@@ -65,8 +68,9 @@ lockCase('non-registry tarball fails', entry => { entry.resolved = 'https://exam
 lockCase('linked package fails', entry => { entry.link = true; });
 lockCase('lockfile version 1 fails', (entry, copy) => { copy.lockfileVersion = 1; });
 // Ledger: the approval branch is part of the reviewed schema.
-const base = {policy: 'x', approvalBranch: 'docs/human-atlas-technical-audit', approvers: ['Atul'], approvals: []};
-parseLedger(JSON.stringify({...base, approvalBranch: 'main'}), 'unit');
+const base = {policy: 'x', approvalBranch: CANONICAL, approvers: ['Atul'], approvals: []};
+parseLedger(JSON.stringify(base), 'unit');
+parseLedger(JSON.stringify({...base, approvalBranch: LEGACY}), 'unit');
 for (const [label, value] of [['feature branch', 'feature/x'], ['remote-qualified ref', 'origin/main'], ['missing', undefined]]) {
   const copy = {...base, approvalBranch: value};
   if (value === undefined) delete copy.approvalBranch;
@@ -114,7 +118,7 @@ try {
     if (fetch) fetchApproval(clone, {env, remoteTip: commit});
     return commit;
   };
-  const ledgerWith = (approvals, approvers = ['Atul'], approvalBranch = 'docs/human-atlas-technical-audit') => ({policy: 'fixture', approvalBranch, approvers, approvals});
+  const ledgerWith = (approvals, approvers = ['Atul'], approvalBranch = CANONICAL) => ({policy: 'fixture', approvalBranch, approvers, approvals});
   const check = (options = {}) => verify({root: clone, env, ...options});
   const recordInstall = () => install(clone, {env, npm: false});
 
@@ -132,7 +136,7 @@ try {
   refuses(check, /record of fetching .* is missing/, 'approval ref never compared with GitHub fails');
   refuses(() => fetchApproval(clone, {env, remoteTip: '4'.repeat(40)}), /differs from GitHub/, 'stale or locally modified approval ref (differs from GitHub) fails');
   fetchApproval(clone, {env, remoteTip: head});
-  refuses(check, /no android-candidate approval/, 'default: integration tip without an approval is blocked');
+  refuses(check, /no android-candidate approval/, 'default: main tip without an approval is blocked');
   refuses(() => check({now: Date.now() + 3 * 3600e3}), /not compared with GitHub in the last two hours/, 'approval ref compared more than two hours ago fails');
   g(['update-ref', APPROVAL_REF, approve(ledgerWith([entry(head)]), head, {fetch: false})]);
   refuses(check, /changed after it was compared with GitHub/, 'approval ref moved after the GitHub comparison fails');
@@ -151,15 +155,15 @@ try {
   approve(ledgerWith([entry('0'.repeat(40))]));
   refuses(check, /no android-candidate approval/, 'approval for another commit fails');
   approve(ledgerWith([entry(head)]), null);
-  refuses(check, /not on docs\/human-atlas-technical-audit/, 'approval on a branch that does not contain the commit fails');
+  refuses(check, /not on main/, 'approval on a branch that does not contain the commit fails');
   approve(ledgerWith([entry(head, {approvedBy: 'Mallory'})]));
   refuses(check, /not a candidate approver/, 'approver outside the list fails');
   approve(ledgerWith([entry(head, {approvedBy: 'Mallory'})], ['Atul', 'Mallory']));
   refuses(check, /not a candidate approver/, 'approver added only by the approval commit fails');
   approve(ledgerWith([entry(head, {versionCode: version.versionCode + 1})]));
   refuses(check, /approval is for/, 'approval for another version fails');
-  approve(ledgerWith([entry(head)], ['Atul'], 'main'));
-  refuses(check, /names approvalBranch main, but HEAD names/, 'approval ledger naming another branch than HEAD fails');
+  approve(ledgerWith([entry(head)], ['Atul'], LEGACY));
+  refuses(check, /names approvalBranch docs\/human-atlas-technical-audit, but HEAD names main/, 'approval ledger naming another branch than HEAD fails (main carrying the old approvalBranch)');
 
   // Malformed ledgers fail closed.
   const malformed = {
@@ -174,7 +178,7 @@ try {
     'string versionCode': ledgerWith([entry(head, {versionCode: String(version.versionCode)})]),
     'extra approval key': ledgerWith([{...entry(head), status: 'authorized'}]),
     'duplicate approval': ledgerWith([entry(head), entry(head)]),
-    'approvals not a list': {policy: 'x', approvalBranch: 'docs/human-atlas-technical-audit', approvers: ['Atul'], approvals: {[head]: entry(head)}},
+    'approvals not a list': {policy: 'x', approvalBranch: CANONICAL, approvers: ['Atul'], approvals: {[head]: entry(head)}},
   };
   for (const [label, text] of Object.entries(malformed)) {
     approve(text);
@@ -186,20 +190,20 @@ try {
   const result = passes(check, 'valid approval for the exact commit passes');
   assert.equal(result.approvalCommit, approval);
 
-  // Moving the approval branch to main: a reviewed commit M switches approvalBranch; M and later commits are
-  // approved on main, earlier commits keep their docs/ approvals and records.
-  const moved = approve(ledgerWith([], ['Atul'], 'main'), head, {ref: 'refs/fixture/moved', fetch: false});
-  g(['checkout', '-q', '--detach', moved]);
+  // The move to main (RELEASE.md, "Moving the approval branch to main"): HEAD names main. A commit P made before
+  // the move names the frozen integration branch in its own ledger, so it is approved there and never from main.
+  const premove = approve(ledgerWith([], ['Atul'], LEGACY), head, {ref: 'refs/fixture/premove', fetch: false});
+  g(['checkout', '-q', '--detach', premove]);
   recordInstall();
-  refuses(check, /refs\/remotes\/origin\/main is missing/, 'after the move, a docs/ approval is not consulted for new commits');
-  approve(ledgerWith([entry(moved)], ['Atul'], 'main'), moved, {ref: approvalRef('main'), from: moved});
-  assert.equal(passes(check, 'after the move, an approval on main for the exact commit passes').branch, 'main');
-  approve(ledgerWith([entry(moved)]), moved, {ref: approvalRef('main'), from: moved});
-  refuses(check, /names approvalBranch docs\/human-atlas-technical-audit, but HEAD names main/, 'after the move, main carrying the old approvalBranch fails');
+  refuses(check, /refs\/remotes\/origin\/docs\/human-atlas-technical-audit is missing/, 'a commit made before the move is not approved from main');
+  approve(ledgerWith([entry(premove)], ['Atul'], LEGACY), premove, {ref: approvalRef(LEGACY), from: premove});
+  assert.equal(passes(check, 'a commit made before the move still verifies against its approval on the frozen integration branch').branch, LEGACY);
+  approve(ledgerWith([entry(premove)]), premove, {ref: approvalRef(LEGACY), from: premove});
+  refuses(check, /names approvalBranch main, but HEAD names docs\/human-atlas-technical-audit/, 'the frozen branch carrying approvalBranch main fails');
   g(['checkout', '-q', '--detach', head]);
   recordInstall();
   approve(ledgerWith([entry('1'.repeat(40)), entry(head)]));
-  passes(check, 'the earlier commit still verifies against docs/ after main was added');
+  assert.equal(passes(check, 'a commit after the move verifies against main').branch, CANONICAL);
 
   // Dirty trees and unexpected inputs.
   const readme = join(clone, 'README.md');
@@ -381,16 +385,16 @@ try {
     candidateRun('pilot sign-in setting fails', /unset these build settings/, {...signing, ATLAS_AUTH_HOST: 'pilot.example.org'});
 
     if (process.argv.includes('--package')) {
-      // The real command first: a fresh npm ci and a real fetch of the integration branch from GitHub, whose
+      // The real command first: a fresh npm ci and a real fetch of main from GitHub, whose
       // ledger has no approval for this fixture commit, so it must stop before building anything.
       unlinkSync(join(clone, 'node_modules'));
       const real = spawnSync('npm', ['run', 'android:candidate'], {cwd: clone, env: {...base, ...signing}, encoding: 'utf8'});
       const realOutput = (real.stdout || '') + (real.stderr || '');
       assert.ok(!realOutput.includes(password), 'build output contains a password');
-      assert.notEqual(real.status, 0, 'the real integration branch must not approve a fixture commit');
+      assert.notEqual(real.status, 0, 'the real main branch must not approve a fixture commit');
       assert.match(realOutput, /Fresh dependency install recorded/, realOutput.slice(-3000));
       assert.match(realOutput, /the local approval ref matches/, realOutput.slice(-3000));
-      assert.match(realOutput, /not on docs\/human-atlas-technical-audit|no android-candidate approval/, realOutput.slice(-3000));
+      assert.match(realOutput, /not on main|no android-candidate approval/, realOutput.slice(-3000));
       assert.ok(!existsSync(join(clone, 'dist/index.html')), 'nothing is built before the approval check');
       ok('package: npm run android:candidate does a fresh npm ci, compares the approval ref with GitHub and stops without an approval');
 
@@ -415,7 +419,7 @@ try {
       const record = JSON.parse(readFileSync(join(outDir, name + '.record.json'), 'utf8'));
       const bytes = readFileSync(join(outDir, name + '.apk'));
       assert.equal(record.commit, head);
-      assert.equal(record.approvalBranch, 'docs/human-atlas-technical-audit');
+      assert.equal(record.approvalBranch, CANONICAL);
       assert.match(record.dependencies.nodeModulesSha256, /^[0-9a-f]{64}$/);
       assert.equal(record.apk.sha256, createHash('sha256').update(bytes).digest('hex'));
       assert.equal(readFileSync(join(outDir, name + '.apk.sha256'), 'utf8'), `${record.apk.sha256}  ${name}.apk\n`);
