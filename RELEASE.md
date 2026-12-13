@@ -8,7 +8,7 @@ This file is the procedure. The rules it relies on are not changed by it:
 
 - [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md): the two independent gates (strict content provenance and the maintainer's per-target authorization), the list of reviews still pending, and Vercel settings.
 - [ANDROID-BUILD.md](ANDROID-BUILD.md): toolchain, phone installation, release signing, key generation, key backup and `apksigner` verification.
-- [docs/release/WEB-CANDIDATE-DESIGN.md](docs/release/WEB-CANDIDATE-DESIGN.md): design for a private protected web candidate on Vercel (separate ledger, preview only), accepted in principle by the maintainer on 2026-12-13 and not implemented. It changes none of the gates.
+- [docs/release/WEB-CANDIDATE-DESIGN.md](docs/release/WEB-CANDIDATE-DESIGN.md): design for a private protected web candidate on Vercel (separate ledger, preview only), accepted in principle by the maintainer on 2026-12-13. Step W1, the authorization gate (section 2a, [WEB-CANDIDATES.json](WEB-CANDIDATES.json), empty by default), is implemented; packaging and deployment (W2 to W4) are not, so no web candidate can be deployed. It changes none of the public gates.
 - [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the design of the private signed-candidate gate (option B, implemented in PR #51). Approvals live in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default.
 
 ## Stages
@@ -17,6 +17,7 @@ This file is the procedure. The rules it relies on are not changed by it:
 | --- | --- | --- | --- | --- |
 | 1. Private debug build | Machine debug key | Maintainer's own devices | None (engineering build); `check-auth-artifact.py` and `validate-apk.py` by convention | In use |
 | 2. Private signed candidate | Permanent release key | Maintainer's own devices | Provenance, a candidate approval for that exact commit (RELEASE-CANDIDATES.json), clean source and inputs, signing | Blocked: no permanent key yet and no candidate approved |
+| 2a. Private web candidate | Not signed (static web bundle) | Maintainer only, on a protected Vercel preview | Provenance, a preview approval of at most 14 days for that exact commit (WEB-CANDIDATES.json), clean source and dependencies | Blocked: authorization gate only (W1), no deployment path yet (W2 to W4) and no candidate approved |
 | 3. Public release | Permanent release key, same bytes as the accepted candidate | Anyone | Everything in RELEASE-AUTHORIZATION.md "Still pending" settled, `android` authorized | Not authorized |
 
 ## 1. Private debug builds
@@ -99,7 +100,7 @@ The approval is only as trustworthy as the branch it is read from. As checked on
 1. Require a pull request before merging; require the six status checks (`validate`, `explorer`, `presentation`, `clinical`, `security`, `android`) and an up-to-date branch.
 2. Block force pushes and deletion, so an approved commit can never disappear from the branch's history.
 3. Restrict who can push or merge to the maintainer (keep write access to the repository limited to the maintainer).
-4. Optionally require signed commits, and add a CODEOWNERS entry for `RELEASE-CANDIDATES.json`, `RELEASE-AUTHORIZATION.json`, `scripts/release-candidate.mjs`, `scripts/validate-release-authorization.mjs` and `android/app/*.gradle` once a second reviewer exists (a single maintainer cannot approve their own pull request).
+4. Optionally require signed commits, and add a CODEOWNERS entry for `RELEASE-CANDIDATES.json`, `WEB-CANDIDATES.json`, `RELEASE-AUTHORIZATION.json`, `scripts/release-candidate.mjs`, `scripts/web-candidate.mjs`, `scripts/validate-release-authorization.mjs` and `android/app/*.gradle` once a second reviewer exists (a single maintainer cannot approve their own pull request).
 
 Approval procedure: the maintainer opens a pull request that only adds the approval entry (and the expected list in `scripts/test-candidate-gate.mjs`), waits for the six checks, merges it with a merge commit, and then builds from a fresh clone so the fetch step sees the merged tip. Revoking is the same with the entry removed; a build after the revocation fails at the next fetch.
 
@@ -113,6 +114,40 @@ Approval procedure: the maintainer opens a pull request that only adds the appro
 4. Keep `docs/human-atlas-technical-audit` frozen (protected, read-only, not deleted). A commit made before the move names the old branch, so rebuilding or re-verifying it still reads its approval there.
 5. Existing `.record.json` files and the ANDROID-VALIDATION.md "Signed candidates" rows stay valid: they identify an APK by commit, SHA-256 and signer fingerprint, and record which branch held the approval. A public release later checks the APK bytes and fingerprint, not the branch name.
 
+
+## 2a. Private web candidate (authorization only)
+
+A private web candidate is one exact commit of the web app on a protected Vercel **preview** that only the maintainer can open (design: [docs/release/WEB-CANDIDATE-DESIGN.md](docs/release/WEB-CANDIDATE-DESIGN.md)). Only step W1 exists: the approval ledger and the `install`, `fetch` and `verify` steps of `scripts/web-candidate.mjs`. There is no package, preflight, deploy, sweep or delete command, no `npm run web:candidate`, and nothing in the repository contacts Vercel. Until W2 to W4 land with the maintainer's go, a web candidate cannot be deployed.
+
+1. **Approval, in a later commit.** As for Android, the approval for commit `<X>` is added afterwards: the maintainer commits an entry to [WEB-CANDIDATES.json](WEB-CANDIDATES.json) on `main` through a reviewed PR and updates the expected list in `scripts/test-web-candidate-gate.mjs` in the same commit:
+
+   ```json
+   {"commit": "<full 40-character SHA of X>", "target": "web-candidate", "approvedBy": "Atul",
+    "approvedOn": "2027-01-10", "expiresOn": "2027-01-24", "environment": "preview",
+    "scope": "private protected preview, maintainer only, not a web release"}
+   ```
+
+   - `target` must be `web-candidate` and `environment` must be `preview`; `production`, the public `web`, `android` or `ios` targets and Android-shaped entries are refused.
+   - **Lifetime:** valid from `approvedOn` 00:00 UTC until `expiresOn` 00:00 UTC. `expiresOn` must be 1 to 14 days after `approvedOn`; `approvedOn` may not lie in the future. An expired approval never authorizes a new deployment, and expiry does not remove a deployment that already exists (design section 11).
+   - The file has exactly `policy`, `approvalBranch` (always `"main"`), `approvers` and `approvals`; every entry has exactly the seven keys above. Any malformed entry rejects the whole file. `approvedBy` must be listed under `approvers` both on `main` and in `<X>` itself, so a commit made before W1 (no `WEB-CANDIDATES.json`) can never be a web candidate.
+2. **Checks, run from a fresh clone of the exact commit** (no deploy step follows yet):
+
+   ```sh
+   git clone --branch main https://github.com/baka-arch/human-atlas.git web-candidate && cd web-candidate
+   git checkout --detach <X>
+   node scripts/validate-provenance.mjs --release
+   node scripts/web-candidate.mjs install    # npm ci --ignore-scripts from the registry-only, sha512 lockfile
+   node scripts/web-candidate.mjs fetch      # origin/main must equal GitHub's tip
+   node scripts/web-candidate.mjs verify     # exit 1 unless <X> is approved and the approval is current
+   ```
+
+   - **Source:** HEAD is a full SHA; no tracked change, no untracked file, no ignored file except `node_modules`, `dist/`, `.web-candidate/` (the gate's own records), `tsconfig.tsbuildinfo` and `__pycache__/` (so no `.env*`, `.vercel/` or Android build directories); no `ATLAS_*` or `VITE_*` setting at all; if `git ls-files` cannot list ignored files the check fails instead of assuming there are none. `origin` has exactly one configured URL, and both that URL and the **effective fetch URL** (`git remote get-url` and `git ls-remote --get-url`, after every `url.*.insteadOf` rewrite from Git config files or `GIT_CONFIG_*` settings) must be exactly `github.com/baka-arch/human-atlas` (HTTPS or SSH form). A rewrite to another host, another GitHub owner or another repository of the same owner is refused, by `fetch` before it contacts anything and again by `verify`. This is stricter than the Android gate, whose rewrite check only requires a GitHub host; the Android gate is unchanged.
+   - **Dependencies (`install`):** the same lockfile and `node_modules` content checks as the Android gate; `verify` refuses if the recorded install is for another commit or lockfile or if any installed file changed since.
+   - **Approval ref (`fetch`):** `git fetch` and `git ls-remote` must agree on GitHub's tip of `main`; `verify` refuses a ref that was never compared, moved after the comparison or was compared more than two hours earlier, and a HEAD that `main` does not contain.
+   - **Approval (`verify`):** an entry for exactly HEAD, by a listed approver, inside its lifetime.
+3. Web and Android candidates are independent: separate ledgers, separate state (`.web-candidate/` against `android/app/build/candidate/`), separate scripts. Each gate refuses a checkout holding the other's build state, so build them from separate fresh clones. `scripts/web-candidate.mjs` reuses only four pure helpers from `scripts/release-candidate.mjs` (`checkLockfile`, `modulesDigest`, `ORIGIN`, `FETCH_MAX_AGE`; their behaviour is asserted by the web tests) and never its `install`, `fetchApproval`, `verify` or `parseLedger`, which read `RELEASE-CANDIDATES.json` and write the Android state.
+
+What does not unlock a web candidate: an environment variable (for example `VERCEL_ENV`, `CI` or any `*_BYPASS*` value), a command-line flag (the script accepts exactly one of `install`, `fetch`, `verify` and nothing else), a file outside Git, an Android candidate approval or a public authorization. What a web candidate approval does not unlock: `build:release`, `build:vercel`, the public `web`, `android` or `ios` targets, `android:release`, the iOS copy hooks, the Android candidate gate, or any production deployment. The trust boundary and the branch protection requirements are those of section 2: the approval is only as trustworthy as `main`.
 
 ## 3. Checksums
 
@@ -148,6 +183,7 @@ node scripts/test-release-gates.mjs
 node scripts/validate-release-authorization.mjs android   # fails until authorized, as intended
 node scripts/test-release-signing.mjs
 node scripts/test-candidate-gate.mjs        # --gradle with the Android toolchain
+node scripts/test-web-candidate-gate.mjs
 node scripts/validate-licenses.mjs --built
 node scripts/test-licence-notices.mjs
 ```
@@ -156,4 +192,4 @@ and confirm all six hosted CI jobs (`validate`, `explorer`, `presentation`, `cli
 
 ## What no one other than the maintainer does
 
-Changing RELEASE-AUTHORIZATION.json or RELEASE-CANDIDATES.json, generating or handling the permanent key, tagging, creating a GitHub Release, uploading an APK anywhere, deploying the web build, or merging into `main`.
+Changing RELEASE-AUTHORIZATION.json, RELEASE-CANDIDATES.json or WEB-CANDIDATES.json, generating or handling the permanent key, tagging, creating a GitHub Release, uploading an APK anywhere, deploying the web build, or merging into `main`.

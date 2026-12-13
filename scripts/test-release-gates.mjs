@@ -44,6 +44,11 @@ try{
   assert.equal(node('validate-release-authorization.mjs',['desktop']).status,2,'unknown targets are refused');
   assert.equal(node('validate-release-authorization.mjs',['android-candidate']).status,2,'private candidates are not a public target (RELEASE-CANDIDATES.json, scripts/test-candidate-gate.mjs)');
   assert.deepEqual(JSON.parse(readFileSync('RELEASE-CANDIDATES.json','utf8')).approvals,[],'private candidates stay blocked by default');
+  // Private web candidates (WEB-CANDIDATES.json, scripts/test-web-candidate-gate.mjs) are not a public target either.
+  assert.equal(node('validate-release-authorization.mjs',['web-candidate']).status,2,'private web candidates are not a public target');
+  const webLedger=JSON.parse(readFileSync('WEB-CANDIDATES.json','utf8'));
+  assert.deepEqual(webLedger.approvals,[],'private web candidates stay blocked by default');
+  assert.equal(webLedger.approvalBranch,'main','web candidate approvals are read only from main');
   const approve=targets=>fixture({'RELEASE-AUTHORIZATION.json':JSON.stringify({policy:'fixture',targets})});
   const partial=approve({web:{status:'authorized',approvedBy:'Maintainer',approvedOn:'2030-01-01',scope:'fixture'},android:{status:'blocked'},ios:{status:'blocked'}});
   assert.equal(node('validate-release-authorization.mjs',['web'],partial).status,0,'an explicit, complete authorization passes');
@@ -58,6 +63,9 @@ try{
   assert.ok(gated(pkg['build:release'],'web'),'build:release must run both gates before building');
   assert.equal(pkg['build:vercel'],'npm run build:release');
   assert.ok(gated(pkg['android:release'],'android'),'android:release must run both gates before building');
+  for(const [name,command] of Object.entries(pkg))
+    assert.ok(!/web-candidate|vercel\s|--prebuilt/.test(command),name+': no web candidate deployment command exists yet (W2 to W4 pending)');
+  assert.doesNotMatch(pkg['build:release'],/WEB-CANDIDATES|web-candidate/,'the public web build never reads the web candidate ledger');
   for(const name of ['build','android:sync','android:debug'])assert.ok(!/validate-(provenance|release-authorization)/.test(pkg[name]),name+' stays a private engineering command');
   const vercel=JSON.parse(readFileSync('vercel.json','utf8'));
   assert.equal(vercel.buildCommand,'npm run build:release');
@@ -68,5 +76,5 @@ try{
   assert.match(gradle,/releaseChannel == .candidate. \? candidateAuthorizationGate : releaseAuthorizationGate/,"public Gradle release tasks keep the public gate");
   for(const file of ['scripts/native-copy-before.mjs','scripts/package-native.mjs'])
     assert.match(readFileSync(file,'utf8'),/validate-provenance\.mjs','--release'[\s\S]*validate-release-authorization\.mjs','ios'/,file+' must gate iOS on both');
-  console.log(`Release gates: strict provenance passes; ${3} unresolved fixtures block release; web, android and ios public release blocked pending maintainer authorization; no private candidate approved; Vercel Git deployments off.`);
+  console.log(`Release gates: strict provenance passes; ${3} unresolved fixtures block release; web, android and ios public release blocked pending maintainer authorization; no private Android or web candidate approved; Vercel Git deployments off.`);
 }finally{for(const dir of scratch)rmSync(dir,{recursive:true,force:true});}

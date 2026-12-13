@@ -1,0 +1,6 @@
+{
+  "policy": "Private web candidate approvals (docs/release/WEB-CANDIDATE-DESIGN.md, RELEASE.md section 2a, RELEASE-AUTHORIZATION.md). An entry lets one exact commit pass scripts/web-candidate.mjs verify as a private, protected, maintainer-only Vercel preview candidate; it never authorizes a production deployment, a Vercel public build, a public web release, an Android or iOS build, or an Android candidate. The gate reads this file only from GitHub's tip of main (fetched and compared immediately before use), never from the commit being checked, so the approval for a commit is added by the maintainer in a later reviewed commit that has the approved commit as an ancestor. Each approval lives at most 14 days (expiresOn at most 14 days after approvedOn) and only for environment preview. Empty by default: web candidates are blocked. Only listed approvers may approve, only the maintainer may change this file, and scripts/test-web-candidate-gate.mjs must be updated in the same commit. This file is independent of RELEASE-CANDIDATES.json.",
+  "approvalBranch": "main",
+  "approvers": ["Atul"],
+  "approvals": []
+}

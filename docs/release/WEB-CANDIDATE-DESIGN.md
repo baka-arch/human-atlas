@@ -1,6 +1,6 @@
 # Private web candidate: design and security review
 
-Status: **design accepted in principle by the maintainer on 2026-12-13, not implemented.** Nothing here is deployed, approved or authorized. `RELEASE-AUTHORIZATION.json` keeps `web`, `android` and `ios` blocked, `RELEASE-CANDIDATES.json` and the Android candidate gate are unchanged, and no live Vercel setting was read or changed for this review. Reviewed against `main` at `fc4c0e2`. Implementation steps W1 to W4 (section 13) each wait for the maintainer's go.
+Status: **design accepted in principle by the maintainer on 2026-12-13; step W1 (authorization gate) implemented, W2 to W4 not.** Nothing here is deployed, approved or authorized. `WEB-CANDIDATES.json` is empty, `RELEASE-AUTHORIZATION.json` keeps `web`, `android` and `ios` blocked, `RELEASE-CANDIDATES.json` and the Android candidate gate are unchanged, and no live Vercel setting was read or changed. Reviewed against `main` at `fc4c0e2`. Implementation steps W2 to W4 (section 16) each wait for the maintainer's go; implementation status is in section 16.
 
 Goal: let the maintainer open one exact, approved commit of the web app on a Vercel URL that only the maintainer can reach, to test it on real browsers and phones, without creating a public web release.
 
@@ -209,3 +209,18 @@ Measured on 2026-12-13 from a clean `vite build` of `dd0a067` (same application 
 | W2 | `package` (Build Output API, headers, manifest), `sweep`, mock-server tests, shape-copy generator | No |
 | W3 | `preflight` (pinned response shape, fail closed), `anchor`, `sentinel`, `deploy`, `postflight`, `delete`, `audit`, with mocked API tests; one read-only API response recorded by the maintainer to pin field names | Read-only, by the maintainer |
 | W4 | Maintainer on BAKA: Git disconnect and WAF rule, exposure check (section 10), anchor if needed, sentinel and shape copy, probe; then an approval PR for one exact SHA, candidate deploy, acceptance, deletion and device cleanup | Yes, maintainer only |
+
+### Implementation status
+
+| Step | Status |
+| --- | --- |
+| W1 | **Implemented** (branch `feat/web-candidate-authorization`, maintainer go 2026-12-13). `WEB-CANDIDATES.json` (empty, approvers `["Atul"]`, `approvalBranch` fixed to `"main"`); `scripts/web-candidate.mjs install`, `fetch` and `verify` only (no other command or flag); `scripts/test-web-candidate-gate.mjs` in the validate workflow; `scripts/test-release-gates.mjs` additions; RELEASE.md section 2a, RELEASE-AUTHORIZATION.md, AGENTS.md, HANDOFF.md. No Android gate file changed, no npm script added, nothing contacts Vercel. |
+| W2 to W4 | Not started; each needs the maintainer's go. |
+
+W1 decisions made while implementing, within section 6:
+
+- **Lifetime.** An approval is valid from `approvedOn` 00:00 UTC until `expiresOn` 00:00 UTC; `expiresOn` must be 1 to 14 days after `approvedOn`, so the window is never longer than 14 days. `approvedOn` more than 36 hours ahead is malformed (as in the Android ledger), and `verify` refuses an approval before its `approvedOn`.
+- **Ledger shape.** The file mirrors the Android ledger (`policy`, `approvalBranch`, `approvers`, `approvals`), but `approvalBranch` may only be `"main"` (no frozen-branch history to honour). The candidate commit must contain its own `WEB-CANDIDATES.json` listing the approver, so commits made before W1 can never be web candidates.
+- **Reused helpers, checked before importing.** `checkLockfile`, `modulesDigest`, `ORIGIN` and `FETCH_MAX_AGE` are pure and are imported; the web tests assert the behaviour relied on (two-hour window, origin pattern, lockfile refusals, digest determinism and sensitivity). `install` from `release-candidate.mjs` was **not** imported, contrary to the list in section 6 step 2: it runs the Android source check, which parses `RELEASE-CANDIDATES.json`, allows the Android signing variables and Android build directories, and writes its record to `android/app/build/candidate/`. The web script has its own `install`, source check (all `ATLAS_*` and `VITE_*` refused; only `node_modules`, `dist/`, `.web-candidate/`, `tsconfig.tsbuildinfo` and `__pycache__/` ignored files allowed) and state directory `.web-candidate/` (gitignored).
+- **Origin (maintainer review of PR #56, 2026-12-13).** The web gate checks the effective fetch URL after `url.*.insteadOf` rewrites (`git remote get-url`, cross-checked with `git ls-remote --get-url`) against the exact repository `baka-arch/human-atlas`, not only the GitHub host, and requires exactly one configured origin URL. Ignored-file enumeration fails closed when `git ls-files` fails. The Android gate's host-only rewrite check is left unchanged, as decided for W1.
+- **Isolation.** Each gate refuses a checkout holding the other's state, so web and Android candidates are built from separate fresh clones; this is tested in both directions.
