@@ -36,7 +36,6 @@ export const ENVIRONMENT = 'preview';
 export const MAX_LIFETIME_DAYS = 14;
 export {FETCH_MAX_AGE, ORIGIN};
 const DAY = 24 * 3600e3;
-const GITHUB_BASE = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)/;
 const APPROVAL_KEYS = ['approvedBy', 'approvedOn', 'commit', 'environment', 'expiresOn', 'scope', 'target'];
 // Ignored (untracked) paths that may exist in a web candidate checkout. Everything else is an unexpected input,
 // including Android build directories: build web and Android candidates from separate fresh clones.
@@ -134,6 +133,31 @@ const writeState = (root, file, data) => {
   writeFileSync(join(root, file), JSON.stringify(data, null, 2) + '\n');
 };
 
+// Ignored, untracked paths. Fails closed: if Git cannot list them, nothing proves the checkout holds no
+// unexpected input, so an error is never read as "none".
+export function listIgnored(root) {
+  const listed = git(root, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory']);
+  if (listed.status !== 0) fail('git ls-files could not list ignored files' + (listed.err ? ': ' + listed.err.split('\n')[0] : ''));
+  return listed.out.split('\n').filter(Boolean);
+}
+
+// The configured origin URL and the URL Git actually fetches from (after every url.<base>.insteadOf rewrite, from
+// any config file or GIT_CONFIG_* setting in this process's environment) must both be exactly this repository on
+// GitHub. A rewrite to another owner, another repository or another host fails; a rewrite between GitHub's own
+// HTTPS and SSH forms of this same repository passes. Exactly one URL may be configured.
+export function checkOrigin(root) {
+  const configured = git(root, ['config', '--get-all', 'remote.origin.url']);
+  const urls = configured.out.split('\n').filter(Boolean);
+  if (configured.status !== 0 || urls.length !== 1 || !ORIGIN.test(urls[0])) fail('remote "origin" must be exactly one URL for github.com/baka-arch/human-atlas');
+  const effective = git(root, ['remote', 'get-url', '--all', 'origin']);
+  const fetchUrls = effective.out.split('\n').filter(Boolean);
+  if (effective.status !== 0 || fetchUrls.length !== 1) fail('git could not resolve the effective fetch URL of origin');
+  if (!ORIGIN.test(fetchUrls[0])) fail(`a git url.*.insteadOf setting redirects origin to ${fetchUrls[0]}, not github.com/baka-arch/human-atlas`);
+  const lsRemote = git(root, ['ls-remote', '--get-url', 'origin']);
+  if (lsRemote.status !== 0 || lsRemote.out !== fetchUrls[0]) fail('git ls-remote resolves origin differently from git remote; refusing');
+  return fetchUrls[0];
+}
+
 // Source, settings and origin checks that do not depend on the installed dependencies or the approval.
 function checkSource(root, env) {
   const head = git(root, ['rev-parse', '--verify', 'HEAD^{commit}']).out;
@@ -141,18 +165,12 @@ function checkSource(root, env) {
   const status = git(root, ['status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=none']);
   if (status.status !== 0) fail('git status failed');
   if (status.out) fail('the source tree is not clean (commit, stash or remove these first):\n' + status.out.split('\n').slice(0, 10).map(line => '  ' + line).join('\n'));
-  const ignored = git(root, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory']).out.split('\n').filter(Boolean);
+  const ignored = listIgnored(root);
   const unexpected = ignored.filter(path => !IGNORED_ALLOWED.some(allowed => path === allowed || (allowed.endsWith('/') && path.startsWith(allowed))) && !IGNORED_ALLOWED_ANYWHERE.test(path));
   if (unexpected.length) fail('unexpected ignored files could change the build (remove them or use a fresh clone):\n' + unexpected.slice(0, 10).map(path => '  ' + path).join('\n'));
   const settings = Object.keys(env).filter(name => FORBIDDEN_ENV.test(name)).sort();
   if (settings.length) fail('unset these build settings for a web candidate (pilot sign-in stays off): ' + settings.join(', '));
-  const origin = git(root, ['config', '--get', 'remote.origin.url']);
-  if (origin.status !== 0 || !ORIGIN.test(origin.out)) fail('remote "origin" must be github.com/baka-arch/human-atlas');
-  for (const line of git(root, ['config', '--get-regexp', '^url\\..*\\.(insteadof|pushinsteadof)$']).out.split('\n').filter(Boolean)) {
-    const [key, ...rest] = line.split(' ');
-    const target = key.slice(4, key.lastIndexOf('.')), prefix = rest.join(' ');
-    if (origin.out.startsWith(prefix) && !GITHUB_BASE.test(target)) fail('a git url.*.insteadOf setting redirects origin away from GitHub');
-  }
+  checkOrigin(root);
   if (!existsSync(join(root, LEDGER))) fail(`HEAD has no ${LEDGER}; only commits that contain the web candidate gate can be web candidates`);
   const own = parseLedger(readFileSync(join(root, LEDGER), 'utf8'), 'HEAD');
   return {head, own};

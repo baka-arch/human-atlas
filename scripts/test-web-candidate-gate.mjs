@@ -11,7 +11,7 @@ import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, sy
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {APPROVAL_REF, ENVIRONMENT, FETCH_MAX_AGE, LEDGER, MAX_LIFETIME_DAYS, ORIGIN, STATE, TARGET, WebCandidateError,
-  checkLockfile, fetchApproval, install, modulesDigest, parseLedger, verify} from './web-candidate.mjs';
+  checkLockfile, checkOrigin, fetchApproval, install, listIgnored, modulesDigest, parseLedger, verify} from './web-candidate.mjs';
 import * as android from './release-candidate.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim();
@@ -173,6 +173,11 @@ try {
   const check = (options = {}) => verify({root: clone, env, ...options});
   const recordInstall = () => install(clone, {env, npm: false});
 
+  // Ignored-file enumeration fails closed when Git fails (here: a directory that is not a Git checkout).
+  const notRepo = mkdtempSync(join(work, 'not-a-checkout-'));
+  refuses(() => listIgnored(notRepo), /git ls-files could not list ignored files/, 'ignored-file enumeration fails closed when git ls-files fails');
+  assert.deepEqual(listIgnored(clone), ['node_modules'], 'a fresh clone lists only the node_modules link as ignored');
+
   // Dependencies: the install record is required and must match the installed contents.
   g(['update-ref', APPROVAL_REF, head]);
   refuses(check, /fresh dependency install record is missing/, 'missing fresh-install record fails');
@@ -193,9 +198,40 @@ try {
   // Different content, so the moved tip is a different commit even within the same second.
   approve({...ledgerWith([entry(head)]), policy: 'fixture: moved after the comparison'}, head, {fetch: false});
   refuses(check, /changed after it was compared with GitHub/, 'approval ref moved after the GitHub comparison fails');
-  g(['config', 'url./tmp/elsewhere/.insteadOf', 'https://github.com/baka-arch/']);
-  refuses(check, /redirects origin away from GitHub/, 'url.insteadOf redirect of origin fails');
-  g(['config', '--unset', 'url./tmp/elsewhere/.insteadOf']);
+  // The effective fetch URL, after url.<base>.insteadOf rewrites, must be exactly this repository.
+  const redirects = [
+    ['a local path', 'url./tmp/elsewhere/.insteadOf', 'https://github.com/baka-arch/', /redirects origin to \/tmp\/elsewhere\/human-atlas\.git/],
+    ['another host', 'url.https://gitlab.com/baka-arch/.insteadOf', 'https://github.com/baka-arch/', /redirects origin to https:\/\/gitlab\.com/],
+    ['another GitHub owner', 'url.https://github.com/someone-else/.insteadOf', 'https://github.com/baka-arch/', /redirects origin to https:\/\/github\.com\/someone-else\/human-atlas\.git/],
+    ['another GitHub owner over SSH', 'url.git@github.com:someone-else/.insteadOf', 'https://github.com/baka-arch/', /redirects origin to git@github\.com:someone-else\/human-atlas\.git/],
+    ['another repository of the same owner', 'url.https://github.com/baka-arch/human-atlas-fork.insteadOf', 'https://github.com/baka-arch/human-atlas', /redirects origin to https:\/\/github\.com\/baka-arch\/human-atlas-fork\.git/],
+  ];
+  for (const [label, key, value, pattern] of redirects) {
+    g(['config', key, value]);
+    refuses(check, pattern, 'url.insteadOf redirect of origin to ' + label + ' fails');
+    refuses(() => fetchApproval(clone, {env, remoteTip: head}), pattern, 'fetch refuses the redirect to ' + label + ' before contacting it');
+    g(['config', '--unset', key]);
+  }
+  for (const [label, url] of [['another GitHub owner', 'https://github.com/someone-else/human-atlas.git'], ['another repository', 'https://github.com/baka-arch/human-atlas-fork.git']]) {
+    g(['remote', 'set-url', 'origin', url]);
+    refuses(check, /remote "origin" must be exactly one URL/, 'configured origin pointing to ' + label + ' fails');
+  }
+  g(['remote', 'set-url', 'origin', 'https://github.com/baka-arch/human-atlas.git']);
+  g(['config', '--add', 'remote.origin.url', 'https://github.com/someone-else/human-atlas.git']);
+  refuses(check, /must be exactly one URL/, 'a second origin URL fails');
+  g(['config', '--unset-all', 'remote.origin.url']);
+  g(['remote', 'set-url', 'origin', 'https://github.com/baka-arch/human-atlas.git']);
+  assert.equal(checkOrigin(clone), 'https://github.com/baka-arch/human-atlas.git');
+  g(['config', 'url.git@github.com:.insteadOf', 'https://github.com/']);
+  assert.equal(checkOrigin(clone), 'git@github.com:baka-arch/human-atlas.git', 'GitHub\'s SSH form of this same repository is accepted');
+  g(['config', '--unset', 'url.git@github.com:.insteadOf']);
+  ok('effective fetch URL: an SSH rewrite to this same GitHub repository is accepted');
+  // Rewrites from the process environment (GIT_CONFIG_*) are applied by git too, and refused the same way.
+  const viaEnv = spawnSync(process.execPath, ['scripts/web-candidate.mjs', 'verify'], {cwd: clone, encoding: 'utf8',
+    env: {...env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.https://github.com/someone-else/.insteadOf', GIT_CONFIG_VALUE_0: 'https://github.com/baka-arch/'}});
+  assert.equal(viaEnv.status, 1, viaEnv.stdout + viaEnv.stderr);
+  assert.match(viaEnv.stderr, /redirects origin to https:\/\/github\.com\/someone-else\/human-atlas\.git/);
+  ok('an insteadOf rewrite to another owner from GIT_CONFIG_* environment settings fails');
   g(['update-ref', '-d', APPROVAL_REF]);
   refuses(check, /is missing/, 'missing approval ref fails');
   approve(ledgerWith([]));
