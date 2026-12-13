@@ -8,7 +8,7 @@ This file is the procedure. The rules it relies on are not changed by it:
 
 - [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md): the two independent gates (strict content provenance and the maintainer's per-target authorization), the list of reviews still pending, and Vercel settings.
 - [ANDROID-BUILD.md](ANDROID-BUILD.md): toolchain, phone installation, release signing, key generation, key backup and `apksigner` verification.
-- [docs/release/WEB-CANDIDATE-DESIGN.md](docs/release/WEB-CANDIDATE-DESIGN.md): proposed design, not implemented, for a private protected web candidate on Vercel (separate ledger, preview only). It changes none of the gates.
+- [docs/release/WEB-CANDIDATE-DESIGN.md](docs/release/WEB-CANDIDATE-DESIGN.md): design for a private protected web candidate on Vercel (separate ledger, preview only), accepted in principle by the maintainer on 2026-12-13 and not implemented. It changes none of the gates.
 - [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the design of the private signed-candidate gate (option B, implemented in PR #51). Approvals live in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default.
 
 ## Stages
