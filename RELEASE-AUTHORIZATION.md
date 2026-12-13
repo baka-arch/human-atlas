@@ -12,6 +12,7 @@ Content permission clearance does not authorize deployment. The step-by-step pro
 | `npm run build:release`, `npm run build:vercel` (Vercel build command) | yes | `web` |
 | `npm run android:release` and every Gradle task whose name contains "release" | yes | `android` (Gradle task `validateReleaseAuthorization`) |
 | `npm run android:candidate` (Gradle release tasks with `-PatlasReleaseChannel=candidate` on the command line) | yes | private candidate only: an approval for the exact commit in RELEASE-CANDIDATES.json on `main` (Gradle task `validateCandidateAuthorization`); never `android`, `web` or `ios` |
+| `node scripts/web-candidate.mjs install`, `fetch`, `verify` (W1; no build or deploy command yet) | run separately, before `install` | private web candidate only: a preview approval of at most 14 days for the exact commit in WEB-CANDIDATES.json on `main`; never `web`, `android`, `ios`, production or an Android candidate |
 | iOS Capacitor copy hooks (scripts/native-copy-before.mjs, scripts/package-native.mjs) | yes | `ios` |
 | `npm run build`, `npm run android:sync`, `npm run android:debug`, CI engineering builds | no | no |
 
@@ -29,9 +30,20 @@ A private candidate is a release-signed APK for the maintainer's own devices (RE
 
 `node scripts/test-candidate-gate.mjs` (validate workflow) checks these rules on fixture approvals in a temporary clone; with `--gradle` (Android workflow) it runs them through the real Gradle entry points with throwaway keys, without packaging an APK.
 
+## Private web candidates
+
+A private web candidate is one exact commit on a protected, maintainer-only Vercel preview (RELEASE.md, section 2a; design in [docs/release/WEB-CANDIDATE-DESIGN.md](docs/release/WEB-CANDIDATE-DESIGN.md)). Only the authorization step (W1) exists; nothing deploys. It has its own gate, independent of the Android candidate gate and of the public targets:
+
+- Approvals are entries in [WEB-CANDIDATES.json](WEB-CANDIDATES.json), empty by default (blocked). Each names one full commit SHA, `target: "web-candidate"`, `environment: "preview"` (production is refused), `approvedBy` (an `approvers` name, listed both on `main` and in the commit itself), `approvedOn`, `expiresOn` (1 to 14 days later; valid until `expiresOn` 00:00 UTC) and `scope`. Any malformed entry rejects the file.
+- `scripts/web-candidate.mjs` reads the approval only from that file at `origin/main`, after `fetch` found it equal to GitHub's tip less than two hours earlier and unchanged since, and only when `main` contains the commit; never from the commit itself. There is no environment, command-line or out-of-Git override, and the script accepts no flags.
+- The check also needs exactly that commit checked out with no tracked, untracked or unexpected ignored file (Android build directories included), a fresh `npm ci --ignore-scripts` from the registry-only, integrity-pinned lockfile with unchanged installed contents, and no `ATLAS_*` or `VITE_*` settings.
+- `validate-release-authorization.mjs` refuses the `web-candidate` target; a web candidate approval leaves `build:release`, `build:vercel`, `android:release`, iOS and the Android candidate gate blocked, and an Android candidate approval never satisfies the web candidate gate.
+
+`node scripts/test-web-candidate-gate.mjs` (validate workflow) checks these rules on fixture approvals in a temporary clone, without contacting Vercel or GitHub.
+
 Private engineering builds, debug APKs and all tests keep working without either gate. Engineering APKs must never be uploaded as public artifacts.
 
-`node scripts/test-release-gates.mjs` (run in both CI workflows) checks that strict provenance passes, that an unresolved row still fails release and production Vercel builds, that every target stays blocked and that incomplete authorizations are refused, that each public path runs both gates before building, and that Vercel Git deployments are off. The Android CI job also confirms that `assembleRelease` depends on both Gradle gates (dry run, nothing is built) and that `validateReleaseAuthorization` fails.
+`node scripts/test-release-gates.mjs` (run in both CI workflows) checks that strict provenance passes, that an unresolved row still fails release and production Vercel builds, that every target stays blocked, that neither candidate ledger holds an approval, that no web candidate deployment command exists yet and that incomplete authorizations are refused, that each public path runs both gates before building, and that Vercel Git deployments are off. The Android CI job also confirms that `assembleRelease` depends on both Gradle gates (dry run, nothing is built) and that `validateReleaseAuthorization` fails.
 
 ## Authorizing a release (maintainer only)
 
