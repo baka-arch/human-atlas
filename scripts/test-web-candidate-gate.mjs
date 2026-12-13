@@ -35,7 +35,8 @@ assert.equal(MAX_LIFETIME_DAYS, 14);
 const authorization = JSON.parse(read('RELEASE-AUTHORIZATION.json'));
 assert.deepEqual(Object.keys(authorization.targets).sort(), ['android', 'ios', 'web'], 'web candidates have no public authorization record');
 for (const target of ['web', 'android', 'ios']) assert.equal(authorization.targets[target].status, 'blocked', target + ' stays blocked');
-assert.deepEqual(android.parseLedger(read('RELEASE-CANDIDATES.json'), 'checkout').approvals, [], 'Android candidates stay blocked too');
+assert.deepEqual(android.parseLedger(read('RELEASE-CANDIDATES.json'), 'checkout').approvals.map(entry => [entry.commit, entry.target]),
+  [['fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736', 'android-candidate']], 'Android candidates are limited to the maintainer-approved list (scripts/test-candidate-gate.mjs)');
 const scripts = JSON.parse(read('package.json')).scripts;
 for (const [name, command] of Object.entries(scripts))
   assert.doesNotMatch(command, /web-candidate|vercel\s|--prebuilt/, `package.json ${name}: W1 adds no web candidate build or deployment command`);
