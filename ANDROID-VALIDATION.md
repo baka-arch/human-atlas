@@ -225,7 +225,17 @@ The first private, permanently signed Android candidate. Approved for private ma
 | Build and test date | 2026-12-14 |
 | Device | iQOO 13 |
 
-**Not supplied, so not recorded as done or passed:** the `python scripts/validate-apk.py` archive validation result, the `aapt2 dump badging` output, the `sha256sum -c` check against the `.apk.sha256` file, the contents of the `.record.json`, the Android version, the OriginOS build, the Android System WebView version and the navigation mode. Add them to this section from the maintainer's records if they become available.
+**Maintainer-supplied verification of the APK (2026-12-14).** Run by the maintainer on BAKA against this exact signed candidate and reported as below; Claude did not run these commands or see the APK.
+
+| Check | Reported result |
+|---|---|
+| `sha256sum -c` against the `.apk.sha256` file | OK |
+| `apksigner verify` | v2 and v3 verified; one RSA 4096-bit signer; certificate fingerprint matches the permanent certificate above |
+| `aapt2 dump badging` | application ID `com.drriya.bhmsatlas`, versionCode `1`, versionName `0.1.0-alpha`, compile SDK 36 |
+| Candidate `.record.json` | Supplied; its commit, approval commit, APK size, SHA-256 and certificate fingerprint match the build evidence above |
+| `python scripts/validate-apk.py <apk>` (archive validation) | "APK release 009d23522890b61d28f202ee asset hashes, licence notices, 35 library notices and compressed-only geometry passed." |
+
+**Not supplied, so not recorded:** the Android version, the OriginOS build, the Android System WebView version and the navigation mode. Add them here from the maintainer's records if they become available.
 
 **Maintainer-reported physical-device results.** Reported by the maintainer on the iQOO 13 with this APK, all PASS, recorded as given. Claude did not observe the device, and no measurements (frame times, pixel ratio, memory, warmth) were reported.
 
