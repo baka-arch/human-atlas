@@ -1,13 +1,16 @@
-// Private web candidate authorization, step W1 (docs/release/WEB-CANDIDATE-DESIGN.md, RELEASE.md section 2a).
+// Private web candidate authorization, step W1, and command entry for step W2 (docs/release/WEB-CANDIDATE-DESIGN.md,
+// RELEASE.md section 2a).
 //
 //   node scripts/web-candidate.mjs install   check the source, then npm ci --ignore-scripts from the lockfile and
 //                                            record a digest of the installed node_modules for HEAD
 //   node scripts/web-candidate.mjs fetch     fetch main from GitHub, require the local remote-tracking ref to equal
 //                                            GitHub's tip, record it
 //   node scripts/web-candidate.mjs verify    exit 1 unless HEAD is approved as a private web preview candidate now
+//   package, check-package, shape, sweep <origin>..., sweep-sentinel <origin>...
+//                                            W2, in scripts/web-candidate-package.mjs and scripts/web-candidate-sweep.mjs
 //
-// W1 only authorizes. There is no package, preflight, deploy, sweep or delete command yet (steps W2 to W4), and
-// nothing here contacts Vercel. A web candidate is never a public release: this script never reads or changes
+// There is no preflight, anchor, deploy, postflight, delete or audit command (steps W3 and W4), and nothing here
+// calls Vercel's API or CLI. A web candidate is never a public release: this script never reads or changes
 // RELEASE-AUTHORIZATION.json or RELEASE-CANDIDATES.json, and its approval never satisfies the public web, android
 // or ios targets, a Vercel public build (build:release, build:vercel) or the Android candidate gate.
 //
@@ -44,6 +47,7 @@ const IGNORED_ALLOWED_ANYWHERE = /(^|\/)__pycache__\/$|^tsconfig\.tsbuildinfo$/;
 // Build settings that change what the web bundle contains. Candidates are built without any of them.
 const FORBIDDEN_ENV = /^(ATLAS_|VITE_)/;
 export const STATE = '.web-candidate';
+export const COMMANDS = ['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel'];
 const INSTALL = STATE + '/install.json';
 const FETCH = STATE + '/fetch.json';
 
@@ -209,7 +213,9 @@ export function fetchApproval(root = repositoryRoot(), {env = process.env, remot
   return {branch: APPROVAL_BRANCH, approvalCommit: local};
 }
 
-export function verify({root = repositoryRoot(), env = process.env, now = Date.now()} = {}) {
+// Steps 1 and 2 of verify, without the approval: a clean exact-commit checkout with the recorded fresh install.
+// The W2 shape copy (no application content) needs these inputs but no approval; everything else uses verify.
+export function checkInputs(root = repositoryRoot(), env = process.env) {
   // 1. Source tree, build settings, origin and HEAD's own (empty or not) ledger.
   const {head, own} = checkSource(root, env);
 
@@ -219,6 +225,11 @@ export function verify({root = repositoryRoot(), env = process.env, now = Date.n
   if (installed.commit !== head || installed.lockfileSha256 !== lockfileSha256)
     fail('node_modules was not freshly installed for this commit and lockfile; run node scripts/web-candidate.mjs install');
   if (installed.modules?.sha256 !== modulesDigest(root).sha256) fail('node_modules changed after the fresh install; run node scripts/web-candidate.mjs install');
+  return {head, own, lockfileSha256, installed};
+}
+
+export function verify({root = repositoryRoot(), env = process.env, now = Date.now()} = {}) {
+  const {head, own, lockfileSha256, installed} = checkInputs(root, env);
 
   // 3. The approval ref: present, just compared with GitHub, unchanged since, and containing HEAD.
   const approvalCommit = git(root, ['rev-parse', '--verify', '--quiet', APPROVAL_REF + '^{commit}']).out;
@@ -254,11 +265,19 @@ export function repositoryRoot(cwd = process.cwd()) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [command, ...extra] = process.argv.slice(2);
-  // No flags, no options: nothing on the command line can widen or skip a check.
-  if (extra.length || !['install', 'fetch', 'verify'].includes(command)) {
-    console.error('Usage: node scripts/web-candidate.mjs <install|fetch|verify> (no other arguments; there is no deploy command yet)');
+  // No flags, no options: nothing on the command line can widen or skip a check. Only the two sweep commands take
+  // arguments, and only bare https origins (checked by parseOrigins). There is no deploy command (W3, W4).
+  const SWEEPS = ['sweep', 'sweep-sentinel'];
+  if (!COMMANDS.includes(command) || (extra.length && !SWEEPS.includes(command)) || (SWEEPS.includes(command) && !extra.length)) {
+    console.error('Usage: node scripts/web-candidate.mjs <install|fetch|verify|package|check-package|shape> (no other arguments)\n' +
+      '       node scripts/web-candidate.mjs <sweep|sweep-sentinel> https://<host> [https://<host> ...]\nThere is no deploy command.');
     process.exit(2);
   }
+  const refused = error => {
+    if (!(error instanceof WebCandidateError)) throw error;
+    console.error(`Web candidate refused: ${error.message}\nSee RELEASE.md, "Private web candidate".`);
+    process.exit(1);
+  };
   try {
     if (command === 'install') {
       const r = install();
@@ -266,13 +285,16 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     } else if (command === 'fetch') {
       const r = fetchApproval();
       console.log(`${r.branch} on GitHub is ${r.approvalCommit}; the local approval ref matches.`);
-    } else {
+    } else if (command === 'verify') {
       const r = verify();
       console.log(`Private web candidate approved: ${r.head} for a protected ${r.approval.environment} by ${r.approval.approvedBy} on ${r.approval.approvedOn}, expires ${r.approval.expiresOn}; approval in ${r.approvalCommit.slice(0, 12)}. Not a web release.`);
+    } else {
+      // W2 packaging and sweep live in their own modules, which import this one: load them after this module has
+      // finished evaluating (no top-level await, which would deadlock on the cycle).
+      import('./web-candidate-package.mjs').then(({runCommand}) => runCommand(command, extra))
+        .then(passed => { if (!passed) process.exit(1); }, refused);
     }
   } catch (error) {
-    if (!(error instanceof WebCandidateError)) throw error;
-    console.error(`Web candidate refused: ${error.message}\nSee RELEASE.md, "Private web candidate".`);
-    process.exit(1);
+    refused(error);
   }
 }

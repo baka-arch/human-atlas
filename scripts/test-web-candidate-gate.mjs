@@ -39,11 +39,16 @@ assert.deepEqual(android.parseLedger(read('RELEASE-CANDIDATES.json'), 'checkout'
   [['fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736', 'android-candidate']], 'Android candidates are limited to the maintainer-approved list (scripts/test-candidate-gate.mjs)');
 const scripts = JSON.parse(read('package.json')).scripts;
 for (const [name, command] of Object.entries(scripts))
-  assert.doesNotMatch(command, /web-candidate|vercel\s|--prebuilt/, `package.json ${name}: W1 adds no web candidate build or deployment command`);
+  assert.doesNotMatch(command, /web-candidate|vercel\s|--prebuilt/, `package.json ${name}: no web candidate build or deployment command (W1, W2)`);
 const source = read('scripts/web-candidate.mjs');
 assert.doesNotMatch(source, /RELEASE-AUTHORIZATION\.json'|RELEASE-CANDIDATES\.json'|process\.env\.[A-Z_]|argv\.includes|'--(force|allow|prod)/, 'no override path in the web candidate gate');
-assert.doesNotMatch(source, /spawnSync\('(vercel|npx)'|fetch\(|https:\/\/(api\.)?vercel/, 'W1 never contacts Vercel or deploys');
-assert.match(source, /if \(extra\.length \|\| !\['install', 'fetch', 'verify'\]\.includes\(command\)\)/, 'the command line accepts no flags');
+assert.doesNotMatch(source, /spawnSync\('(vercel|npx)'|fetch\(|https:\/\/(api\.)?vercel/, 'the gate never runs the Vercel CLI, calls its API or deploys');
+// W2 added package, check-package, shape and the two sweeps (scripts/test-web-candidate-package.mjs and -sweep.mjs);
+// still no deploy command, and only the sweeps take arguments (bare https origins).
+assert.match(source, /export const COMMANDS = \['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel'\];/, 'no deploy command');
+assert.match(source, /if \(!COMMANDS\.includes\(command\) \|\| \(extra\.length && !SWEEPS\.includes\(command\)\)/, 'the command line accepts no flags');
+for (const args of [['verify', '--force'], ['install', 'x'], ['fetch', '--allow'], ['deploy'], []])
+  assert.equal(spawnSync(process.execPath, ['scripts/web-candidate.mjs', ...args], {cwd: root}).status, 2, 'usage error: ' + args.join(' '));
 ok('static: no approvals by default, maintainer-only approvers, main only, public targets blocked, no deploy command, no override path');
 
 // Reused Android helpers: check the behaviour this gate relies on before trusting the import.
