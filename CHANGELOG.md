@@ -48,7 +48,7 @@ Human Atlas is a fork of [ashemag/human-atlas](https://github.com/ashemag/human-
 
 - **Reviews pending.** No medical, educator or editorial review has been completed. Historical homoeopathic texts are not evidence-based medical guidance ([DISCLAIMER.md](DISCLAIMER.md)).
 - **Trademark search** for the Human Atlas name and Meridian mark is still open.
-- **Physical-device coverage** is limited to the maintainer's iQOO 13 with private debug builds. A release-signed build has not been tested on a device. Android, WebView and OEM variations are untested.
+- **Physical-device coverage** is limited to the maintainer's iQOO 13. A private release-signed candidate (`fc4c0e2`, not published) passed the maintainer's 17-item device check on 2026-12-14 ([ANDROID-VALIDATION.md](ANDROID-VALIDATION.md), "Signed candidates"); an update from one release-signed build to the next has not been tested. Android, WebView and OEM variations are untested.
 - **Rendering resolution** on some phones looks soft, especially in landscape (observation A6). This build raises the Balanced resolution on dense displays and adds a quick graphics control; measurements on a physical phone are still pending.
 - **Data transfer:** app data is excluded from Android cloud backup and device-to-device transfer, so a new phone starts empty; export progress to move it. Manufacturer phone-cloning apps that use their own copy methods may not honour these rules, and the transfer exclusion has not yet been tested on a physical device.
 - **No profile deletion** inside the app; uninstalling or clearing storage removes all local data. Profiles are not a privacy boundary on a shared device.

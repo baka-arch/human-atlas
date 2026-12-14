@@ -204,4 +204,70 @@ Private release-signed candidates built with `npm run android:candidate` (RELEAS
 
 | Commit | Approval commit | APK SHA-256 | Bytes | Signer certificate SHA-256 | Device, Android, WebView | Checks (RELEASE.md device acceptance) | Upgrade test | Result | Date |
 |---|---|---|---|---|---|---|---|---|---|
-| none yet | | | | | | | | | |
+| `fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736` (0.1.0-alpha, versionCode 1) | `75b51ed3b3fdedd9c13e423e5a8a80d6fa6cc0ea` (PR #58) | `224ec9c2a13db0e8462fb344f641bff55897af977b7a9f5f30b8ff06e145713b` | 37,018,155 | `b8d8e1bc9301cdaf40f31cbe2361eac9ff9d8cbfe70e76bc66d92a1c86541890` | iQOO 13; Android not supplied; WebView not supplied | 17 maintainer-reported checks, all PASS (below) | Not performed | Accepted for private maintainer-device testing only | 2026-12-14 |
+
+### Candidate `fc4c0e2`, 0.1.0-alpha (A11, 2026-12-14)
+
+The first private, permanently signed Android candidate. Approved for private maintainer-device testing only by PR #58 (merge commit `75b51ed`, entry in RELEASE-CANDIDATES.json). This acceptance record does not authorize any public release: `web`, `android` and `ios` stay `blocked` in RELEASE-AUTHORIZATION.json, and the APK must not be uploaded, attached to a GitHub Release or shared.
+
+**Build evidence, as supplied by the maintainer.** Claude did not build, hold or inspect the APK; these values are transcribed from the maintainer's message.
+
+| Field | Value |
+|---|---|
+| Version name / version code | `0.1.0-alpha` / `1` |
+| Application ID | `com.drriya.bhmsatlas` |
+| Candidate commit | `fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736` |
+| Approval commit | `75b51ed3b3fdedd9c13e423e5a8a80d6fa6cc0ea` |
+| APK size | 37,018,155 bytes |
+| APK SHA-256 | `224ec9c2a13db0e8462fb344f641bff55897af977b7a9f5f30b8ff06e145713b` |
+| Signer certificate SHA-256 | `b8d8e1bc9301cdaf40f31cbe2361eac9ff9d8cbfe70e76bc66d92a1c86541890` |
+| Key and signature | RSA 4096-bit, one signer, APK Signature Scheme v2 and v3 verified |
+| Build and test date | 2026-12-14 |
+| Device | iQOO 13 |
+
+**Maintainer-supplied verification of the APK (2026-12-14).** Run by the maintainer on BAKA against this exact signed candidate and reported as below; Claude did not run these commands or see the APK.
+
+| Check | Reported result |
+|---|---|
+| `sha256sum -c` against the `.apk.sha256` file | OK |
+| `apksigner verify` | v2 and v3 verified; one RSA 4096-bit signer; certificate fingerprint matches the permanent certificate above |
+| `aapt2 dump badging` | application ID `com.drriya.bhmsatlas`, versionCode `1`, versionName `0.1.0-alpha`, compile SDK 36 |
+| Candidate `.record.json` | Supplied; its commit, approval commit, APK size, SHA-256 and certificate fingerprint match the build evidence above |
+| `python scripts/validate-apk.py <apk>` (archive validation) | "APK release 009d23522890b61d28f202ee asset hashes, licence notices, 35 library notices and compressed-only geometry passed." |
+
+**Not supplied, so not recorded:** the Android version, the OriginOS build, the Android System WebView version and the navigation mode. Add them here from the maintainer's records if they become available.
+
+**Maintainer-reported physical-device results.** Reported by the maintainer on the iQOO 13 with this APK, all PASS, recorded as given. Claude did not observe the device, and no measurements (frame times, pixel ratio, memory, warmth) were reported.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Installation and launch | PASS |
+| 2 | Offline functionality | PASS |
+| 3 | Launcher icon and splash screen | PASS |
+| 4 | Profile creation and switching | PASS |
+| 5 | 3D anatomy loading | PASS |
+| 6 | Rotation, pinch zoom and panning | PASS |
+| 7 | Auto, Low, Balanced and Ultra graphics | PASS |
+| 8 | Labels and virtual dissection | PASS |
+| 9 | Section planes | PASS |
+| 10 | Clinical and Materia Medica | PASS |
+| 11 | Study cards and timed exams | PASS |
+| 12 | Day and Night themes | PASS |
+| 13 | Portrait and landscape | PASS |
+| 14 | Android Back navigation | PASS |
+| 15 | Privacy, educational notices and licences | PASS |
+| 16 | Progress export | PASS |
+| 17 | Background and resume | PASS |
+
+Compared with the RELEASE.md device acceptance list, the header greeting and the themed (Android 13 monochrome) icon were not reported as separate items, and the report does not say whether the first launch was made in airplane mode or which document provider received the export.
+
+**Automated evidence is separate.** The candidate commit `fc4c0e2` passed the six required hosted checks before approval (PR #58), and PR #58 passed its own checks. That evidence covers the source, the gates and software-rendered browser suites; it is not evidence about this APK on a device, and the device results above are not automated evidence.
+
+**Not tested:**
+
+- **Signed-to-signed update.** No update from one release-signed build to a later one with a higher `versionCode` has been performed; this is the first signed build, so none was possible. RELEASE.md section 2, step 6 still requires it before relying on in-place updates.
+- Device-to-device transfer and OEM cloning behaviour (see "Backup and device transfer").
+- A6 quantitative measurements (table above stays pending).
+- Any device other than the iQOO 13.
+
+**Signing key backup exception (maintainer decision, 2026-12-14, PR #58).** For this private alpha only, an encrypted Google Drive copy of the permanent signing key temporarily stands in for the second offline backup. The local encrypted backup was restore-verified and the Google Drive copy's checksum matched; the checksum of the copy on the iQOO 13 is unverified. The two-offline-backup requirement (ANDROID-BUILD.md, "Backup") is therefore **not met**, and a second, verified offline backup is required before any public distribution. This exception does not extend to public releases.
