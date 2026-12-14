@@ -43,7 +43,7 @@ try{
   }
   assert.equal(node('validate-release-authorization.mjs',['desktop']).status,2,'unknown targets are refused');
   assert.equal(node('validate-release-authorization.mjs',['android-candidate']).status,2,'private candidates are not a public target (RELEASE-CANDIDATES.json, scripts/test-candidate-gate.mjs)');
-  assert.deepEqual(JSON.parse(readFileSync('RELEASE-CANDIDATES.json','utf8')).approvals,[],'private candidates stay blocked by default');
+  assert.deepEqual(JSON.parse(readFileSync('RELEASE-CANDIDATES.json','utf8')).approvals.map(a=>[a.commit,a.target]),[['fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736','android-candidate']],'only the maintainer-approved private candidates are listed (scripts/test-candidate-gate.mjs holds the full expected entries)');
   // Private web candidates (WEB-CANDIDATES.json, scripts/test-web-candidate-gate.mjs) are not a public target either.
   assert.equal(node('validate-release-authorization.mjs',['web-candidate']).status,2,'private web candidates are not a public target');
   const webLedger=JSON.parse(readFileSync('WEB-CANDIDATES.json','utf8'));
@@ -76,5 +76,5 @@ try{
   assert.match(gradle,/releaseChannel == .candidate. \? candidateAuthorizationGate : releaseAuthorizationGate/,"public Gradle release tasks keep the public gate");
   for(const file of ['scripts/native-copy-before.mjs','scripts/package-native.mjs'])
     assert.match(readFileSync(file,'utf8'),/validate-provenance\.mjs','--release'[\s\S]*validate-release-authorization\.mjs','ios'/,file+' must gate iOS on both');
-  console.log(`Release gates: strict provenance passes; ${3} unresolved fixtures block release; web, android and ios public release blocked pending maintainer authorization; no private Android or web candidate approved; Vercel Git deployments off.`);
+  console.log(`Release gates: strict provenance passes; ${3} unresolved fixtures block release; web, android and ios public release blocked pending maintainer authorization; only the maintainer-approved private Android candidate (fc4c0e2) listed, no web candidate approved; Vercel Git deployments off.`);
 }finally{for(const dir of scratch)rmSync(dir,{recursive:true,force:true});}

@@ -29,7 +29,12 @@ const ok = label => cases.push(label);
 // ---- Static: defaults and wiring in this checkout ----------------------------------------------------------
 const ledger = parseLedger(read(LEDGER), 'checkout');
 // Changing this list is the maintainer's decision, made in the same reviewed commit as the approval itself.
-assert.deepEqual(ledger.approvals, [], 'private candidates stay blocked by default: no approvals in this checkout');
+// Every other commit stays blocked; an approval never satisfies the public web, android or ios targets.
+const EXPECTED_APPROVALS = [
+  {commit: 'fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736', target: 'android-candidate', approvedBy: 'Atul', approvedOn: '2026-12-13',
+   scope: 'Private signed Android alpha for maintainer-owned device testing only.', versionName: '0.1.0-alpha', versionCode: 1},
+];
+assert.deepEqual(ledger.approvals, EXPECTED_APPROVALS, 'only the maintainer-approved private candidates are listed in this checkout');
 assert.deepEqual(ledger.approvers, ['Atul'], 'only the maintainer approves candidates');
 assert.equal(ledger.approvalBranch, CANONICAL, 'approvals come from main since the reviewed move (RELEASE.md, "Moving the approval branch to main")');
 assert.deepEqual(APPROVAL_BRANCHES, [LEGACY, CANONICAL], 'only main or the frozen integration branch (for commits made before the move) can hold approvals');
@@ -49,7 +54,7 @@ assert.match(gradle, /def channelGate = releaseChannel == 'candidate' \? candida
 assert.match(gradle, /task\.dependsOn\(provenanceGate, channelGate\)/);
 assert.match(gradle, /gradle\.taskGraph\.whenReady/, 'excluded gates are detected');
 assert.doesNotMatch(read('scripts/release-candidate.mjs'), /RELEASE-AUTHORIZATION\.json'|process\.env\.ATLAS_CANDIDATE|argv\.includes\('--(force|allow)/, 'no override path in the candidate gate');
-ok('static: no approvals by default, maintainer-only approvers, public targets blocked, command order and Gradle wiring');
+ok('static: only the maintainer-approved candidates, maintainer-only approvers, public targets blocked, command order and Gradle wiring');
 
 // Lockfile trust: npm ci can only verify registry tarballs with sha512 integrity.
 const lockfile = JSON.parse(read('package-lock.json'));
