@@ -1,0 +1,853 @@
+// Regression tests for private web candidate deployment tooling, step W3 (scripts/web-candidate-deploy.mjs,
+// scripts/web-candidate-vercel-schema.mjs, scripts/web-candidate-evidence.mjs).
+//   node scripts/test-web-candidate-deploy.mjs
+// Nothing contacts Vercel or any other host. The Vercel API is an in-process mock transport that implements the
+// documented endpoints; the Vercel CLI is a mock object (and, for the subprocess wrapper, a fake executable in a
+// temporary directory); anonymous sweeps go to an in-process request function. Fixture responses follow the shapes
+// documented in @vercel/sdk 1.28.76; they are not recordings of real responses.
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
+import {COMMANDS, W3_COMMANDS, WebCandidateError} from './web-candidate.mjs';
+import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, inventory} from './web-candidate-package.mjs';
+import * as deploy from './web-candidate-deploy.mjs';
+import * as schemaModule from './web-candidate-vercel-schema.mjs';
+import {sanitize} from './web-candidate-evidence.mjs';
+
+const {ANCHOR_ID, ANCHOR_RECORD, ANCHOR_SHA256, AUDIT_LOG, DEPLOY_COMMANDS, PREFLIGHT_RECORD, SENTINEL_DEPLOYMENT, TARGET_CONFIG, anchorDigest,
+  assertArgs, createApi, createCli, deployArgs, deploymentRecordPath, runDeployCommand} = deploy;
+const {CLI_VERSION, EVIDENCE, checkAliases, checkDeleted, checkDeployment, checkDeploymentList, checkDomains, checkEnvs, checkFirewall, checkProject,
+  compareFiles, flattenFiles, requireEvidence} = schemaModule;
+
+const repo = spawnSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).stdout.trim();
+const cases = [];
+const ok = label => cases.push(label);
+const clone = value => JSON.parse(JSON.stringify(value));
+const sha = (algorithm, data) => createHash(algorithm).update(data).digest('hex');
+const refuses = async (promise, pattern, label) => { await assert.rejects(promise, error => error instanceof WebCandidateError && pattern.test(error.message), label); };
+const throwsW = (fn, pattern, label) => assert.throws(fn, error => error instanceof WebCandidateError && pattern.test(error.message), label);
+
+const TOKEN = 'test-token-0123456789-abcdefXYZ';
+const PROJECT = 'prj_testproject0001';
+const PROD = ['human-atlas-test.vercel.app'];
+const COMMIT = 'a'.repeat(40);
+const PINNED = {...EVIDENCE, settings: {status: 'observed', observedOn: '2026-12-15', pinnedBy: 'test fixture'},
+  deployment: {status: 'observed', observedOn: '2026-12-15', pinnedBy: 'test fixture'}, fileTree: {prefix: '', uidIsSha1: true}};
+const SETTINGS_ONLY = {...PINNED, deployment: EVIDENCE.deployment, fileTree: EVIDENCE.fileTree};
+
+// ---- Static -----------------------------------------------------------------------------------------------------
+{
+  assert.equal(EVIDENCE.settings.status, 'documented', 'nothing is pinned from a real response yet');
+  assert.equal(EVIDENCE.deployment.status, 'documented');
+  assert.deepEqual(EVIDENCE.fileTree, {prefix: null, uidIsSha1: null});
+  throwsW(() => requireEvidence('settings'), /documented API only/);
+  throwsW(() => requireEvidence('deployment'), /documented API only/);
+  throwsW(() => requireEvidence('settings', {...PINNED, settings: {status: 'observed', observedOn: 'today', pinnedBy: 'x'}}), /documented API only/);
+  throwsW(() => requireEvidence('settings', {...PINNED, settings: {status: 'observed', observedOn: '2026-12-15', pinnedBy: ''}}), /documented API only/);
+  assert.equal(CLI_VERSION, '69.2.0');
+  assert.equal(anchorDigest(), ANCHOR_SHA256, 'the anchor placeholder is pinned');
+  assert.deepEqual(W3_COMMANDS, DEPLOY_COMMANDS);
+  assert.deepEqual(COMMANDS.slice(0, 8), ['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel']);
+  // Code only: the comments name the forbidden helpers on purpose.
+  const source = readFileSync(join(repo, 'scripts/web-candidate-deploy.mjs'), 'utf8').split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
+  assert.doesNotMatch(source, /'(POST|PUT|PATCH)'/, 'the API client never writes settings');
+  assert.doesNotMatch(source, /promote|redeploy|rollback|\/protection-bypass|shared-connect|_vercel_share=|VERCEL_AUTOMATION_BYPASS_SECRET|get_access_to_vercel_url|web_fetch_vercel_url|vercel curl/,
+    'no promotion, bypass, share link or forbidden helper');
+  assert.match(source, /FORBIDDEN_FLAGS = \['--verify', '--verify-path'/, '--verify (creates a bypass secret) is forbidden');
+  const anchorFiles = Object.values(deploy.ANCHOR_FILES).join('');
+  assert.doesNotMatch(anchorFiles, /atlas|anatomy|remedy|homeopath|Human/i, 'the anchor says nothing about the app');
+  ok('static: schema unpinned (documented only), anchor placeholder pinned and neutral, no write/promote/bypass path, --verify forbidden');
+}
+{
+  const cli = args => spawnSync(process.execPath, ['scripts/web-candidate.mjs', ...args], {cwd: repo, encoding: 'utf8', env: {PATH: process.env.PATH, HOME: process.env.HOME, VERCEL_TOKEN: TOKEN}});
+  for (const command of DEPLOY_COMMANDS) {
+    const run = cli([command]);
+    assert.equal(run.status, 1, command + ' refuses');
+    assert.match(run.stderr, /documented API only/, command + ' refuses because the schema is not pinned');
+    assert.doesNotMatch(run.stdout + run.stderr, new RegExp(TOKEN));
+  }
+  assert.equal(cli(['deploy', '--prod']).status, 2);
+  assert.equal(cli(['preflight', 'prj_x']).status, 2);
+  assert.equal(cli(['delete', 'dpl_x']).status, 2);
+  ok('command line: every W3 command refuses before reading target, token or API (schema unpinned); no arguments accepted');
+}
+
+// ---- Evidence sanitizer -----------------------------------------------------------------------------------------
+{
+  const secret = 'Zq8bypassSecretValue1234567890ab';
+  const out = JSON.stringify(sanitize({id: PROJECT, name: 'human-atlas', ssoProtection: {deploymentType: 'all'}, protectionBypass: {[secret]: {scope: 'automation-bypass', createdAt: 1, createdBy: 'usr'}},
+    env: [{key: 'SECRET', value: TOKEN, type: 'encrypted'}], targets: {production: {id: 'dpl_abc123', url: 'x-y.vercel.app', meta: {atlasAnchor: 'abc'}}},
+    trustedSources: {enableVercelCiSameRepository: false, projects: {prj_other: {label: 'other'}}}, inspectorUrl: 'https://vercel.com/team/p/abc',
+    domains: Array.from({length: 9}, () => ({name: 'example.com'}))}));
+  for (const leaked of [secret, TOKEN, 'human-atlas', 'prj_testproject0001', 'dpl_abc123', 'x-y', 'example.com', 'prj_other', 'abc'])
+    assert.ok(!out.includes(leaked), 'sanitized output hides ' + leaked);
+  assert.match(out, /"deploymentType":"all"/); assert.match(out, /"scope":"automation-bypass"/); assert.match(out, /"enableVercelCiSameRepository":false/);
+  assert.match(out, /<prj_ id>/); assert.match(out, /<\*\.vercel\.app host>/); assert.match(out, /<6 more>/);
+  const run = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'project'], {cwd: repo, input: 'not json ' + TOKEN, encoding: 'utf8'});
+  assert.equal(run.status, 1); assert.doesNotMatch(run.stdout + run.stderr, new RegExp(TOKEN));
+  assert.equal(spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs'], {cwd: repo, input: '{}', encoding: 'utf8'}).status, 2);
+  const evidenceSource = readFileSync(join(repo, 'scripts/web-candidate-evidence.mjs'), 'utf8');
+  assert.doesNotMatch(evidenceSource, /process\.env|https?\.request|fetch\(|readFileSync/, 'the sanitizer reads only standard input');
+  ok('evidence sanitizer: hides bypass secret keys, tokens, ids, names, hosts and numbers; keeps enums and shape; never echoes bad input');
+}
+
+// ---- Fixtures (documented shapes) ---------------------------------------------------------------------------------
+const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: 'acct', alias: [], ssoProtection: {deploymentType: 'all'}, passwordProtection: null,
+  trustedIps: null, optionsAllowlist: null, protectionBypass: {}, gitForkProtection: true, trustedSources: {enableVercelCiSameRepository: false},
+  security: {firewallEnabled: true}, env: [], directoryListing: false, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
+const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: 'o', projectKey: 'k', updatedAt: 'now', version: 3,
+  rules: [{id: 'r1', name: 'Deny production hostnames', active: true, valid: true, action: {mitigate: {action: 'deny'}}, conditionGroup: [{conditions: [{type: 'host', op: 'inc', value: [...PROD]}]}]}]});
+const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.app', projectId: PROJECT, verified: true})), pagination: {count: PROD.length, next: null, prev: null}});
+
+{
+  assert.ok(checkProject(goodProject(), {projectId: PROJECT}));
+  const bad = [
+    ['ssoProtection missing', p => { delete p.ssoProtection; }, /ssoProtection.*must be an object/],
+    ['ssoProtection null', p => { p.ssoProtection = null; }, /must be an object/],
+    ['ssoProtection a string', p => { p.ssoProtection = 'all'; }, /must be an object/],
+    ['Standard Protection', p => { p.ssoProtection.deploymentType = 'prod_deployment_urls_and_all_previews'; }, /not "all"/],
+    ['previews only', p => { p.ssoProtection.deploymentType = 'preview'; }, /not "all"/],
+    ['deploymentType missing', p => { p.ssoProtection = {}; }, /missing deploymentType/],
+    ['deploymentType a number', p => { p.ssoProtection.deploymentType = 1; }, /not "all"/],
+    ['undocumented ssoProtection field', p => { p.ssoProtection.bypassAll = true; }, /undocumented fields \(bypassAll\)/],
+    ['undocumented project field', p => { p.newBypassFeature = {}; }, /undocumented fields \(newBypassFeature\)/],
+    ['password protection', p => { p.passwordProtection = {deploymentType: 'all'}; }, /Password Protection/],
+    ['trusted IPs', p => { p.trustedIps = {deploymentType: 'all', addresses: [{value: '1.2.3.4'}], protectionMode: 'additional'}; }, /Trusted IPs/],
+    ['OPTIONS allowlist path', p => { p.optionsAllowlist = {paths: [{value: '/'}]}; }, /OPTIONS Allowlist/],
+    ['OPTIONS allowlist malformed', p => { p.optionsAllowlist = {paths: 'all'}; }, /must be a list/],
+    ['automation bypass secret', p => { p.protectionBypass = {Zq8bypassSecretValue1234567890ab: {scope: 'automation-bypass', createdAt: 1, createdBy: 'u'}}; }, /holds 1 bypass \(scopes: automation-bypass\)/],
+    ['protectionBypass not an object', p => { p.protectionBypass = []; }, /must be an object/],
+    ['WAF bypass IPs', p => { p.security.firewallBypassIps = ['1.2.3.4']; }, /firewallBypassIps/],
+    ['Trusted Sources missing', p => { delete p.trustedSources; }, /trustedSources.*must be an object/],
+    ['Trusted Sources null', p => { p.trustedSources = null; }, /must be an object/],
+    ['Vercel CI same-repository not stored (default on)', p => { p.trustedSources = {}; }, /missing enableVercelCiSameRepository/],
+    ['Vercel CI same-repository on', p => { p.trustedSources.enableVercelCiSameRepository = true; }, /not explicitly off/],
+    ['Vercel CI same-repository as text', p => { p.trustedSources.enableVercelCiSameRepository = 'false'; }, /not explicitly off/],
+    ['trusted OIDC provider', p => { p.trustedSources.oidcProviders = {x: [{}]}; }, /oidcProviders/],
+    ['trusted project', p => { p.trustedSources.projects = {prj_other: {label: 'x'}}; }, /trusted projects/],
+    ['undocumented Trusted Sources field', p => { p.trustedSources.external = true; }, /undocumented fields/],
+    ['Git connected', p => { p.link = {type: 'github', deployHooks: [], org: 'baka-arch', productionBranch: 'main'}; }, /connected to a Git repository/],
+    ['Git Fork Protection off', p => { p.gitForkProtection = false; }, /Fork Protection is off/],
+    ['Git Fork Protection missing', p => { delete p.gitForkProtection; }, /gitForkProtection must be true or false/],
+    ['project environment variable', p => { p.env = [{key: 'X', value: 'y', type: 'plain'}]; }, /project.env/],
+    ['another project', p => { p.id = 'prj_other'; }, /another project/],
+    ['skew protection domains', p => { p.skewProtectionAllowedDomains = ['x.example']; }, /skewProtectionAllowedDomains/],
+    ['undocumented targets key', p => { p.targets = {canary: {}}; }, /undocumented fields/],
+  ];
+  for (const [label, mutate, pattern] of bad) {
+    const project = goodProject(); mutate(project);
+    throwsW(() => checkProject(project, {projectId: PROJECT}), pattern, label);
+  }
+  try { const p = goodProject(); p.protectionBypass = {Zq8bypassSecretValue1234567890ab: {scope: 'automation-bypass'}}; checkProject(p, {projectId: PROJECT}); }
+  catch (error) { assert.doesNotMatch(error.message, /Zq8bypass/, 'a bypass secret is never printed'); }
+  ok(`project schema: documented good shape passes; ${bad.length} missing, null, unknown, mistyped or bypass settings fail closed; secrets never printed`);
+}
+{
+  assert.ok(checkEnvs({envs: []}));
+  assert.ok(checkEnvs({envs: [], pagination: {count: 0, next: null, prev: null}}));
+  throwsW(() => checkEnvs({envs: [{key: 'A'}]}), /1 environment variables/);
+  throwsW(() => checkEnvs({}), /envs must be a list/);
+  throwsW(() => checkEnvs({envs: [], hiddenProductionEnvCount: 2}), /hidden production/);
+  throwsW(() => checkEnvs({envs: [], secrets: []}), /undocumented/);
+  throwsW(() => checkEnvs([]), /must be an object/);
+  ok('environment schema: none allowed; hidden, unknown or malformed fail');
+}
+{
+  assert.deepEqual(checkDomains(goodDomains(), {projectId: PROJECT, productionHostnames: PROD}), {domains: PROD});
+  const bad = [
+    ['extra domain', d => d.domains.push({name: 'other.example', apexName: 'other.example', projectId: PROJECT, verified: true}), /differ/],
+    ['missing domain', d => { d.domains = []; }, /differ/],
+    ['branch domain', d => { d.domains[0].gitBranch = 'main'; }, /Git branch/],
+    ['custom environment domain', d => { d.domains[0].customEnvironmentId = 'env_1'; }, /custom environment/],
+    ['another project', d => { d.domains[0].projectId = 'prj_x'; }, /another project/],
+    ['more pages', d => { d.pagination.next = 5; }, /more pages/],
+    ['undocumented domain field', d => { d.domains[0].bypass = true; }, /undocumented/],
+    ['domains missing', d => { delete d.domains; }, /must be a list/],
+  ];
+  for (const [label, mutate, pattern] of bad) { const d = goodDomains(); mutate(d); throwsW(() => checkDomains(d, {projectId: PROJECT, productionHostnames: PROD}), pattern, label); }
+  ok(`domain schema: exactly the configured production hostnames; ${bad.length} deviations fail`);
+}
+{
+  assert.ok(checkFirewall(goodFirewall(), {productionHostnames: PROD}));
+  const eq = goodFirewall(); eq.rules[0].conditionGroup = [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}];
+  assert.ok(checkFirewall(eq, {productionHostnames: PROD}), 'eq on one hostname per group passes');
+  const bad = [
+    ['firewall disabled', f => { f.firewallEnabled = false; }, /disabled/],
+    ['firewall flag missing', f => { delete f.firewallEnabled; }, /missing firewallEnabled/],
+    ['no rule', f => { f.rules = []; }, /no active, valid WAF Deny rule/],
+    ['rule inactive', f => { f.rules[0].active = false; }, /no active, valid/],
+    ['rule invalid', f => { f.rules[0].valid = false; f.rules[0].validationErrors = ['x']; }, /no active, valid/],
+    ['challenge instead of deny', f => { f.rules[0].action.mitigate.action = 'challenge'; }, /no active, valid/],
+    ['log only', f => { f.rules[0].action.mitigate.action = 'log'; }, /no active, valid/],
+    ['negated host', f => { f.rules[0].conditionGroup[0].conditions[0].neg = true; }, /no active, valid/],
+    ['regular expression host', f => { f.rules[0].conditionGroup[0].conditions[0].op = 're'; }, /no active, valid/],
+    ['path condition', f => { f.rules[0].conditionGroup[0].conditions[0].type = 'path'; }, /no active, valid/],
+    ['extra narrowing condition', f => { f.rules[0].conditionGroup[0].conditions.push({type: 'path', op: 'pre', value: '/x'}); }, /no active, valid/],
+    ['another hostname only', f => { f.rules[0].conditionGroup[0].conditions[0].value = ['other.vercel.app']; }, /no active, valid/],
+    ['bypass rule', f => { f.rules.push({id: 'r2', name: 'allow', active: true, valid: true, action: {mitigate: {action: 'bypass'}}, conditionGroup: []}); }, /bypasses the firewall/],
+    ['IP bypass', f => { f.ips = [{action: 'bypass', hostname: '*', id: 'i', ip: '1.2.3.4'}]; }, /not deny/],
+    ['undocumented rule field', f => { f.rules[0].priority = 1; }, /undocumented/],
+    ['undocumented firewall field', f => { f.bypassAll = true; }, /undocumented/],
+    ['rules not a list', f => { f.rules = {}; }, /must be a list/],
+  ];
+  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(f, {productionHostnames: PROD}), pattern, label); }
+  ok(`WAF schema: active valid host-only Deny for every production hostname; ${bad.length} weaker or bypassing configurations fail`);
+}
+const listItem = (over = {}) => ({uid: 'dpl_list0001', url: 'x-1.vercel.app', projectId: PROJECT, readyState: 'READY', createdAt: 1, created: 1, name: 'p', type: 'LAMBDAS', creator: {}, team: {}, inspectorUrl: null, ownerId: 'o', ...over});
+{
+  const items = checkDeploymentList({deployments: [listItem({meta: {atlasCandidate: 'abc'}, target: 'production'})], pagination: {count: 1, next: null, prev: null}}, {projectId: PROJECT});
+  assert.equal(items[0].target, 'production'); assert.equal(items[0].meta.atlasCandidate, 'abc');
+  throwsW(() => checkDeploymentList({deployments: [listItem({projectId: 'prj_x'})], pagination: {next: null}}, {projectId: PROJECT}), /another project/);
+  throwsW(() => checkDeploymentList({deployments: [listItem({readyState: 'LIVE'})], pagination: {next: null}}, {projectId: PROJECT}), /undocumented/);
+  throwsW(() => checkDeploymentList({deployments: [listItem({target: 'canary'})], pagination: {next: null}}, {projectId: PROJECT}), /undocumented/);
+  throwsW(() => checkDeploymentList({deployments: [listItem({secret: 1})], pagination: {next: null}}, {projectId: PROJECT}), /undocumented fields/);
+  throwsW(() => checkDeploymentList({deployments: []}, {projectId: PROJECT}), /missing pagination/);
+  ok('deployment list schema: documented fields only, own project, documented states and targets');
+}
+
+const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.vercel.app', projectId: PROJECT, readyState: 'READY', public: false, prebuilt: true,
+  target: null, meta: {atlasCandidate: 'aaaaaaaaaaaa'}, alias: [], automaticAliases: ['atlas-git-x.vercel.app'], inspectorUrl: 'https://vercel.com/o/p/abc',
+  name: 'p', createdAt: 1, ...over});
+{
+  const expect = {projectId: PROJECT, kind: 'candidate', meta: {atlasCandidate: 'aaaaaaaaaaaa'}, productionHostnames: PROD};
+  assert.deepEqual(checkDeployment(deploymentFixture(), expect).hosts, ['atlas-c1.vercel.app', 'atlas-git-x.vercel.app']);
+  const bad = [
+    ['production target', {target: 'production'}, /target production, not preview/],
+    ['staging target', {target: 'staging'}, /target staging/],
+    ['production alias assigned', {alias: [PROD[0]]}, /holds the production hostname/],
+    ['custom domain alias', {alias: ['atlas.example.com']}, /not a generated vercel.app URL/],
+    ['user alias', {userAliases: ['x.vercel.app']}, /userAliases/],
+    ['promoted substate', {readySubstate: 'PROMOTED'}, /substate PROMOTED/],
+    ['public source', {public: true}, /public/],
+    ['public missing', {public: undefined}, /public/],
+    ['remote build', {prebuilt: false}, /prebuilt/],
+    ['not ready', {readyState: 'BUILDING'}, /BUILDING, not READY/],
+    ['functions', {functions: {'api/x': {}}}, /functions/],
+    ['environment', {env: ['SECRET']}, /environment/],
+    ['Git source', {gitSource: {type: 'github'}}, /gitSource/],
+    ['metadata differs', {meta: {atlasCandidate: 'bbbbbbbbbbbb'}}, /metadata differs/],
+    ['extra metadata', {meta: {atlasCandidate: 'aaaaaaaaaaaa', x: 'y'}}, /metadata differs/],
+    ['another project', {projectId: 'prj_x'}, /another project/],
+    ['undocumented field', {bypassToken: 'x'}, /undocumented fields/],
+    ['foreign inspector URL', {inspectorUrl: 'https://evil.example/x'}, /inspectorUrl/],
+  ];
+  for (const [label, over, pattern] of bad) throwsW(() => checkDeployment(JSON.parse(JSON.stringify(deploymentFixture(over))), expect), pattern, label);
+  throwsW(() => checkDeployment(deploymentFixture({target: null, meta: {atlasAnchor: 'x'}}), {...expect, kind: 'anchor', meta: {atlasAnchor: 'x'}}), /anchor deployment has target preview/);
+  throwsW(() => checkDeployment(deploymentFixture({target: 'production', meta: {atlasAnchor: 'x'}}), {...expect, kind: 'anchor', meta: {atlasAnchor: 'x'}}), /does not hold the production hostnames/);
+  assert.ok(checkDeployment(deploymentFixture({target: 'production', meta: {atlasAnchor: 'x'}, alias: [...PROD]}), {...expect, kind: 'anchor', meta: {atlasAnchor: 'x'}}));
+  ok(`deployment schema: preview identity, metadata, environment and aliases; ${bad.length + 2} deviations (production alias, promotion, public, remote build...) fail`);
+}
+{
+  assert.deepEqual(checkAliases({aliases: [{alias: 'a.vercel.app', uid: 'u', created: '2026-12-15T00:00:00Z'}]}), ['a.vercel.app']);
+  for (const scope of ['shareable-link', 'user', 'email_invite', 'alias-protection-override'])
+    throwsW(() => checkAliases({aliases: [{alias: 'a.vercel.app', uid: 'u', protectionBypass: {SECRETSHARE123456789012: {scope, createdAt: 1}}}]}), new RegExp(`scopes: ${scope}`), scope);
+  throwsW(() => checkAliases({aliases: [{alias: 'a.vercel.app', uid: 'u', redirect: 'https://x.example'}]}), /redirects/);
+  throwsW(() => checkAliases({aliases: [{alias: 'a.vercel.app', uid: 'u', bypass: 1}]}), /undocumented/);
+  throwsW(() => checkAliases({}), /missing aliases/);
+  ok('alias schema: Shareable Links, access grants, invites and protection exceptions fail');
+}
+{
+  const tree = [{name: 'index.html', type: 'file', uid: 'a1', mode: 0}, {name: 'assets', type: 'directory', mode: 0, children: [{name: 'x.js', type: 'file', uid: 'b2', mode: 0}]}];
+  assert.deepEqual(flattenFiles(tree, {prefix: ''}), [{path: 'assets/x.js', uid: 'b2'}, {path: 'index.html', uid: 'a1'}]);
+  assert.deepEqual(flattenFiles([{name: 'out', type: 'directory', mode: 0, children: tree}], {prefix: 'out'}).map(e => e.path), ['assets/x.js', 'index.html']);
+  throwsW(() => flattenFiles(tree, {prefix: null}), /not pinned/);
+  throwsW(() => flattenFiles(tree, {prefix: 'out'}), /outside out\//);
+  for (const kind of ['lambda', 'middleware', 'symlink', 'invalid']) throwsW(() => flattenFiles([{name: 'x', type: kind, mode: 0}], {prefix: ''}), new RegExp(`holds a ${kind}`), kind);
+  throwsW(() => flattenFiles([{name: '../x', type: 'file', uid: 'u', mode: 0}], {prefix: ''}), /unsafe name/);
+  const local = [{path: 'assets/x.js', sha1: 'b2'}, {path: 'index.html', sha1: 'a1'}];
+  assert.deepEqual(compareFiles(flattenFiles(tree, {prefix: ''}), local, {uidIsSha1: true}), {files: 2, contentCompared: true});
+  throwsW(() => compareFiles([{path: 'index.html', uid: 'a1'}], local, {uidIsSha1: true}), /missing file assets\/x.js/);
+  throwsW(() => compareFiles([...flattenFiles(tree, {prefix: ''}), {path: 'extra.js', uid: 'c'}], local, {uidIsSha1: true}), /unexpected file extra.js/);
+  throwsW(() => compareFiles([{path: 'assets/x.js', uid: 'zz'}, {path: 'index.html', uid: 'a1'}], local, {uidIsSha1: true}), /different content assets\/x.js/);
+  assert.ok(checkDeleted({state: 'DELETED', uid: 'dpl_1'}, 'dpl_1'));
+  throwsW(() => checkDeleted({state: 'READY', uid: 'dpl_1'}, 'dpl_1'), /did not confirm/);
+  throwsW(() => checkDeleted({state: 'DELETED', uid: 'dpl_2'}, 'dpl_1'), /did not confirm/);
+  throwsW(() => checkDeleted({state: 'DELETED'}, 'dpl_1'), /missing uid/);
+  ok('file tree and deletion schema: static files only, exact inventory and content, confirmed deletion');
+}
+
+// ---- API client -------------------------------------------------------------------------------------------------
+{
+  const calls = [];
+  const transport = async request => { calls.push(request); return {status: 200, headers: {}, body: Buffer.from('{"ok":true}')}; };
+  const api = createApi({token: TOKEN, teamId: 'team_abc1', transport});
+  assert.deepEqual((await api('GET', `/v9/projects/${PROJECT}`)).json, {ok: true});
+  assert.equal(calls[0].headers.Authorization, 'Bearer ' + TOKEN);
+  assert.match(calls[0].url, /^https:\/\/api\.vercel\.com\/v9\/projects\/prj_testproject0001\?teamId=team_abc1$/);
+  for (const [method, path] of [['POST', '/v13/deployments'], ['PATCH', `/v9/projects/${PROJECT}`], ['DELETE', `/v9/projects/${PROJECT}`], ['PUT', '/v1/security/firewall/config'],
+    ['GET', `/v1/projects/${PROJECT}/protection-bypass`], ['GET', `/v10/projects/${PROJECT}/promote/dpl_x`], ['GET', '/v13/deployments/evil.example.com'], ['DELETE', '/v13/deployments/x.vercel.app'], ['GET', '/v2/user']])
+    await refuses(api(method, path), /refusing/, `${method} ${path}`);
+  assert.equal(calls.length, 1, 'refused calls never reach the transport');
+  for (const [response, pattern] of [[{status: 403, body: Buffer.from('{}')}, /returned 403 \(token/], [{status: 500, body: Buffer.from('{}')}, /returned 500/], [{status: 307, headers: {location: 'https://x'}, body: Buffer.alloc(0)}, /returned 307/],
+    [{status: 200, body: Buffer.from('<html>')}, /not JSON/], [{error: 'ECONNRESET'}, /failed: ECONNRESET/]]) {
+    const failing = createApi({token: TOKEN, transport: async () => response});
+    await refuses(failing('GET', `/v9/projects/${PROJECT}`), pattern, String(response.status || response.error));
+  }
+  assert.equal((await createApi({token: TOKEN, transport: async () => ({status: 404, body: Buffer.alloc(0)})})('GET', '/v13/deployments/dpl_abc123', {accept: [200, 404]})).status, 404);
+  ok('API client: only listed read endpoints and one deletion; errors, redirects, non-JSON and transport failures stop the run');
+}
+
+// ---- CLI arguments and subprocess wrapper -----------------------------------------------------------------------
+{
+  const base = {dir: '/x/.web-candidate/package', projectId: PROJECT, teamId: null, meta: {atlasCandidate: 'aaaaaaaaaaaa'}};
+  assert.deepEqual(deployArgs('candidate', base), ['deploy', '/x/.web-candidate/package', '--prebuilt', '--environment', 'preview', '--project', PROJECT, '--meta', 'atlasCandidate=aaaaaaaaaaaa', '--non-interactive']);
+  assert.deepEqual(deployArgs('anchor', {...base, teamId: 'team_1', meta: {atlasAnchor: 'x'}}).slice(2, 4), ['--prebuilt', '--prod']);
+  for (const [kind, args, pattern] of [
+    ['candidate', ['deploy', 'd', '--prebuilt', '--prod', '--non-interactive'], /preview only/],
+    ['candidate', ['deploy', 'd', '--prebuilt', '--environment', 'production', '--non-interactive'], /preview only/],
+    ['candidate', ['deploy', 'd', '--prebuilt', '--environment=production', '--environment', 'preview', '--non-interactive'], /preview only/],
+    ['sentinel', ['deploy', 'd', '--prebuilt', '--non-interactive'], /preview only/],
+    ['anchor', ['deploy', 'd', '--prebuilt', '--environment', 'preview', '--non-interactive'], /production only/],
+    ['candidate', ['deploy', 'd', '--prebuilt', '--environment', 'preview', '--verify', '--non-interactive'], /forbidden/],
+    ['candidate', ['deploy', 'd', '--prebuilt', '--environment', 'preview', '--env', 'A=1', '--non-interactive'], /forbidden/],
+    ['candidate', ['deploy', 'd', '--prebuilt', '--environment', 'preview', '--create-if-missing', '--non-interactive'], /forbidden/],
+    ['candidate', ['deploy', 'd', '--environment', 'preview', '--non-interactive'], /prebuilt/],
+    ['candidate', ['deploy', 'd', '--prebuilt', '--environment', 'preview'], /non-interactive/],
+    ['candidate', ['deploy', 'd', '--prebuilt', '--environment', 'preview', '--non-interactive', '--token', 'x'], /runner only/],
+    ['candidate', ['redeploy', 'd', '--prebuilt', '--non-interactive'], /prebuilt deploy/],
+  ]) throwsW(() => assertArgs(kind, args), pattern, args.join(' '));
+  throwsW(() => deployArgs('promote', base), /unknown deployment kind/);
+
+  const bin = mkdtempSync(join(tmpdir(), 'atlas-fake-vercel-'));
+  const fake = join(bin, 'vercel');
+  const log = join(bin, 'log.json');
+  writeFileSync(fake, `#!${process.execPath}\nconst fs=require('fs');const a=process.argv.slice(2);const mode=fs.readFileSync(${JSON.stringify(join(bin, 'mode'))},'utf8');\n` +
+    `if(a[0]==='--version'){console.log(mode==='old'?'Vercel CLI 48.1.0':'Vercel CLI ${CLI_VERSION}');process.exit(0);}\n` +
+    `fs.writeFileSync(${JSON.stringify(log)},JSON.stringify({args:a,env:Object.keys(process.env).sort(),cwd:process.cwd()}));\n` +
+    `if(mode==='fail'){console.error('Error: upload too large, token '+a[a.length-1]);process.exit(1);}\n` +
+    `if(mode==='two'){console.log('https://a-1.vercel.app\\nhttps://b-2.vercel.app');process.exit(0);}\n` +
+    `console.log('Vercel CLI ${CLI_VERSION}\\nhttps://atlas-c1.vercel.app');console.error('Inspect: https://vercel.com/o/p/x token='+a[a.length-1]);`, 'utf8');
+  chmodSync(fake, 0o755);
+  const setMode = mode => writeFileSync(join(bin, 'mode'), mode);
+  const cli = createCli({token: TOKEN, cliPath: fake, env: {PATH: process.env.PATH, HOME: '/tmp', VERCEL_ORG_ID: 'x', HTTPS_PROXY: 'http://proxy', VERCEL_AUTOMATION_BYPASS_SECRET: 's'}});
+  setMode('ok');
+  assert.equal(cli.version(), CLI_VERSION);
+  const out = cli.deploy('candidate', base, bin);
+  assert.equal(out.url, 'https://atlas-c1.vercel.app');
+  const seen = JSON.parse(readFileSync(log, 'utf8'));
+  assert.deepEqual(seen.args.slice(-2), ['--token', TOKEN], 'token passed only as the documented option');
+  assert.deepEqual(seen.args.slice(0, -2), deployArgs('candidate', base));
+  for (const name of ['VERCEL_ORG_ID', 'HTTPS_PROXY', 'VERCEL_AUTOMATION_BYPASS_SECRET', 'VERCEL_TOKEN']) assert.ok(!seen.env.includes(name), 'the CLI does not inherit ' + name);
+  assert.doesNotMatch(out.stdout + out.stderr, new RegExp(TOKEN), 'CLI output is redacted');
+  assert.match(out.stderr, /token=<redacted>/);
+  setMode('old');
+  throwsW(() => cli.version(), /must be version 69\.2\.0/);
+  setMode('fail');
+  const failed = cli.deploy('candidate', base, bin);
+  assert.equal(failed.url, null); assert.doesNotMatch(failed.stderr, new RegExp(TOKEN));
+  setMode('two');
+  assert.equal(cli.deploy('candidate', base, bin).url, null, 'two URLs are ambiguous');
+  rmSync(bin, {recursive: true, force: true});
+  ok('CLI: fixed preview/production arguments, forbidden options refused, pinned version, minimal environment, token redacted, exactly one URL');
+}
+
+// ---- Mocked Vercel ----------------------------------------------------------------------------------------------
+class MockVercel {
+  constructor() {
+    this.project = goodProject(); this.envs = {envs: [], pagination: {count: 0, next: null, prev: null}}; this.domains = goodDomains(); this.firewall = goodFirewall();
+    this.deployments = new Map(); this.calls = []; this.counter = 0; this.fail = {}; this.onDeploy = null; this.deleteKeepsServing = false; this.deleteKeepsAliases = false;
+  }
+  production() { return this.project.targets.production ? this.deployments.get(this.project.targets.production.id) : null; }
+  create(kind, dir, meta) {
+    const n = ++this.counter;
+    const id = `dpl_mock${String(n).padStart(4, '0')}`;
+    const host = `atlas-m${n}.vercel.app`;
+    const files = inventory(join(dir, '.vercel/output/static'));
+    const d = {id, url: host, projectId: PROJECT, readyState: 'READY', public: false, prebuilt: true, target: kind === 'anchor' ? 'production' : null, meta: {...meta},
+      alias: kind === 'anchor' ? [...PROD] : [], automaticAliases: [], inspectorUrl: `https://vercel.com/o/p/${id}`, name: 'p', createdAt: this.now ? this.now() : Date.now(),
+      files, aliasRecords: (kind === 'anchor' ? [...PROD] : [host]).map(alias => ({alias, uid: 'al_' + n, created: '2026-12-15T00:00:00Z'}))};
+    this.deployments.set(id, d);
+    if (kind === 'anchor') this.project.targets = {production: {id, meta: {...meta}, readyState: 'READY', url: host, createdAt: 1, createdIn: 'x', creator: null, deploymentHostname: host, name: 'p', plan: 'hobby', private: true, type: 'LAMBDAS'}};
+    if (this.onDeploy) this.onDeploy(d, this);
+    return d;
+  }
+  view(d) { const {files, aliasRecords, ...rest} = d; return rest; }
+  tree(d) {
+    const root = [];
+    for (const entry of d.files) {
+      const parts = entry.path.split('/');
+      let level = root;
+      for (const part of parts.slice(0, -1)) {
+        let dirNode = level.find(node => node.name === part);
+        if (!dirNode) { dirNode = {name: part, type: 'directory', mode: 0, children: []}; level.push(dirNode); }
+        level = dirNode.children;
+      }
+      level.push({name: parts.at(-1), type: 'file', mode: 0, uid: entry.sha1});
+    }
+    return root;
+  }
+  transport() {
+    return async ({method, url, headers}) => {
+      const u = new URL(url);
+      this.calls.push(method + ' ' + u.pathname);
+      assert.equal(headers.Authorization, 'Bearer ' + TOKEN);
+      const json = (status, body) => ({status, headers: {}, body: Buffer.from(JSON.stringify(body))});
+      const key = Object.keys(this.fail).find(pattern => (method + ' ' + u.pathname).includes(pattern));
+      if (key) return typeof this.fail[key] === 'number' ? json(this.fail[key], {error: {code: 'x'}}) : this.fail[key];
+      const path = u.pathname;
+      if (path === `/v9/projects/${PROJECT}`) return json(200, this.project);
+      if (path === `/v10/projects/${PROJECT}/env`) return json(200, this.envs);
+      if (path === `/v9/projects/${PROJECT}/domains`) return json(200, this.domains);
+      if (path === '/v1/security/firewall/config/active') { assert.equal(u.searchParams.get('projectId'), PROJECT); return json(200, this.firewall); }
+      if (path === '/v7/deployments') {
+        const list = [...this.deployments.values()].map(d => ({uid: d.id, url: d.url, projectId: PROJECT, readyState: d.deleted ? 'DELETED' : d.readyState, target: d.target, meta: d.meta,
+          createdAt: d.createdAt, created: d.createdAt, name: 'p', type: 'LAMBDAS', creator: {}, team: {}, inspectorUrl: d.inspectorUrl, ownerId: 'o'})).filter(d => d.readyState !== 'DELETED' || this.listDeleted);
+        return json(200, {deployments: list, pagination: {count: list.length, next: null, prev: null}});
+      }
+      let m = path.match(/^\/v13\/deployments\/(.+)$/);
+      if (m) {
+        const d = [...this.deployments.values()].find(item => item.id === m[1] || item.url === m[1]);
+        if (method === 'DELETE') {
+          if (!d || d.deleted) return json(404, {});
+          d.deleted = !this.deleteKeepsServing;
+          if (!this.deleteKeepsAliases) d.aliasRecords = [];
+          return json(200, {state: 'DELETED', uid: d.id});
+        }
+        if (!d || d.deleted) return json(404, {error: {code: 'not_found'}});
+        return json(200, this.view(d));
+      }
+      m = path.match(/^\/v6\/deployments\/(dpl_\w+)\/files$/);
+      if (m) return json(200, this.tree(this.deployments.get(m[1])));
+      m = path.match(/^\/v2\/deployments\/(dpl_\w+)\/aliases$/);
+      if (m) { const d = this.deployments.get(m[1]); return d && (!d.deleted || this.deleteKeepsAliases) ? json(200, {aliases: d.aliasRecords}) : json(404, {}); }
+      return json(500, {});
+    };
+  }
+  cli() {
+    const calls = this.cliCalls = [];
+    return {
+      version: () => CLI_VERSION,
+      deploy: (kind, options) => {
+        const args = deployArgs(kind, options);
+        calls.push(args);
+        if (this.cliFailure) {
+          if (this.cliFailure === 'after-create') this.create(kind, options.dir, options.meta);
+          return {status: 1, stdout: '', stderr: 'Error: upload rejected', args, url: null, urls: 0};
+        }
+        const d = this.create(kind, options.dir, options.meta);
+        return {status: 0, stdout: `https://${d.url}\n`, stderr: '', args, url: `https://${d.url}`, urls: 1};
+      },
+    };
+  }
+}
+
+// Anonymous HTTP: protected hosts answer 401, deleted ones 404, the API refuses, the dashboard redirects to login.
+function anonymous(vercel, overrides = {}) {
+  return async ({origin, path, method}) => {
+    const url = new URL(origin);
+    if (overrides.handler) { const r = overrides.handler({origin, path, method, vercel}); if (r) return r; }
+    if (origin === 'https://api.vercel.com') {
+      const target = vercel.deployments.get(path.split('/').pop());
+      const exposed = target && !target.meta.atlasAnchor && (!overrides.apiKind || target.meta[overrides.apiKind]);
+      return {status: exposed ? overrides.apiStatus ?? 403 : 403, headers: {}, body: Buffer.from('{"error":{"code":"forbidden"}}')};
+    }
+    if (url.host === 'vercel.com') return {status: overrides.inspectorStatus ?? 307, headers: {location: 'https://vercel.com/login?next=%2Fo%2Fp'}, body: Buffer.alloc(0)};
+    const deployment = [...vercel.deployments.values()].find(d => d.url === url.host);
+    if ((path.startsWith('/_src') || path.startsWith('/_logs')) && !(deployment && deployment.deleted)) return {status: 307, headers: {location: 'https://vercel.com/login?next=%2F_src'}, body: Buffer.alloc(0)};
+    if (deployment && deployment.deleted) return {status: 404, headers: {}, body: Buffer.from('The deployment could not be found')};
+    if (PROD.includes(url.host)) return {status: 403, headers: {}, body: Buffer.from('Forbidden')};
+    return {status: 401, headers: {}, body: Buffer.from('Authentication Required')};
+  };
+}
+
+// A temporary state directory with a target file, a W2 sentinel shape copy and a W2 package (small files).
+function fixtureRoot() {
+  const root = mkdtempSync(join(tmpdir(), 'atlas-w3-'));
+  const write = (path, data) => { mkdirSync(dirname(join(root, path)), {recursive: true}); writeFileSync(join(root, path), data); };
+  write(TARGET_CONFIG, JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: null, productionHostnames: PROD}));
+  const nonce = sha('sha256', 'nonce-' + root);
+  const marker = `atlas-sentinel-${nonce}\n`;
+  for (const path of ['index.html', 'sw.js', 'manifest.webmanifest', 'assets/app-abc12345.js', 'models/atlas.json', 'x.map', 'assets/x.js', 'models/x.bin', 'models/x.bin.gz'])
+    write(`${SENTINEL_OUTPUT_DIR}/static/${path}`, marker + 'r'.repeat(300) + path);
+  write(`${SENTINEL_OUTPUT_DIR}/config.json`, CONFIG_TEXT);
+  const sentinelFiles = inventory(join(root, SENTINEL_OUTPUT_DIR, 'static'));
+  write(SENTINEL_RECORD, JSON.stringify({schema: 'atlas-web-candidate-sentinel/1', commit: COMMIT, nonce, files: sentinelFiles, shapeAccounting: {apparentBytes: 4000, uniqueBytes: 4000}}));
+  for (const [path, text] of [['index.html', '<!doctype html><title>Human Atlas</title>' + 'i'.repeat(400)], ['sw.js', 'self.x=1;' + 's'.repeat(400)], ['manifest.webmanifest', '{"name":"Human Atlas"}'],
+    ['assets/app-abc12345.js', 'console.log(1);' + 'a'.repeat(600)], ['models/atlas.json', '{"m":1}' + ' '.repeat(300)]]) write(`${OUTPUT_DIR}/static/${path}`, text);
+  write(`${OUTPUT_DIR}/config.json`, CONFIG_TEXT);
+  const files = inventory(join(root, OUTPUT_DIR, 'static'));
+  const manifest = {schema: 'atlas-web-candidate-manifest/1', commit: COMMIT, outputDir: OUTPUT_DIR, files, shell: ['/'], swRelease: 'r', modelDir: null, config: {}, accounting: {}};
+  write(MANIFEST, JSON.stringify(manifest, null, 2));
+  const approval = {commit: COMMIT, target: 'web-candidate', approvedBy: 'Atul', approvedOn: '2026-12-18', expiresOn: '2026-12-28', environment: 'preview', scope: 'test'};
+  const packaged = {commit: COMMIT, approvalCommit: 'b'.repeat(40), approval, deleteBy: '2026-12-28', output: {manifestSha256: sha('sha256', readFileSync(join(root, MANIFEST)))}};
+  return {root, nonce, sentinelFiles, files, manifest, packaged, approval};
+}
+
+function harness(over = {}) {
+  const fx = fixtureRoot();
+  const vercel = new MockVercel();
+  let now = Date.parse('2026-12-20T10:00:00Z');
+  vercel.now = () => now;
+  const answers = [];
+  const questions = [];
+  const calls = {packageCheck: 0, verify: 0};
+  const deps = {
+    root: fx.root, env: {VERCEL_TOKEN: TOKEN}, schema: over.schema || PINNED, transport: vercel.transport(), cli: vercel.cli(),
+    prompt: async question => { questions.push(question); if (!answers.length) throw new WebCandidateError('no prompt answer queued'); return answers.shift(); },
+    request: anonymous(vercel, over.anonymous || {}), clock: () => now, log: () => {},
+    packageCheck: () => { calls.packageCheck++; if (h.packageError) throw new WebCandidateError(h.packageError); return {record: fx.packaged, manifest: fx.manifest}; },
+    verifyApproval: () => { calls.verify++; if (h.verifyError) throw new WebCandidateError(h.verifyError); return {head: COMMIT, approvalCommit: h.verifyApprovalCommit || fx.packaged.approvalCommit, approval: fx.approval}; },
+  };
+  const h = {fx, vercel, deps, answers, questions, calls, advance: ms => { now += ms; }, setNow: t => { now = t; },
+    // Answers are queued per run; whatever a refused run did not consume is dropped.
+    run: command => runDeployCommand(command, deps).finally(() => { answers.length = 0; }),
+    read: path => JSON.parse(readFileSync(join(fx.root, path), 'utf8')),
+    exists: path => existsSync(join(fx.root, path)),
+    cleanup: () => rmSync(fx.root, {recursive: true, force: true})};
+  return h;
+}
+const anchorAnswer = `anchor ${PROJECT}`;
+async function ready(h, {sentinel = true} = {}) {
+  h.answers.push(anchorAnswer);
+  assert.equal(await h.run('anchor'), true);
+  if (!sentinel) return;
+  h.answers.push('sentinel');
+  assert.equal(await h.run('sentinel'), true);
+  h.answers.push(h.fx.nonce.slice(0, 16));
+  assert.equal(await h.run('sentinel-confirm'), true);
+}
+const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.deleted).length;
+
+// ---- Preflight flows --------------------------------------------------------------------------------------------
+{
+  const h = harness();
+  assert.equal(await h.run('preflight'), true);
+  const record = h.read(PREFLIGHT_RECORD);
+  assert.equal(record.passed, true); assert.equal(record.ssoProtection, 'all'); assert.deepEqual(record.deniedHosts, PROD);
+  assert.ok(!JSON.stringify(record).includes(TOKEN) && !readFileSync(join(h.fx.root, AUDIT_LOG), 'utf8').includes(TOKEN), 'no token in records');
+  assert.ok(h.vercel.calls.every(call => call.startsWith('GET ')), 'preflight only reads');
+  for (const [endpoint, status] of [['/env', 403], ['/domains', 500], ['firewall', 401], ['/v7/deployments', 404], [`/v9/projects/${PROJECT}`, 429]]) {
+    const failing = harness();
+    failing.vercel.fail[endpoint] = status;
+    await refuses(failing.run('preflight'), new RegExp(`returned ${status}`), 'unreadable ' + endpoint);
+    failing.cleanup();
+  }
+  const noTarget = harness(); rmSync(join(noTarget.fx.root, TARGET_CONFIG));
+  await refuses(noTarget.run('preflight'), /target.json/, 'missing target'); noTarget.cleanup();
+  const badTarget = harness(); writeFileSync(join(badTarget.fx.root, TARGET_CONFIG), JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: null, productionHostnames: [], extra: 1}));
+  await refuses(badTarget.run('preflight'), /must have exactly/); badTarget.cleanup();
+  const noToken = harness(); noToken.deps.env = {};
+  await refuses(noToken.run('preflight'), /set VERCEL_TOKEN/); noToken.cleanup();
+  const leaky = harness(); leaky.vercel.fail['/env'] = {status: 500, body: Buffer.from(TOKEN)};
+  await assert.rejects(leaky.run('preflight'), error => !error.message.includes(TOKEN)); leaky.cleanup();
+  const dashboard = harness({schema: {...PINNED, dashboardConfirmations: ['Shareable Links: none']}});
+  dashboard.answers.push('confirmed 2026-12-19');
+  await refuses(dashboard.run('preflight'), /was not confirmed/, 'a wrong or stale dashboard confirmation');
+  dashboard.answers.push('confirmed 2026-12-20');
+  assert.equal(await dashboard.run('preflight'), true);
+  assert.deepEqual(dashboard.read(PREFLIGHT_RECORD).dashboardConfirmations, [{setting: 'Shareable Links: none', on: '2026-12-20'}]);
+  dashboard.cleanup();
+  h.cleanup();
+  ok('preflight: reads only, records a token-free snapshot; unreadable endpoints, missing target or token, stale dashboard confirmations stop it');
+}
+
+// ---- Anchor ---------------------------------------------------------------------------------------------------------
+{
+  const h = harness();
+  h.answers.push('yes');
+  await refuses(h.run('anchor'), /was not confirmed/);
+  assert.equal(h.vercel.cliCalls.length, 0, 'no deployment without the typed confirmation');
+  h.answers.push(anchorAnswer);
+  assert.equal(await h.run('anchor'), true);
+  assert.ok(h.vercel.cliCalls[0].includes('--prod'), 'only the anchor uses --prod');
+  const anchor = h.read(ANCHOR_RECORD);
+  assert.equal(anchor.status, 'current'); assert.equal(anchor.anchorId, ANCHOR_ID()); assert.equal(anchor.files.compared, true);
+  assert.equal(h.vercel.production().meta.atlasAnchor, ANCHOR_ID());
+  assert.equal(await h.run('anchor'), true, 'a current anchor is kept');
+  assert.equal(h.vercel.cliCalls.length, 1);
+  h.cleanup();
+
+  const other = harness();
+  other.vercel.create('anchor', other.fx.root + '/.web-candidate/package', {});
+  other.answers.push(anchorAnswer);
+  await refuses(other.run('anchor'), /production deployment that is not this tool's anchor/);
+  assert.equal(other.vercel.cliCalls.length, 0);
+  other.cleanup();
+
+  const wrong = harness();
+  wrong.vercel.onDeploy = (d, v) => { d.target = null; v.project.targets = {}; };
+  wrong.answers.push(anchorAnswer);
+  await refuses(wrong.run('anchor'), /target preview, not production[\s\S]*deleted automatically: deployment dpl_mock0001 deleted and verified/);
+  assert.equal(liveCount(wrong.vercel), 0);
+  wrong.cleanup();
+
+  const leak = harness({anonymous: {handler: ({origin}) => origin.includes(PROD[0]) ? {status: 200, headers: {}, body: Buffer.from('Nothing is published')} : null}});
+  leak.answers.push(anchorAnswer);
+  await refuses(leak.run('anchor'), /anchor sweep failed/);
+  assert.equal(leak.read(ANCHOR_RECORD).status, 'SWEEP FAILED');
+  assert.equal(liveCount(leak.vercel), 1, 'the anchor itself is never deleted by the tool');
+  leak.answers.push('sentinel');
+  await refuses(leak.run('sentinel'), /anchor is not verified/);
+  leak.cleanup();
+  ok('anchor: typed confirmation, placeholder only, production check, refuses a foreign production deployment, wrong target deleted, failed sweep blocks later steps');
+}
+
+// ---- Sentinel -------------------------------------------------------------------------------------------------------
+{
+  const h = harness();
+  h.answers.push('sentinel');
+  await refuses(h.run('sentinel'), /anchor record/, 'no sentinel before the anchor');
+  await ready(h, {sentinel: false});
+  h.answers.push('sentinel');
+  assert.equal(await h.run('sentinel'), true);
+  const args = h.vercel.cliCalls.at(-1);
+  assert.ok(args.includes('preview') && !args.includes('--prod'));
+  const record = h.read(SENTINEL_DEPLOYMENT);
+  assert.equal(record.passed, true); assert.equal(record.uploadRehearsal.uploaded, true); assert.ok(record.sweep.requests > 50);
+  assert.doesNotMatch(JSON.stringify(args), new RegExp(h.fx.nonce), 'the nonce is not in the metadata');
+  h.answers.push('0000000000000000');
+  await refuses(h.run('sentinel-confirm'), /positive control failed/);
+  h.advance(3 * 3600e3);
+  h.answers.push(h.fx.nonce.slice(0, 16));
+  await refuses(h.run('sentinel-confirm'), /more than two hours old/);
+  h.advance(-3 * 3600e3);
+  h.answers.push(h.fx.nonce.slice(0, 16));
+  assert.equal(await h.run('sentinel-confirm'), true);
+  const done = h.read(SENTINEL_DEPLOYMENT);
+  assert.ok(done.positiveControl); assert.equal(done.deletion.verified, true); assert.equal(done.deletion.sweep.passed, true);
+  assert.equal(liveCount(h.vercel), 1, 'only the anchor remains');
+  h.cleanup();
+
+  for (const [label, anonymousOver, pattern] of [
+    ['nonce served', {handler: ({origin, path, vercel}) => { const d = [...vercel.deployments.values()].find(x => origin.includes(x.url) && x.meta.atlasSentinel && !x.deleted); return d && path === '/' ? {status: 200, headers: {}, body: Buffer.from('served')} : null; }}, /200 is not a refusal|reachable/],
+    ['open OPTIONS', {handler: ({origin, method, vercel}) => [...vercel.deployments.values()].some(x => origin.includes(x.url) && x.meta.atlasSentinel && !x.deleted) && method === 'OPTIONS' ? {status: 204, headers: {}, body: Buffer.alloc(0)} : null}, /204 is not a refusal/],
+    ['anonymous API answers', {apiStatus: 200}, /anonymous API request/],
+    ['dashboard inspector open', {inspectorStatus: 200}, /dashboard inspector URL/],
+  ]) {
+    const leak = harness({anonymous: anonymousOver});
+    await ready(leak, {sentinel: false});
+    leak.answers.push('sentinel');
+    await refuses(leak.run('sentinel'), new RegExp(pattern.source + '[\\s\\S]*deleted automatically: deployment dpl_mock0002 deleted and verified'), label);
+    assert.equal(liveCount(leak.vercel), 1, label + ': sentinel deleted');
+    leak.cleanup();
+  }
+
+  const settings = harness();
+  await ready(settings, {sentinel: false});
+  settings.vercel.onDeploy = (d, v) => { if (d.meta.atlasSentinel) v.project.ssoProtection.deploymentType = 'preview'; };
+  settings.answers.push('sentinel');
+  await refuses(settings.run('sentinel'), /not "all" deployments[\s\S]*deleted automatically/, 'protection lowered during the upload');
+  settings.cleanup();
+
+  const upload = harness();
+  await ready(upload, {sentinel: false});
+  upload.vercel.cliFailure = 'after-create';
+  upload.answers.push('sentinel');
+  await refuses(upload.run('sentinel'), /did not report exactly one deployment URL[\s\S]*upload rejected[\s\S]*deleted and verified/);
+  const rehearsal = upload.read(SENTINEL_DEPLOYMENT).uploadRehearsal;
+  assert.equal(rehearsal.uploaded, false); assert.match(rehearsal.failure, /upload rejected/);
+  assert.equal(liveCount(upload.vercel), 1, 'a deployment created by a failed CLI call is found by its metadata and deleted');
+  upload.cleanup();
+
+  const changed = harness();
+  await ready(changed, {sentinel: false});
+  writeFileSync(join(changed.fx.root, SENTINEL_OUTPUT_DIR, 'static/index.html'), 'real content');
+  changed.answers.push('sentinel');
+  await refuses(changed.run('sentinel'), /differs from the manifest/);
+  assert.equal(changed.vercel.cliCalls.length, 1, 'only the anchor was deployed');
+  changed.cleanup();
+  ok('sentinel: needs the anchor; preview only; upload-size rehearsal recorded (also when rejected); leaks, open OPTIONS, API or dashboard exposure and lowered protection delete it; positive control and verified deletion');
+}
+
+// ---- Candidate deploy -------------------------------------------------------------------------------------------
+{
+  const h = harness();
+  await ready(h);
+  h.answers.push(COMMIT.slice(0, 12));
+  assert.equal(await h.run('deploy'), true);
+  assert.equal(h.calls.packageCheck, 1); assert.equal(h.calls.verify, 1);
+  const args = h.vercel.cliCalls.at(-1);
+  assert.deepEqual(args.slice(2, 5), ['--prebuilt', '--environment', 'preview']);
+  assert.ok(args.includes(`atlasCandidate=${COMMIT.slice(0, 12)}`) && args.includes('atlasDeleteBy=2026-12-28'));
+  const record = h.read(deploymentRecordPath(COMMIT));
+  assert.equal(record.deleteBy, '2026-12-28'); assert.equal(record.postflight.length, 1); assert.equal(record.postflight[0].files.contentCompared, true);
+  assert.equal(record.sweeps[0].passed, true); assert.equal(record.deletion, null);
+  assert.ok(!readFileSync(join(h.fx.root, deploymentRecordPath(COMMIT)), 'utf8').includes(TOKEN));
+  h.answers.push(COMMIT.slice(0, 12));
+  await refuses(h.run('deploy'), /already has a live candidate/);
+  assert.equal(await h.run('postflight'), true);
+  assert.equal(h.read(deploymentRecordPath(COMMIT)).postflight.length, 2);
+  assert.equal(await h.run('audit'), true);
+  h.setNow(Date.parse('2026-12-28T00:00:00Z'));
+  assert.equal(await h.run('audit'), false, 'an overdue candidate is flagged');
+  assert.equal(await h.run('delete'), true, 'deletion is allowed after expiry');
+  const deleted = h.read(deploymentRecordPath(COMMIT));
+  assert.equal(deleted.deletion.verified, true); assert.match(deleted.status, /restorable by the owner for up to 30 days/);
+  await refuses(h.run('postflight'), /already deleted/);
+  assert.equal(await h.run('audit'), true, 'nothing live but the anchor');
+  h.cleanup();
+  ok('deploy: fresh check-package, preflight, anchor, sentinel, typed SHA and approval re-check precede a preview upload; postflight and sweep recorded; audit flags expiry; delete verified');
+}
+{
+  const refusals = [
+    ['stale or expired approval at check-package', h => { h.packageError = 'the approval for x expired on 2026-12-19'; }, /expired/],
+    ['approval expires between check-package and upload', h => { h.verifyError = 'the approval expired'; }, /approval expired/],
+    ['approval replaced on main', h => { h.verifyApprovalCommit = 'c'.repeat(40); }, /approval changed after check-package/],
+    ['sentinel older than two hours', h => { h.advance(2 * 3600e3 + 1); }, /more than two hours old/],
+    ['staged file changed', h => { writeFileSync(join(h.fx.root, OUTPUT_DIR, 'static/index.html'), 'changed'); }, /differs from the manifest/],
+    ['manifest changed', h => { writeFileSync(join(h.fx.root, MANIFEST), readFileSync(join(h.fx.root, MANIFEST), 'utf8') + ' '); }, /manifest changed/],
+    ['anchor replaced', h => { h.vercel.project.targets.production.id = 'dpl_other0001'; }, /no longer the current production deployment/],
+    ['protection lowered', h => { h.vercel.project.ssoProtection.deploymentType = 'prod_deployment_urls_and_all_previews'; }, /not "all"/],
+    ['automation bypass created', h => { h.vercel.project.protectionBypass = {BYPASSSECRETVALUE0123456789: {scope: 'automation-bypass', createdAt: 1, createdBy: 'u'}}; }, /automation-bypass/],
+    ['Git reconnected', h => { h.vercel.project.link = {type: 'github', deployHooks: []}; }, /Git repository/],
+    ['WAF rule disabled', h => { h.vercel.firewall.rules[0].active = false; }, /no active, valid WAF Deny/],
+    ['wrong typed SHA', h => { h.wrongSha = true; }, /was not confirmed/],
+  ];
+  for (const [label, arrange, pattern] of refusals) {
+    const h = harness();
+    await ready(h);
+    arrange(h);
+    h.answers.push(h.wrongSha ? COMMIT.slice(0, 11) + 'b' : COMMIT.slice(0, 12));
+    await refuses(h.run('deploy'), pattern, label);
+    assert.equal(h.vercel.cliCalls.length, 2, label + ': nothing uploaded (only anchor and sentinel)');
+    h.cleanup();
+  }
+  for (const [label, schema, pattern] of [
+    ['deployment schema unpinned', SETTINGS_ONLY, /deployment response schema is pinned from the documented API only/],
+    ['file uid not a SHA-1', {...PINNED, fileTree: {prefix: '', uidIsSha1: false}}, /file tree shape is not pinned/],
+    ['file tree prefix unknown', {...PINNED, fileTree: {prefix: null, uidIsSha1: true}}, /file tree shape is not pinned/],
+  ]) {
+    const h = harness({schema});
+    await ready(h);
+    h.answers.push(COMMIT.slice(0, 12));
+    await refuses(h.run('deploy'), pattern, label);
+    assert.equal(h.calls.packageCheck, 0, label + ': refused before anything else');
+    h.cleanup();
+  }
+  const noSentinel = harness();
+  await ready(noSentinel, {sentinel: false});
+  noSentinel.answers.push(COMMIT.slice(0, 12));
+  await refuses(noSentinel.run('deploy'), /sentinel deployment record/);
+  noSentinel.answers.push('sentinel');
+  await noSentinel.run('sentinel');
+  noSentinel.answers.push(COMMIT.slice(0, 12));
+  await refuses(noSentinel.run('deploy'), /sentinel steps are incomplete/, 'no positive control yet');
+  noSentinel.cleanup();
+  ok(`deploy refusals before any upload: ${refusals.length + 4} cases (stale approval, expiry mid-run, replaced approval, old sentinel, changed bytes, anchor, settings, bypass, Git, WAF, typed SHA, unpinned schema, missing positive control)`);
+}
+{
+  const failures = [
+    ['production alias assigned', (d, v) => { d.alias.push(PROD[0]); }, /holds the production hostname/],
+    ['promoted to production', (d, v) => { d.target = 'production'; v.project.targets.production.id = d.id; }, /target production/],
+    ['Shareable Link on the alias', (d) => { d.aliasRecords[0].protectionBypass = {SHARESECRET0123456789AB: {scope: 'shareable-link', createdAt: 1, createdBy: 'u'}}; }, /shareable-link/],
+    ['access grant on the alias', (d) => { d.aliasRecords[0].protectionBypass = {u1: {scope: 'user', access: 'granted', createdAt: 1, lastUpdatedAt: 1, lastUpdatedBy: 'u'}}; }, /scopes: user/],
+    ['protection exception on the alias', (d) => { d.aliasRecords[0].protectionBypass = {x: {scope: 'alias-protection-override', createdAt: 1, createdBy: 'u'}}; }, /alias-protection-override/],
+    ['unlisted alias', (d) => { d.aliasRecords.push({alias: 'other.vercel.app', uid: 'u'}); }, /alias other.vercel.app that its record does not list/],
+    ['extra uploaded file', (d) => { d.files.push({path: 'secret.txt', sha1: 'f'.repeat(40)}); }, /unexpected file secret.txt/],
+    ['missing uploaded file', (d) => { d.files = d.files.slice(1); }, /missing file/],
+    ['different uploaded content', (d) => { d.files[0] = {...d.files[0], sha1: '0'.repeat(40)}; }, /different content/],
+    ['public deployment', (d) => { d.public = true; }, /public/],
+    ['environment variables', (d) => { d.env = ['X']; }, /environment/],
+    ['function in the deployment', (d) => { d.functions = {x: {}}; }, /functions/],
+    ['metadata changed', (d) => { d.meta.extra = '1'; }, /metadata differs/],
+    ['protection lowered after upload', (d, v) => { v.project.ssoProtection.deploymentType = 'preview'; }, /not "all"/],
+    ['Trusted Sources widened after upload', (d, v) => { v.project.trustedSources.projects = {prj_x: {label: 'x'}}; }, /trusted projects/],
+  ];
+  for (const [label, mutate, pattern] of failures) {
+    const h = harness();
+    await ready(h);
+    h.vercel.onDeploy = (d, v) => { if (d.meta.atlasCandidate) mutate(d, v); };
+    h.answers.push(COMMIT.slice(0, 12));
+    await refuses(h.run('deploy'), new RegExp(pattern.source + '[\\s\\S]*deleted automatically'), label);
+    const d = [...h.vercel.deployments.values()].find(x => x.meta.atlasCandidate);
+    assert.ok(d.deleted, label + ': the candidate was deleted');
+    assert.match(readFileSync(join(h.fx.root, AUDIT_LOG), 'utf8'), /"event":"delete"/);
+    h.cleanup();
+  }
+  for (const [label, anonymousOver, pattern] of [
+    ['content served anonymously', {handler: ({origin, path, vercel}) => [...vercel.deployments.values()].some(x => origin.includes(x.url) && x.meta.atlasCandidate && !x.deleted) && path === '/index.html' ? {status: 200, headers: {}, body: Buffer.from('<!doctype html>')} : null}, /200 is not a refusal/],
+    ['anonymous API exposure', {apiStatus: 200, apiKind: 'atlasCandidate'}, /anonymous API request/],
+    ['redirect to a foreign login', {handler: ({origin, vercel}) => [...vercel.deployments.values()].some(x => origin.includes(x.url) && x.meta.atlasCandidate && !x.deleted) ? {status: 302, headers: {location: 'https://evil.example/login'}, body: Buffer.alloc(0)} : null}, /not https:\/\/vercel\.com/],
+  ]) {
+    const h = harness({anonymous: anonymousOver});
+    await ready(h);
+    h.answers.push(COMMIT.slice(0, 12));
+    await refuses(h.run('deploy'), new RegExp(pattern.source + '[\\s\\S]*deleted automatically'), label);
+    assert.ok([...h.vercel.deployments.values()].find(x => x.meta.atlasCandidate).deleted, label);
+    h.cleanup();
+  }
+  ok(`postflight failures delete the candidate automatically: ${failures.length + 3} cases (production alias, promotion, share links, grants, exceptions, unlisted alias, file inventory and content, public, env, functions, metadata, settings, anonymous leaks)`);
+}
+
+// ---- Deletion failures ----------------------------------------------------------------------------------------------
+{
+  const cases2 = [
+    ['API refuses the deletion', h => { h.vercel.fail['DELETE /v13/deployments'] = 500; }, /DELETION OF dpl_mock0003 NOT VERIFIED[\s\S]*returned 500/],
+    ['API does not confirm', h => { h.vercel.fail['DELETE /v13/deployments'] = {status: 200, body: Buffer.from('{"state":"READY","uid":"dpl_mock0003"}')}; }, /NOT VERIFIED[\s\S]*did not confirm/],
+    ['still served after deletion', h => { h.vercel.deleteKeepsServing = true; }, /NOT VERIFIED[\s\S]*still returned by the API/],
+    ['aliases kept after deletion', h => { h.vercel.deleteKeepsAliases = true; }, /NOT VERIFIED[\s\S]*still holds aliases/],
+  ];
+  for (const [label, arrange, pattern] of cases2) {
+    const h = harness();
+    await ready(h);
+    h.answers.push(COMMIT.slice(0, 12));
+    await h.run('deploy');
+    arrange(h);
+    let message = '';
+    const passed = await h.run('delete').catch(error => { message = error.message; return 'threw'; });
+    const record = h.read(deploymentRecordPath(COMMIT));
+    assert.equal(record.deletion.verified, false, label);
+    assert.ok(passed === false || passed === 'threw', label + ': reported as failure');
+    assert.match(readFileSync(join(h.fx.root, AUDIT_LOG), 'utf8'), /DELETE-NOT-VERIFIED/, label);
+    assert.match(record.deletion.problems.join('\n') + message, new RegExp(pattern.source.split('[\\s\\S]*').at(-1)), label);
+    assert.ok(record.status.startsWith('deployed'), label + ': not marked deleted');
+    h.cleanup();
+  }
+  const postflightDeleteFails = harness();
+  await ready(postflightDeleteFails);
+  postflightDeleteFails.vercel.onDeploy = (d, v) => { if (d.meta.atlasCandidate) { d.public = true; v.fail['DELETE /v13/deployments'] = 503; } };
+  postflightDeleteFails.answers.push(COMMIT.slice(0, 12));
+  await refuses(postflightDeleteFails.run('deploy'), /public[\s\S]*DELETION OF dpl_mock0003 NOT VERIFIED[\s\S]*Delete it in the Vercel dashboard/);
+  postflightDeleteFails.cleanup();
+
+  const anchorGuard = harness();
+  await ready(anchorGuard, {sentinel: false});
+  const ctxAnchor = anchorGuard.read(ANCHOR_RECORD).deploymentId;
+  await refuses(deploy.deleteAndVerify({root: anchorGuard.fx.root, schema: PINNED, api: null, clock: Date.now, redact: x => x}, ctxAnchor, {reason: 'test'}), /refusing to delete the production anchor/);
+  await refuses(deploy.deleteAndVerify({root: anchorGuard.fx.root, schema: PINNED, api: null, clock: Date.now, redact: x => x}, 'not-an-id', {reason: 'test'}), /malformed/);
+  anchorGuard.cleanup();
+  ok('deletion: unsuccessful, unconfirmed, still-served or still-aliased deletions are reported and logged as NOT VERIFIED; the anchor and malformed ids are refused');
+}
+
+// ---- Audit and device cleanup -------------------------------------------------------------------------------------
+{
+  const h = harness();
+  await ready(h, {sentinel: false});
+  assert.equal(await h.run('audit'), true);
+  h.vercel.create('candidate', h.fx.root + '/.web-candidate/package', {});
+  assert.equal(await h.run('audit'), false, 'a deployment without candidate metadata is flagged');
+  const unknown = [...h.vercel.deployments.values()].at(-1); unknown.deleted = true;
+  h.vercel.create('sentinel', h.fx.root + '/.web-candidate/package', {atlasSentinel: 'x'});
+  h.advance(3 * 3600e3);
+  assert.equal(await h.run('audit'), false, 'a live sentinel older than two hours is flagged');
+  [...h.vercel.deployments.values()].at(-1).deleted = true;
+  h.vercel.create('candidate', h.fx.root + '/.web-candidate/package', {atlasCandidate: 'x'});
+  assert.equal(await h.run('audit'), false, 'a candidate without a delete-by date is flagged');
+  [...h.vercel.deployments.values()].at(-1).deleted = true;
+  assert.equal(await h.run('audit'), true);
+  h.vercel.project.targets.production.id = 'dpl_elsewhere1';
+  await refuses(h.run('audit').then(ok2 => { if (!ok2) throw new WebCandidateError('flagged'); }), /flagged/);
+  h.cleanup();
+
+  const c = harness();
+  await ready(c);
+  c.answers.push(COMMIT.slice(0, 12));
+  await c.run('deploy');
+  await refuses(c.run('device-cleanup'), /delete the candidate/);
+  await c.run('delete');
+  c.answers.push('iQOO 13; DROP TABLE');
+  await refuses(c.run('device-cleanup'), /plain characters/);
+  c.answers.push('iQOO 13, Chrome profile Atlas candidate', 'yes', 'no');
+  await refuses(c.run('device-cleanup'), /was not confirmed/);
+  c.answers.push('iQOO 13, Chrome profile Atlas candidate', 'yes', 'yes', 'yes', 'yes', 'yes');
+  assert.equal(await c.run('device-cleanup'), true);
+  assert.equal(c.read(deploymentRecordPath(COMMIT)).deviceCleanup.length, 1);
+  c.cleanup();
+  ok('audit flags unknown, stale sentinel, undated candidate and missing anchor; device cleanup only after verified deletion, every step confirmed');
+}
+
+console.log(`Web candidate deployment tooling (W3): ${cases.length} groups passed, no Vercel contact.`);
+for (const label of cases) console.log('  ok ' + label);

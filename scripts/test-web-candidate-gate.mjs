@@ -44,12 +44,13 @@ const source = read('scripts/web-candidate.mjs');
 assert.doesNotMatch(source, /RELEASE-AUTHORIZATION\.json'|RELEASE-CANDIDATES\.json'|process\.env\.[A-Z_]|argv\.includes|'--(force|allow|prod)/, 'no override path in the web candidate gate');
 assert.doesNotMatch(source, /spawnSync\('(vercel|npx)'|fetch\(|https:\/\/(api\.)?vercel/, 'the gate never runs the Vercel CLI, calls its API or deploys');
 // W2 added package, check-package, shape and the two sweeps (scripts/test-web-candidate-package.mjs and -sweep.mjs);
-// still no deploy command, and only the sweeps take arguments (bare https origins).
-assert.match(source, /export const COMMANDS = \['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel'\];/, 'no deploy command');
+// W3 added the maintainer-run deployment commands, which live in scripts/web-candidate-deploy.mjs and take no
+// arguments (scripts/test-web-candidate-deploy.mjs). Only the sweeps take arguments (bare https origins).
+assert.match(source, /export const COMMANDS = \['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel',\n  'preflight', 'anchor', 'sentinel', 'sentinel-confirm', 'deploy', 'postflight', 'delete', 'audit', 'device-cleanup'\];/, 'exactly the W1 to W3 commands');
 assert.match(source, /if \(!COMMANDS\.includes\(command\) \|\| \(extra\.length && !SWEEPS\.includes\(command\)\)/, 'the command line accepts no flags');
-for (const args of [['verify', '--force'], ['install', 'x'], ['fetch', '--allow'], ['deploy'], []])
+for (const args of [['verify', '--force'], ['install', 'x'], ['fetch', '--allow'], ['deploy', '--prod'], ['promote'], []])
   assert.equal(spawnSync(process.execPath, ['scripts/web-candidate.mjs', ...args], {cwd: root}).status, 2, 'usage error: ' + args.join(' '));
-ok('static: no approvals by default, maintainer-only approvers, main only, public targets blocked, no deploy command, no override path');
+ok('static: no approvals by default, maintainer-only approvers, main only, public targets blocked, no flags or promote command, no override path');
 
 // Reused Android helpers: check the behaviour this gate relies on before trusting the import.
 assert.equal(FETCH_MAX_AGE, 2 * 3600e3, 'approval refs are trusted for two hours');
@@ -312,11 +313,15 @@ try {
   let run = cli(['verify']);
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.match(run.stderr, /Web candidate refused: no web-candidate approval/);
-  for (const args of [['verify', '--force'], ['verify', '--prod'], ['verify', '--approve', head], ['verify', head], ['deploy'], ['deploy', '--prod'], ['approve', head], []]) {
+  for (const args of [['verify', '--force'], ['verify', '--prod'], ['verify', '--approve', head], ['verify', head], ['promote'], ['deploy', '--prod'], ['deploy', head], ['approve', head], []]) {
     run = cli(args);
     assert.equal(run.status, 2, args.join(' ') + ' must be refused as usage');
   }
-  ok('command line: verify without an approval exits 1 despite bypass-like variables; any flag, extra argument or deploy command exits 2');
+  // The W3 deploy command exists but refuses (schema unpinned) whatever the environment says.
+  run = cli(['deploy']);
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stderr, /Web candidate refused: .*documented API only/);
+  ok('command line: verify and deploy refuse despite bypass-like variables; any flag, extra argument or unknown command exits 2');
 
   // HEAD's own ledger: required, and its approvers must also list the approver.
   const noLedger = commitFiles({[LEDGER]: null}, head, {ref: 'refs/fixture/no-ledger'});
