@@ -30,9 +30,9 @@
 // - Forbidden, never used: the automation bypass secret, `vercel curl`, `vercel deploy --verify` (it creates a
 //   bypass secret), Shareable Links, the Vercel MCP access tools, promotion, redeploy and agent-browser sign-ins.
 import {spawnSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash, randomBytes} from 'node:crypto';
 import https from 'node:https';
-import {appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import readline from 'node:readline';
 import {STATE, WebCandidateError, repositoryRoot, verify} from './web-candidate.mjs';
@@ -51,6 +51,8 @@ export const ANCHOR_RECORD = W3_STATE + '/anchor.json';
 export const SENTINEL_DEPLOYMENT = W3_STATE + '/sentinel-deployment.json';
 export const PREFLIGHT_RECORD = W3_STATE + '/preflight.json';
 export const AUDIT_LOG = W3_STATE + '/audit-log.jsonl';
+export const INCIDENT_DIR = W3_STATE + '/incidents';
+export const incidentPath = id => `${INCIDENT_DIR}/${id}.json`;
 export const deploymentRecordPath = commit => `${W3_STATE}/deployment-${commit.slice(0, 12)}.json`;
 export const API_ORIGIN = 'https://api.vercel.com';
 export const FRESHNESS_MS = 2 * 3600e3;
@@ -259,7 +261,8 @@ async function listDeployments(ctx) {
   fail('the project has more than 2,000 deployments; review it in the dashboard');
 }
 
-export async function preflight(ctx, {record = true} = {}) {
+// `confirmed`: dashboard confirmations from an earlier preflight of the same run, reused only on the same UTC day.
+export async function preflight(ctx, {record = true, confirmed = []} = {}) {
   requireEvidence('settings', ctx.schema);
   const {projectId, productionHostnames} = ctx.target;
   const project = checkProject((await ctx.api('GET', `/v9/projects/${projectId}`)).json, {projectId});
@@ -270,6 +273,7 @@ export async function preflight(ctx, {record = true} = {}) {
   const confirmations = [];
   for (const setting of ctx.schema.dashboardConfirmations || []) {
     const today = new Date(ctx.clock()).toISOString().slice(0, 10);
+    if (confirmed.some(item => item.setting === setting && item.on === today)) { confirmations.push({setting, on: today}); continue; }
     await confirm(ctx.prompt, `Dashboard check "${setting}": type "confirmed ${today}" if the dashboard shows it as required: `, `confirmed ${today}`, `the dashboard setting ${setting}`);
     confirmations.push({setting, on: today});
   }
@@ -384,16 +388,198 @@ export async function deleteAndVerify(ctx, id, {hosts = [], files = [], reason})
 const deletionText = result => result.verified ? `deployment ${result.deploymentId} deleted and verified`
   : `DELETION OF ${result.deploymentId} NOT VERIFIED:\n  ${result.problems.join('\n  ')}\nDelete it in the Vercel dashboard (Deployments, then Delete) and run node scripts/web-candidate.mjs audit.`;
 
-// Runs `fn` for a deployment that now exists; any failure deletes it and reports both outcomes.
+// ---- Incidents: a deployment whose removal is not verified blocks every further deployment ------------------------
+//
+// An incident file is written before each sentinel or candidate upload starts and is closed only on positive
+// evidence: the deployment was resolved and recorded, or it was deleted and the deletion verified, or its absence
+// was verified. A crash, a lost lookup or an unverified deletion therefore leaves it open, and while any incident
+// is open anchor, sentinel and deploy refuse. `delete` retries the cleanup of every open incident.
+
+const readIncident = path => {
+  const incident = readJson(path, `the incident record ${path}`);
+  if (!isObject(incident) || incident.schema !== 'atlas-web-candidate-incident/1' || !['open', 'closed'].includes(incident.status))
+    fail(`the incident record ${path} is malformed; review it (it may describe a deployment that still exists)`);
+  return incident;
+};
+export function openIncidents(ctx) {
+  const dir = join(ctx.root, INCIDENT_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(name => name.endsWith('.json')).sort().map(name => ({...readIncident(join(dir, name)), file: `${INCIDENT_DIR}/${name}`}))
+    .filter(incident => incident.status !== 'closed');
+}
+const incidentLine = incident => `${incident.file || incidentPath(incident.id)}: ${incident.kind} ${incident.deploymentId || incident.host || '(deployment not identified)'}, ${incident.problems.at(-1) || 'open'}`;
+function requireNoIncident(ctx) {
+  const open = openIncidents(ctx);
+  if (open.length) fail(`${open.length} open incident(s): a deployment may still exist whose removal is not verified:\n  ${open.map(incidentLine).join('\n  ')}\n` +
+    'No further deployment until it is resolved: run node scripts/web-candidate.mjs delete (it retries the cleanup and verifies it), or delete the deployment in the Vercel dashboard and run delete again.');
+}
+function saveIncident(ctx, incident, event) {
+  const {file, ...data} = incident;
+  data.updatedAt = new Date(ctx.clock()).toISOString();
+  writeJson(join(ctx.root, incidentPath(data.id)), data);
+  audit(ctx.root, {event, incident: data.id, kind: data.kind, deploymentId: data.deploymentId, host: data.host, status: data.status, problem: data.problems.at(-1) || null}, ctx.redact);
+}
+function startIncident(ctx, {kind, meta, files, recordPath}) {
+  const incident = {schema: 'atlas-web-candidate-incident/1', id: `${kind}-${meta.atlasRun}`, status: 'open', stage: 'uploading', kind, projectId: ctx.target.projectId,
+    meta, host: null, deploymentId: null, recordPath, files, openedAt: new Date(ctx.clock()).toISOString(),
+    problems: ['the upload started; this stays open until the deployment is recorded or its removal is verified']};
+  saveIncident(ctx, incident, 'incident-opened');
+  return incident;
+}
+function closeIncident(ctx, incident, closure) {
+  incident.status = 'closed';
+  incident.stage = 'closed';
+  incident.closure = closure;
+  incident.closedAt = new Date(ctx.clock()).toISOString();
+  saveIncident(ctx, incident, 'incident-closed');
+}
+function keepIncident(ctx, incident, problems) {
+  incident.status = 'open';
+  incident.stage = 'CLEANUP NOT VERIFIED';
+  incident.problems.push(...problems.map(problem => ctx.redact(problem).slice(0, 2000)));
+  saveIncident(ctx, incident, 'INCIDENT');
+}
+// A known deployment whose deletion could not be verified (postflight cleanup, sentinel-confirm, delete).
+function deletionIncident(ctx, deletion, {kind, hosts = [], files = [], recordPath = null}) {
+  const path = join(ctx.root, incidentPath(`deletion-${deletion.deploymentId}`));
+  const incident = existsSync(path) ? readIncident(path) : {schema: 'atlas-web-candidate-incident/1', id: `deletion-${deletion.deploymentId}`, status: 'open', kind,
+    projectId: ctx.target.projectId, meta: null, host: hosts[0] || null, deploymentId: deletion.deploymentId, hosts, recordPath, files, openedAt: new Date(ctx.clock()).toISOString(), problems: []};
+  keepIncident(ctx, incident, deletion.problems.length ? deletion.problems : ['the deletion was not verified']);
+  return incident;
+}
+const incidentText = incident => `INCIDENT ${incident.file || incidentPath(incident.id)} stays open; anchor, sentinel and deploy refuse until node scripts/web-candidate.mjs delete verifies the removal.`;
+
+// ---- Finding this run's deployment without trusting a single lookup ---------------------------------------------
+
+const runMeta = () => randomBytes(8).toString('hex');
+const metaMatches = (actual, expected) => isObject(actual) && Object.entries(expected).every(([key, value]) => actual[key] === value);
+const anchorDeploymentId = ctx => {
+  const path = join(ctx.root, ANCHOR_RECORD);
+  return existsSync(path) ? readJson(path, 'the anchor record').deploymentId : null;
+};
+
+// The project's live deployments that carry this run's unique metadata (atlasRun is random per upload, so no
+// other run, earlier candidate or the anchor can match). `exact`: those that also serve the reported hostname.
+// `foreign`: a live deployment that serves the reported hostname without this run's metadata; never touched.
+async function runDeployments(ctx, {host, meta}) {
+  const anchorId = anchorDeploymentId(ctx);
+  const live = (await listDeployments(ctx)).filter(item => item.readyState !== 'DELETED');
+  const ours = live.filter(item => metaMatches(item.meta, meta) && item.id !== anchorId && DEPLOYMENT_ID.test(item.id));
+  return {ours, exact: host ? ours.filter(item => item.url === host) : ours,
+    foreign: host ? live.filter(item => item.url === host && !ours.includes(item)) : []};
+}
+
+// The id of the deployment the CLI reported, from the documented lookup by hostname, checked against the exact
+// project, hostname and this run's metadata. A lookup that fails, times out or returns anything else is not
+// trusted: the caller then removes the run's deployment (found through the deployment list) and stops.
+async function resolveDeployment(ctx, {host, meta}) {
+  const problems = [];
+  try {
+    const {json} = await ctx.api('GET', `/v13/deployments/${host}`);
+    const id = isObject(json) ? json.id : undefined;
+    if (typeof id !== 'string' || !DEPLOYMENT_ID.test(id)) problems.push('the lookup by hostname returned a missing or malformed deployment id');
+    else if (id === anchorDeploymentId(ctx)) problems.push('the lookup by hostname returned the production anchor');
+    else if (json.projectId !== ctx.target.projectId) problems.push('the lookup by hostname returned a deployment of another project');
+    else if (json.url !== host) problems.push('the lookup by hostname returned a deployment with another hostname');
+    else if (!metaMatches(json.meta, meta)) problems.push("the lookup by hostname returned a deployment without this run's metadata");
+    else return {id, problems};
+  } catch (error) {
+    if (!(error instanceof WebCandidateError)) throw error;
+    problems.push(error.message);
+  }
+  return {id: null, problems};
+}
+
+// Removes whatever this run created and verifies the removal. Deletes only live deployments of the configured
+// project carrying this run's metadata (never the anchor, never a foreign deployment). Closes the incident only
+// when every such deployment was deleted and verified, or when the reported hostname is verifiably gone and no
+// live deployment carries the metadata.
+async function cleanupRun(ctx, incident, {reason}) {
+  const problems = [];
+  const deletions = [];
+  try {
+    const found = await runDeployments(ctx, {host: incident.host, meta: incident.meta});
+    if (found.foreign.length) problems.push(`${found.foreign.map(item => item.id).join(', ')} serves the reported hostname without this run's metadata; not touched`);
+    for (const item of found.ours) {
+      const deletion = await deleteAndVerify(ctx, item.id, {hosts: [item.url], files: incident.files || [], reason});
+      deletions.push(deletion);
+      if (!deletion.verified) problems.push(...deletion.problems.map(problem => `${item.id}: ${problem}`));
+      else incident.deploymentId ||= item.id;
+    }
+    if (!found.ours.length && incident.host) {
+      const gone = await ctx.api('GET', `/v13/deployments/${incident.host}`, {accept: [200, ...ctx.schema.deletedStatuses]});
+      if (gone.status === 200) problems.push(`${incident.host} is still served by a deployment that the list does not show with this run's metadata`);
+    }
+  } catch (error) {
+    if (!(error instanceof WebCandidateError)) throw error;
+    problems.push(error.message);
+  }
+  if (!problems.length) {
+    closeIncident(ctx, incident, deletions.length ? `deleted and verified: ${deletions.map(item => item.deploymentId).join(', ')}` : 'absence verified: no live deployment carries this run\'s metadata');
+    return {verified: true, deletions, text: deletions.length ? deletions.map(deletionText).join('\n') : 'No deployment of this run remains (verified).'};
+  }
+  keepIncident(ctx, incident, problems);
+  return {verified: false, deletions, text: `CLEANUP NOT VERIFIED:\n  ${problems.map(ctx.redact).join('\n  ')}\n${incidentText(incident)}`};
+}
+
+// Uploads a sentinel or candidate under an open incident and resolves the new deployment's id. Any failure after
+// the upload started removes the run's deployment (verified) or leaves the incident open.
+async function uploadRun(ctx, kind, dir, meta, {files, recordPath}) {
+  ctx.cli.version();
+  const incident = startIncident(ctx, {kind, meta, files, recordPath});
+  let outcome;
+  try {
+    // The CLI runs inside the staged directory, so nothing it writes can land at the repository root.
+    outcome = ctx.cli.deploy(kind, {dir, projectId: ctx.target.projectId, teamId: ctx.target.teamId, meta}, dir);
+  } catch (error) {
+    const cleanup = await cleanupRun(ctx, incident, {reason: 'the CLI call failed'});
+    fail(`the Vercel CLI call failed: ${ctx.redact(error.message).split('\n')[0]}\n${cleanup.text}`);
+  }
+  audit(ctx.root, {event: 'cli-deploy', kind, meta, status: outcome.status, url: outcome.url}, ctx.redact);
+  if (!outcome.url) {
+    const cleanup = await cleanupRun(ctx, incident, {reason: 'created by a failed CLI call'});
+    const tail = (outcome.stderr || outcome.error || '').trim().split('\n').slice(-6).join('\n  ');
+    fail(`the Vercel CLI did not report exactly one deployment URL (exit ${outcome.status ?? outcome.signal}, ${outcome.urls} URLs)` + (tail ? `:\n  ${tail}` : '') + `\n${cleanup.text}`);
+  }
+  incident.host = VERCEL_APP_URL.exec(outcome.url)[1];
+  incident.stage = 'resolving the deployment id';
+  saveIncident(ctx, incident, 'incident-progress');
+  const resolved = await resolveDeployment(ctx, {host: incident.host, meta});
+  if (!resolved.id) {
+    // Recovery: the run's deployment is identified by hostname, project and run metadata and removed (verified).
+    const cleanup = await cleanupRun(ctx, incident, {reason: 'the deployment id could not be resolved'});
+    fail(`the ${kind} ${incident.host} was uploaded but its deployment id could not be resolved:\n  ${resolved.problems.map(ctx.redact).join('\n  ')}\n` +
+      `Recovery by hostname, project and run metadata: ${cleanup.text}`);
+  }
+  incident.deploymentId = resolved.id;
+  incident.stage = 'resolved; local record pending';
+  saveIncident(ctx, incident, 'incident-progress');
+  return {id: resolved.id, host: incident.host, incident};
+}
+
+// Writes the local record of a resolved deployment, then closes its incident. If the record cannot be written the
+// deployment is removed (verified) or the incident stays open.
+async function recordRun(ctx, incident, path, record) {
+  try { writeJson(path, record); } catch (error) {
+    const cleanup = await cleanupRun(ctx, incident, {reason: 'the local record could not be written'});
+    fail(`the local deployment record could not be written (${ctx.redact(error.message).split('\n')[0]})\n${cleanup.text}`);
+  }
+  closeIncident(ctx, incident, `recorded as ${incident.deploymentId}`);
+}
+
+// Runs `fn` for a deployment that now exists and is recorded; any failure deletes it and reports both outcomes. An
+// unverified deletion opens an incident.
 async function guarded(ctx, id, cleanup, fn) {
   try { return await fn(); } catch (error) {
     if (!(error instanceof WebCandidateError)) throw error;
-    const deletion = await deleteAndVerify(ctx, id, {...cleanup, reason: 'failed check: ' + ctx.redact(error.message).split('\n')[0]});
-    fail(`${ctx.redact(error.message)}\nThe deployment was deleted automatically: ${deletionText(deletion)}`);
+    const deletion = await deleteAndVerify(ctx, id, {hosts: cleanup.hosts, files: cleanup.files, reason: 'failed check: ' + ctx.redact(error.message).split('\n')[0]});
+    if (cleanup.onDeletion) cleanup.onDeletion(deletion);
+    const incident = deletion.verified ? null : deletionIncident(ctx, deletion, cleanup);
+    fail(`${ctx.redact(error.message)}\nThe deployment was deleted automatically: ${deletionText(deletion)}${incident ? '\n' + incidentText(incident) : ''}`);
   }
 }
 
-// After a failed CLI call a deployment may still have been created: look for one with this run's metadata.
+// After a failed anchor CLI call a deployment may still have been created: look for one with this run's metadata.
 async function cleanupUnreported(ctx, meta) {
   const [key, value] = Object.entries(meta)[0];
   const strays = (await listDeployments(ctx)).filter(item => item.readyState !== 'DELETED' && item.meta[key] === value);
@@ -425,6 +611,7 @@ export async function runPreflight(ctx) {
 }
 
 export async function createAnchor(ctx) {
+  requireNoIncident(ctx);
   const pre = await preflight(ctx);
   if (pre.production) {
     const anchor = existsSync(join(ctx.root, ANCHOR_RECORD)) ? readJson(join(ctx.root, ANCHOR_RECORD), 'the anchor record') : null;
@@ -462,6 +649,7 @@ export async function createAnchor(ctx) {
 const sentinelMeta = nonce => ({atlasSentinel: sha('sha256', nonce).slice(0, 12)});
 
 export async function deploySentinel(ctx) {
+  requireNoIncident(ctx);
   const shape = readJson(join(ctx.root, SENTINEL_RECORD), 'the sentinel shape record (run shape first)');
   if (!/^[0-9a-f]{64}$/.test(shape.nonce || '') || !Array.isArray(shape.files)) fail('the sentinel shape record is malformed');
   checkStaged(ctx.root, SENTINEL_OUTPUT_DIR, shape.files);
@@ -470,27 +658,42 @@ export async function deploySentinel(ctx) {
   const previous = existsSync(join(ctx.root, SENTINEL_DEPLOYMENT)) ? readJson(join(ctx.root, SENTINEL_DEPLOYMENT), 'the sentinel deployment record') : null;
   if (previous && previous.deletion?.verified !== true) fail('a previous sentinel deployment was not deleted and verified; run delete first');
   await confirm(ctx.prompt, 'Deploy the sentinel (random bytes and a nonce, no application content) as a protected preview? Type "sentinel": ', 'sentinel', 'the sentinel');
-  const meta = sentinelMeta(shape.nonce);
+  // Immediately before the upload (the confirmation may have waited): no incident, settings and anchor again, the
+  // staged bytes unchanged.
+  requireNoIncident(ctx);
+  requireAnchor(ctx, await preflight(ctx, {record: false, confirmed: pre.result.dashboardConfirmations}));
+  checkStaged(ctx.root, SENTINEL_OUTPUT_DIR, shape.files);
+  const meta = {...sentinelMeta(shape.nonce), atlasRun: runMeta()};
   const dir = join(ctx.root, dirname(dirname(SENTINEL_OUTPUT_DIR)));
+  const path = join(ctx.root, SENTINEL_DEPLOYMENT);
   const record = {schema: 'atlas-web-candidate-sentinel-deployment/1', projectId: ctx.target.projectId, commit: shape.commit, meta,
     uploadRehearsal: {apparentBytes: shape.shapeAccounting?.apparentBytes ?? null, uniqueBytes: shape.shapeAccounting?.uniqueBytes ?? null, files: shape.files.length},
     deployedAt: null, deploymentId: null, hosts: [], passed: false, positiveControl: null, deletion: null};
   let deployed;
-  try { deployed = await cliDeploy(ctx, 'sentinel', dir, meta); } catch (error) {
-    record.uploadRehearsal.uploaded = false;
+  try { deployed = await uploadRun(ctx, 'sentinel', dir, meta, {files: shape.files, recordPath: SENTINEL_DEPLOYMENT}); } catch (error) {
+    if (!(error instanceof WebCandidateError)) throw error;
+    // The rehearsal outcome is kept; the deletion counts as verified only if the run's cleanup verified it.
+    const incidentFile = incidentPath(`sentinel-${meta.atlasRun}`);
+    if (!existsSync(join(ctx.root, incidentFile))) throw error;
+    const incident = readIncident(join(ctx.root, incidentFile));
+    record.uploadRehearsal.uploaded = !/did not report exactly one deployment URL|CLI call failed/.test(error.message);
     record.uploadRehearsal.failure = ctx.redact(error.message).slice(0, 2000);
-    writeJson(join(ctx.root, SENTINEL_DEPLOYMENT), {...record, deletion: {verified: true, note: 'no deployment remained'}});
+    record.deploymentId = incident.deploymentId;
+    record.hosts = incident.host ? [incident.host] : [];
+    record.deletion = incident.status === 'closed' ? {verified: true, closure: incident.closure, incident: incidentFile}
+      : {verified: false, incident: incidentFile, problems: incident.problems.slice(1)};
+    writeJson(path, record);
     throw error;
   }
   record.uploadRehearsal.uploaded = true;
-  const {json} = await ctx.api('GET', `/v13/deployments/${deployed.host}`);
-  const id = json?.id;
-  if (typeof id !== 'string' || !DEPLOYMENT_ID.test(id)) fail('the API did not return the sentinel deployment id; delete it in the dashboard');
-  record.deploymentId = id;
+  record.deploymentId = deployed.id;
+  record.hosts = [deployed.host];
   record.deployedAt = new Date(ctx.clock()).toISOString();
-  writeJson(join(ctx.root, SENTINEL_DEPLOYMENT), record);
+  await recordRun(ctx, deployed.incident, path, record);
+  const id = deployed.id;
   const sentinelDir = join(ctx.root, SENTINEL_OUTPUT_DIR, 'static');
-  await guarded(ctx, id, {hosts: [deployed.host], files: shape.files}, async () => {
+  await guarded(ctx, id, {kind: 'sentinel', hosts: [deployed.host], files: shape.files, recordPath: SENTINEL_DEPLOYMENT,
+    onDeletion: deletion => { record.deletion = deletion; writeJson(path, record); }}, async () => {
     const deployment = await inspect(ctx, id, {kind: 'sentinel', meta});
     record.hosts = deployment.hosts;
     record.files = await checkFilesOf(ctx, id, shape.files, {required: false});
@@ -499,12 +702,12 @@ export async function deploySentinel(ctx) {
     const swept = await anonymousSweep(ctx, deployment.hosts, {files: shape.files, dir: sentinelDir, nonce: shape.nonce});
     const findings = await exposure(ctx, deployment);
     record.sweep = {at: swept.finishedAt, requests: swept.requests, passed: swept.passed, findings: swept.findings.length, exposure: findings};
-    writeJson(join(ctx.root, SENTINEL_DEPLOYMENT), record);
+    writeJson(path, record);
     if (!swept.passed || findings.length) fail(`the sentinel is reachable without the owner's login:\n${formatFindings(swept.findings)}${findings.length ? '\n  ' + findings.join('\n  ') : ''}`);
   });
   record.passed = true;
   record.sweptAt = new Date(ctx.clock()).toISOString();
-  writeJson(join(ctx.root, SENTINEL_DEPLOYMENT), record);
+  writeJson(path, record);
   audit(ctx.root, {event: 'sentinel', deploymentId: id, passed: true}, ctx.redact);
   return record;
 }
@@ -513,7 +716,7 @@ export async function confirmSentinel(ctx) {
   const record = readJson(join(ctx.root, SENTINEL_DEPLOYMENT), 'the sentinel deployment record (run sentinel first)');
   const shape = readJson(join(ctx.root, SENTINEL_RECORD), 'the sentinel shape record');
   if (!record.passed || record.deletion || !record.deploymentId) fail('there is no passed, live sentinel to confirm');
-  if (JSON.stringify(sentinelMeta(shape.nonce)) !== JSON.stringify(record.meta)) fail('the sentinel shape record changed after the deployment');
+  if (!isObject(record.meta) || sentinelMeta(shape.nonce).atlasSentinel !== record.meta.atlasSentinel) fail('the sentinel shape record changed after the deployment');
   if (ctx.clock() - Date.parse(record.sweptAt) > FRESHNESS_MS) fail('the sentinel sweep is more than two hours old; delete the sentinel and run it again');
   const answer = await ctx.prompt(`Open https://${record.hosts[0]} in the dedicated "Atlas candidate" profile (signed in to Vercel). Type the 16 characters after "atlas-sentinel-": `);
   if (answer !== shape.nonce.slice(0, 16)) {
@@ -523,7 +726,10 @@ export async function confirmSentinel(ctx) {
   record.positiveControl = {at: new Date(ctx.clock()).toISOString(), method: 'maintainer typed the nonce shown in the dedicated profile'};
   record.deletion = await deleteAndVerify(ctx, record.deploymentId, {hosts: record.hosts, files: shape.files, reason: 'sentinel completed'});
   writeJson(join(ctx.root, SENTINEL_DEPLOYMENT), record);
-  if (!record.deletion.verified) fail(deletionText(record.deletion));
+  if (!record.deletion.verified) {
+    const incident = deletionIncident(ctx, record.deletion, {kind: 'sentinel', hosts: record.hosts, files: shape.files, recordPath: SENTINEL_DEPLOYMENT});
+    fail(`${deletionText(record.deletion)}\n${incidentText(incident)}`);
+  }
   return record;
 }
 
@@ -543,35 +749,44 @@ export async function deployCandidate(ctx) {
   requireEvidence('deployment', ctx.schema);
   const {prefix, uidIsSha1} = ctx.schema.fileTree;
   if (typeof prefix !== 'string' || uidIsSha1 !== true) fail('the deployed file tree shape is not pinned (EVIDENCE.fileTree); the content cannot be compared after upload');
+  requireNoIncident(ctx);
   // 1. Fresh approval and package verification (W2 check-package: approval on main now, inputs, re-derived output,
   //    byte-for-byte rebuild).
   const {record: packaged, manifest} = ctx.packageCheck({root: ctx.root, env: ctx.env, clock: ctx.clock});
   const commit = packaged.commit;
   const path = join(ctx.root, deploymentRecordPath(commit));
-  if (existsSync(path) && liveRecord(readJson(path, 'the deployment record'))) fail('this commit already has a live candidate deployment; delete it first');
+  const noLiveRecord = () => { if (existsSync(path) && liveRecord(readJson(path, 'the deployment record'))) fail('this commit already has a live candidate deployment; delete it first'); };
+  noLiveRecord();
   // 2. Settings, anchor and sentinel.
   const pre = await preflight(ctx);
   requireAnchor(ctx, pre);
   requireSentinel(ctx, commit);
   // 3. The maintainer types the commit.
   await confirm(ctx.prompt, `Deploy commit ${commit} as a protected preview (not a web release, delete by ${packaged.deleteBy})? Type its first 12 characters: `, commit.slice(0, 12), 'the commit');
-  // 4. Immediately before the upload: the approval is still current now and the staged bytes are unchanged.
+  // 4. Immediately before the upload, after the confirmation (which may have waited): no incident and no live
+  //    record, the protection settings and anchor again, the sentinel still fresh, the approval still current now,
+  //    the staged bytes and manifest unchanged.
+  requireNoIncident(ctx);
+  noLiveRecord();
   const last = ctx.verifyApproval({root: ctx.root, env: ctx.env, now: ctx.clock()});
   if (last.head !== commit || last.approvalCommit !== packaged.approvalCommit || last.approval.expiresOn !== packaged.approval.expiresOn) fail('the approval changed after check-package; run fetch and check-package again');
+  const final = await preflight(ctx, {record: false, confirmed: pre.result.dashboardConfirmations});
+  requireAnchor(ctx, final);
+  requireSentinel(ctx, commit);
   checkStaged(ctx.root, OUTPUT_DIR, manifest.files);
   if (sha('sha256', readFileSync(join(ctx.root, MANIFEST))) !== packaged.output.manifestSha256) fail('the manifest changed after check-package');
-  const meta = {atlasCandidate: commit.slice(0, 12), atlasDeleteBy: packaged.deleteBy};
-  const {host} = await cliDeploy(ctx, 'candidate', join(ctx.root, dirname(dirname(OUTPUT_DIR))), meta);
-  const {json} = await ctx.api('GET', `/v13/deployments/${host}`);
-  const id = json?.id;
-  if (typeof id !== 'string' || !DEPLOYMENT_ID.test(id)) fail('the API did not return the candidate deployment id; delete it in the dashboard now');
+  const meta = {atlasCandidate: commit.slice(0, 12), atlasDeleteBy: packaged.deleteBy, atlasRun: runMeta()};
+  const deployed = await uploadRun(ctx, 'candidate', join(ctx.root, dirname(dirname(OUTPUT_DIR))), meta, {files: manifest.files, recordPath: deploymentRecordPath(commit)});
+  const id = deployed.id;
   const record = {schema: 'atlas-web-candidate-deployment/1', status: 'deployed; maintainer acceptance pending; not a web release', commit,
     approvalCommit: packaged.approvalCommit, approval: packaged.approval, manifestSha256: packaged.output.manifestSha256, projectId: ctx.target.projectId,
-    deploymentId: id, hosts: [host], meta, deployedAt: new Date(ctx.clock()).toISOString(), deleteBy: packaged.deleteBy,
-    preflight: pre.result, postflight: [], sweeps: [], deletion: null, deviceCleanup: []};
-  writeJson(path, record);
+    deploymentId: id, hosts: [deployed.host], meta, deployedAt: new Date(ctx.clock()).toISOString(), deleteBy: packaged.deleteBy,
+    preflight: final.result, postflight: [], sweeps: [], deletion: null, deviceCleanup: []};
+  await recordRun(ctx, deployed.incident, path, record);
   audit(ctx.root, {event: 'deploy', commit, deploymentId: id}, ctx.redact);
-  await guarded(ctx, id, {hosts: [host], files: manifest.files}, () => postflightChecks(ctx, record, manifest));
+  await guarded(ctx, id, {kind: 'candidate', hosts: [deployed.host], files: manifest.files, recordPath: deploymentRecordPath(commit),
+    onDeletion: deletion => { record.deletion = deletion; if (deletion.verified) record.status = 'deleted after a failed check'; writeJson(path, record); }},
+  () => postflightChecks(ctx, record, manifest));
   writeJson(path, record);
   return record;
 }
@@ -605,26 +820,74 @@ export async function runPostflight(ctx) {
   requireEvidence('deployment', ctx.schema);
   const {record, manifest} = latestLiveCandidate(ctx);
   if (!liveRecord(record)) fail('the candidate deployment is already deleted');
-  await guarded(ctx, record.deploymentId, {hosts: record.hosts, files: manifest.files}, () => postflightChecks(ctx, record, manifest));
+  const path = join(ctx.root, deploymentRecordPath(record.commit));
+  await guarded(ctx, record.deploymentId, {kind: 'candidate', hosts: record.hosts, files: manifest.files, recordPath: deploymentRecordPath(record.commit),
+    onDeletion: deletion => { record.deletion = deletion; if (deletion.verified) record.status = 'deleted after a failed check'; writeJson(path, record); }},
+  () => postflightChecks(ctx, record, manifest));
   return record;
 }
 
-// delete: the live sentinel first if any, else the live candidate. Always allowed, also after expiry.
+// Retries the cleanup of every open incident. A known deployment is deleted and verified (never the anchor); an
+// unidentified one is looked up by its reported hostname and run metadata. Closed only on verified removal.
+async function resolveIncidents(ctx) {
+  const results = [];
+  for (const incident of openIncidents(ctx)) {
+    let verified = false;
+    let text;
+    if (incident.deploymentId && incident.deploymentId === anchorDeploymentId(ctx)) {
+      keepIncident(ctx, incident, ['the incident names the production anchor; this tool never deletes it; review the project in the dashboard']);
+      text = incidentText(incident);
+    } else if (incident.meta) {
+      const cleanup = await cleanupRun(ctx, incident, {reason: `incident ${incident.id}`});
+      verified = cleanup.verified;
+      text = cleanup.text;
+    } else {
+      const deletion = await deleteAndVerify(ctx, incident.deploymentId, {hosts: incident.hosts || [], files: incident.files || [], reason: `incident ${incident.id}`});
+      verified = deletion.verified;
+      if (verified) closeIncident(ctx, incident, `deleted and verified: ${incident.deploymentId}`);
+      else keepIncident(ctx, incident, deletion.problems);
+      text = deletionText(deletion) + (verified ? '' : '\n' + incidentText(incident));
+    }
+    // The kind's local record follows a verified removal.
+    if (verified && incident.recordPath && existsSync(join(ctx.root, incident.recordPath))) {
+      const record = readJson(join(ctx.root, incident.recordPath), 'the incident\'s deployment record');
+      const sameRun = incident.meta && isObject(record.meta) && record.meta.atlasRun === incident.meta.atlasRun;
+      if (sameRun || (record.deploymentId && record.deploymentId === incident.deploymentId)) {
+        record.deletion = {deploymentId: incident.deploymentId, verified: true, incident: incidentPath(incident.id), finishedAt: new Date(ctx.clock()).toISOString()};
+        if (record.schema === 'atlas-web-candidate-deployment/1') record.status = 'deleted; restorable by the owner for up to 30 days (Recently Deleted); device cleanup pending';
+        writeJson(join(ctx.root, incident.recordPath), record);
+      }
+    }
+    results.push({id: incident.id, verified, text});
+  }
+  return results;
+}
+
+// delete: open incidents first, then the live sentinel if any, else the live candidate. Always allowed, also after
+// expiry.
 export async function runDelete(ctx) {
+  const incidents = await resolveIncidents(ctx);
   const sentinelPath = join(ctx.root, SENTINEL_DEPLOYMENT);
   const sentinel = existsSync(sentinelPath) ? readJson(sentinelPath, 'the sentinel deployment record') : null;
   if (liveRecord(sentinel)) {
     const shape = existsSync(join(ctx.root, SENTINEL_RECORD)) ? readJson(join(ctx.root, SENTINEL_RECORD), 'the sentinel shape record') : {files: []};
     sentinel.deletion = await deleteAndVerify(ctx, sentinel.deploymentId, {hosts: sentinel.hosts, files: shape.files, reason: 'maintainer delete'});
     writeJson(sentinelPath, sentinel);
-    return {kind: 'sentinel', deletion: sentinel.deletion};
+    if (!sentinel.deletion.verified) deletionIncident(ctx, sentinel.deletion, {kind: 'sentinel', hosts: sentinel.hosts, files: shape.files, recordPath: SENTINEL_DEPLOYMENT});
+    return {kind: 'sentinel', deletion: sentinel.deletion, incidents};
   }
-  const {record, manifest, path} = latestLiveCandidate(ctx);
-  if (!liveRecord(record)) fail('there is no live sentinel or candidate deployment in the local records; run audit to list the project');
+  const manifestPath = join(ctx.root, MANIFEST);
+  const candidate = existsSync(manifestPath) && existsSync(join(ctx.root, deploymentRecordPath(String(readJson(manifestPath, 'the package manifest').commit)))) ? latestLiveCandidate(ctx) : null;
+  if (!candidate || !liveRecord(candidate.record)) {
+    if (incidents.length) return {kind: 'incidents', deletion: null, incidents};
+    fail('there is no live sentinel or candidate deployment in the local records; run audit to list the project');
+  }
+  const {record, manifest, path} = candidate;
   record.deletion = await deleteAndVerify(ctx, record.deploymentId, {hosts: record.hosts, files: manifest.files, reason: 'maintainer delete (acceptance or expiry)'});
   if (record.deletion.verified) record.status = 'deleted; restorable by the owner for up to 30 days (Recently Deleted); device cleanup pending';
+  else deletionIncident(ctx, record.deletion, {kind: 'candidate', hosts: record.hosts, files: manifest.files, recordPath: deploymentRecordPath(record.commit)});
   writeJson(path, record);
-  return {kind: 'candidate', deletion: record.deletion};
+  return {kind: 'candidate', deletion: record.deletion, incidents};
 }
 
 // audit: every deployment of the project, classified; flags anything that must not be there.
@@ -646,6 +909,7 @@ export async function runAudit(ctx) {
     return row;
   });
   if (!production || !anchor || production.id !== anchor.deploymentId) flags.push('the production anchor is not the current production deployment');
+  for (const incident of openIncidents(ctx)) flags.push(`open incident ${incidentLine(incident)}; run delete`);
   audit(ctx.root, {event: 'audit', deployments: rows.length, flags: flags.length}, ctx.redact);
   return {at: result.at, deployments: rows, flags};
 }
@@ -696,8 +960,9 @@ export async function runDeployCommand(command, deps = {}) {
       ctx.log(`Postflight passed for ${r.deploymentId} (${r.commit.slice(0, 12)}).`);
     } else if (command === 'delete') {
       const r = await runDelete(ctx);
-      ctx.log(`${r.kind}: ${deletionText(r.deletion)}`);
-      if (!r.deletion.verified) return false;
+      for (const item of r.incidents) ctx.log(`incident ${item.id}: ${item.text}`);
+      if (r.deletion) ctx.log(`${r.kind}: ${deletionText(r.deletion)}`);
+      if ((r.deletion && !r.deletion.verified) || r.incidents.some(item => !item.verified) || openIncidents(ctx).length) return false;
       ctx.log('Next: Security > Recently Deleted Deployments lists it as restorable for up to 30 days (record that date); clean every test device (device-cleanup).');
     } else if (command === 'audit') {
       const r = await runAudit(ctx);

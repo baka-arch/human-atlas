@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {COMMANDS, W3_COMMANDS, WebCandidateError} from './web-candidate.mjs';
@@ -17,7 +17,7 @@ import * as deploy from './web-candidate-deploy.mjs';
 import * as schemaModule from './web-candidate-vercel-schema.mjs';
 import {sanitize} from './web-candidate-evidence.mjs';
 
-const {ANCHOR_ID, ANCHOR_RECORD, ANCHOR_SHA256, AUDIT_LOG, DEPLOY_COMMANDS, PREFLIGHT_RECORD, SENTINEL_DEPLOYMENT, TARGET_CONFIG, anchorDigest,
+const {ANCHOR_ID, ANCHOR_RECORD, ANCHOR_SHA256, AUDIT_LOG, DEPLOY_COMMANDS, INCIDENT_DIR, PREFLIGHT_RECORD, SENTINEL_DEPLOYMENT, TARGET_CONFIG, anchorDigest,
   assertArgs, createApi, createCli, deployArgs, deploymentRecordPath, runDeployCommand} = deploy;
 const {CLI_VERSION, EVIDENCE, checkAliases, checkDeleted, checkDeployment, checkDeploymentList, checkDomains, checkEnvs, checkFirewall, checkProject,
   compareFiles, flattenFiles, requireEvidence} = schemaModule;
@@ -384,6 +384,7 @@ class MockVercel {
     return async ({method, url, headers}) => {
       const u = new URL(url);
       this.calls.push(method + ' ' + u.pathname);
+      if (this.crash) throw new Error('the process was interrupted');
       assert.equal(headers.Authorization, 'Bearer ' + TOKEN);
       const json = (status, body) => ({status, headers: {}, body: Buffer.from(JSON.stringify(body))});
       const key = Object.keys(this.fail).find(pattern => (method + ' ' + u.pathname).includes(pattern));
@@ -425,7 +426,8 @@ class MockVercel {
         const args = deployArgs(kind, options);
         calls.push(args);
         if (this.cliFailure) {
-          if (this.cliFailure === 'after-create') this.create(kind, options.dir, options.meta);
+          if (this.cliFailure === 'after-create' || this.cliFailure === 'throw-after-create') this.create(kind, options.dir, options.meta);
+          if (this.cliFailure === 'throw-after-create') throw new Error('spawnSync vercel ETIMEDOUT');
           return {status: 1, stdout: '', stderr: 'Error: upload rejected', args, url: null, urls: 0};
         }
         const d = this.create(kind, options.dir, options.meta);
@@ -487,7 +489,7 @@ function harness(over = {}) {
   const calls = {packageCheck: 0, verify: 0};
   const deps = {
     root: fx.root, env: {VERCEL_TOKEN: TOKEN}, schema: over.schema || PINNED, transport: vercel.transport(), cli: vercel.cli(),
-    prompt: async question => { questions.push(question); if (!answers.length) throw new WebCandidateError('no prompt answer queued'); return answers.shift(); },
+    prompt: async question => { questions.push(question); if (h.onPrompt) h.onPrompt(question, h); if (!answers.length) throw new WebCandidateError('no prompt answer queued'); return answers.shift(); },
     request: anonymous(vercel, over.anonymous || {}), clock: () => now, log: () => {},
     packageCheck: () => { calls.packageCheck++; if (h.packageError) throw new WebCandidateError(h.packageError); return {record: fx.packaged, manifest: fx.manifest}; },
     verifyApproval: () => { calls.verify++; if (h.verifyError) throw new WebCandidateError(h.verifyError); return {head: COMMIT, approvalCommit: h.verifyApprovalCommit || fx.packaged.approvalCommit, approval: fx.approval}; },
@@ -811,6 +813,267 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   await refuses(deploy.deleteAndVerify({root: anchorGuard.fx.root, schema: PINNED, api: null, clock: Date.now, redact: x => x}, 'not-an-id', {reason: 'test'}), /malformed/);
   anchorGuard.cleanup();
   ok('deletion: unsuccessful, unconfirmed, still-served or still-aliased deletions are reported and logged as NOT VERIFIED; the anchor and malformed ids are refused');
+}
+
+// ---- Cleanup gap, recovery and incidents ----------------------------------------------------------------------------
+const incidents = h => existsSync(join(h.fx.root, INCIDENT_DIR)) ? readdirSync(join(h.fx.root, INCIDENT_DIR)).map(name => h.read(`${INCIDENT_DIR}/${name}`)) : [];
+const openOnes = h => incidents(h).filter(item => item.status === 'open');
+const byMeta = (h, key) => [...h.vercel.deployments.values()].filter(d => d.meta[key]);
+const view = (h, d, over = {}) => ({status: 200, body: Buffer.from(JSON.stringify({...h.vercel.view(d), ...over}))});
+const CANDIDATE_HOST = 'GET /v13/deployments/atlas-m3.vercel.app';
+const SENTINEL_HOST = 'GET /v13/deployments/atlas-m2.vercel.app';
+{
+  // The CLI reported the upload, but the id lookup by hostname fails, times out or returns something that is not
+  // this run's deployment: the deployment is found by hostname, project and run metadata and deleted (verified).
+  const lookups = [
+    ['lookup fails (500)', () => 500],
+    ['lookup times out', () => ({error: 'timeout'})],
+    ['lookup returns a malformed id', (h, d) => view(h, d, {id: 'dpl_!!'})],
+    ['lookup returns no id', (h, d) => view(h, d, {id: undefined})],
+    ['lookup returns a non-JSON body', () => ({status: 200, body: Buffer.from('<html>')})],
+    ['lookup returns another project', (h, d) => view(h, d, {projectId: 'prj_other0001'})],
+    ['lookup returns another hostname', (h, d) => view(h, d, {url: 'atlas-other.vercel.app'})],
+    ["lookup returns a deployment without this run's metadata", (h, d) => view(h, d, {meta: {atlasCandidate: COMMIT.slice(0, 12), atlasDeleteBy: '2026-12-28'}})],
+    ['lookup returns the production anchor', h => view(h, h.vercel.production())],
+  ];
+  for (const [label, response] of lookups) {
+    const h = harness();
+    await ready(h);
+    h.vercel.onDeploy = (d, v) => { if (d.meta.atlasCandidate) v.fail[CANDIDATE_HOST] = response(h, d); };
+    h.answers.push(COMMIT.slice(0, 12));
+    await refuses(h.run('deploy'), /candidate atlas-m3\.vercel\.app was uploaded but its deployment id could not be resolved[\s\S]*deployment dpl_mock0003 deleted and verified/, label);
+    const [candidate] = byMeta(h, 'atlasCandidate');
+    assert.ok(candidate.deleted, label + ': the uploaded candidate was found by hostname and run metadata and deleted');
+    assert.ok(!h.vercel.production().deleted, label + ': the anchor is never deleted');
+    assert.ok(!h.vercel.calls.includes('DELETE /v13/deployments/dpl_mock0001'), label + ': no deletion request for the anchor');
+    assert.equal(openOnes(h).length, 0, label + ': incident closed on verified deletion');
+    assert.match(incidents(h)[0].closure, /deleted and verified: dpl_mock0003/);
+    assert.ok(!h.exists(deploymentRecordPath(COMMIT)), label + ': no live record for a deployment that is gone');
+    delete h.vercel.fail[CANDIDATE_HOST];
+    h.vercel.onDeploy = null;
+    h.answers.push(COMMIT.slice(0, 12));
+    assert.equal(await h.run('deploy'), true, label + ': a verified cleanup does not block the next deployment');
+    h.cleanup();
+  }
+
+  // Recovery never touches other deployments: an earlier candidate of the same commit (other run), an unknown
+  // deployment and one that serves the same hostname without this run's metadata stay; the incident stays open.
+  const unrelated = harness();
+  await ready(unrelated);
+  const dir = unrelated.fx.root + '/.web-candidate/package';
+  const earlier = unrelated.vercel.create('candidate', dir, {atlasCandidate: COMMIT.slice(0, 12), atlasDeleteBy: '2026-12-28', atlasRun: '0000000000000000'});
+  const unknown = unrelated.vercel.create('candidate', dir, {});
+  unrelated.vercel.onDeploy = (d, v) => {
+    if (!d.meta.atlasRun || d.meta.atlasRun === '0000000000000000' || d.twin) return;
+    v.fail[`GET /v13/deployments/${d.url}`] = 500;
+    v.onDeploy = null;
+    const twin = v.create('candidate', dir, {atlasCandidate: d.meta.atlasCandidate});
+    twin.url = d.url; twin.twin = true;
+  };
+  unrelated.answers.push(COMMIT.slice(0, 12));
+  await refuses(unrelated.run('deploy'), /could not be resolved[\s\S]*CLEANUP NOT VERIFIED[\s\S]*without this run's metadata; not touched[\s\S]*INCIDENT/, 'hostname shared with a foreign deployment');
+  assert.ok(!earlier.deleted && !unknown.deleted, 'an earlier run and an unknown deployment are never deleted');
+  assert.ok(!byMeta(unrelated, 'atlasCandidate').find(d => d.twin).deleted, 'the foreign deployment on the same hostname is never deleted');
+  assert.equal(openOnes(unrelated).length, 1);
+  unrelated.cleanup();
+
+  // Lookup and deployment list both fail: nothing can be identified, so nothing is deleted; the incident blocks
+  // anchor, sentinel and deploy until delete verifies the removal.
+  const blind = harness();
+  await ready(blind);
+  blind.vercel.onDeploy = (d, v) => { if (d.meta.atlasCandidate) { v.fail[CANDIDATE_HOST] = {error: 'timeout'}; v.fail['GET /v7/deployments'] = 503; } };
+  blind.answers.push(COMMIT.slice(0, 12));
+  await refuses(blind.run('deploy'), /could not be resolved[\s\S]*CLEANUP NOT VERIFIED[\s\S]*returned 503[\s\S]*INCIDENT .*incidents\/candidate-[0-9a-f]{16}\.json stays open/);
+  const [live] = byMeta(blind, 'atlasCandidate');
+  assert.ok(!live.deleted, 'an unidentified deployment is not deleted blindly');
+  const [incident] = openOnes(blind);
+  assert.equal(incident.host, 'atlas-m3.vercel.app'); assert.equal(incident.deploymentId, null); assert.equal(incident.stage, 'CLEANUP NOT VERIFIED');
+  assert.match(readFileSync(join(blind.fx.root, AUDIT_LOG), 'utf8'), /"event":"INCIDENT"/);
+  assert.ok(!JSON.stringify(incident).includes(TOKEN));
+  delete blind.vercel.fail['GET /v7/deployments'];
+  for (const [command, answer] of [['deploy', COMMIT.slice(0, 12)], ['sentinel', 'sentinel'], ['anchor', anchorAnswer]]) {
+    blind.answers.push(answer);
+    const before = blind.vercel.cliCalls.length;
+    await refuses(blind.run(command), /1 open incident\(s\)[\s\S]*run node scripts\/web-candidate\.mjs delete/, command + ' blocked by the incident');
+    assert.equal(blind.vercel.cliCalls.length, before, command + ': nothing uploaded');
+  }
+  assert.equal(await blind.run('audit'), false, 'audit flags the open incident');
+  blind.vercel.fail['DELETE /v13/deployments'] = 500;
+  assert.equal(await blind.run('delete'), false, 'an incident stays open while the deletion fails');
+  assert.equal(openOnes(blind).length, 1);
+  delete blind.vercel.fail['DELETE /v13/deployments'];
+  assert.equal(await blind.run('delete'), true, 'delete retries the cleanup and verifies it');
+  assert.ok(live.deleted); assert.equal(openOnes(blind).length, 0);
+  delete blind.vercel.fail[CANDIDATE_HOST]; blind.vercel.onDeploy = null;
+  blind.answers.push(COMMIT.slice(0, 12));
+  assert.equal(await blind.run('deploy'), true, 'deployments resume after the verified cleanup');
+  blind.cleanup();
+
+  // The run is interrupted after the upload (the process dies during the lookup): the incident written before the
+  // upload stays open, and delete later finds the deployment by its run metadata.
+  const crash = harness();
+  await ready(crash);
+  crash.vercel.onDeploy = (d, v) => { if (d.meta.atlasCandidate) v.crash = true; };
+  crash.answers.push(COMMIT.slice(0, 12));
+  await assert.rejects(crash.run('deploy'), /interrupted/);
+  crash.vercel.crash = false;
+  assert.equal(openOnes(crash)[0].stage, 'resolving the deployment id', 'the incident written before the upload stays open');
+  assert.ok(!byMeta(crash, 'atlasCandidate')[0].deleted);
+  crash.answers.push(COMMIT.slice(0, 12));
+  await refuses(crash.run('deploy'), /open incident/);
+  assert.equal(await crash.run('delete'), true);
+  assert.ok(byMeta(crash, 'atlasCandidate')[0].deleted); assert.equal(openOnes(crash).length, 0);
+  crash.cleanup();
+
+  // The CLI call itself fails after creating a deployment, or the local record cannot be written.
+  const thrown = harness();
+  await ready(thrown);
+  thrown.vercel.cliFailure = 'throw-after-create';
+  thrown.answers.push(COMMIT.slice(0, 12));
+  await refuses(thrown.run('deploy'), /CLI call failed: spawnSync vercel ETIMEDOUT[\s\S]*deleted and verified/);
+  assert.ok(byMeta(thrown, 'atlasCandidate')[0].deleted); assert.equal(openOnes(thrown).length, 0);
+  thrown.cleanup();
+  const unwritable = harness();
+  await ready(unwritable);
+  unwritable.vercel.onDeploy = d => { if (d.meta.atlasCandidate) mkdirSync(join(unwritable.fx.root, deploymentRecordPath(COMMIT)), {recursive: true}); };
+  unwritable.answers.push(COMMIT.slice(0, 12));
+  await refuses(unwritable.run('deploy'), /local deployment record could not be written[\s\S]*deleted and verified/);
+  assert.ok(byMeta(unwritable, 'atlasCandidate')[0].deleted); assert.equal(openOnes(unwritable).length, 0);
+  unwritable.cleanup();
+  ok(`cleanup gap (candidate): ${lookups.length} failed, timed-out or malformed lookups recovered by hostname, project and run metadata and deleted (verified); foreign, earlier and anchor deployments never deleted; unidentifiable, interrupted or unverified cleanups leave a blocking incident that delete resolves`);
+}
+{
+  // The same gap for the sentinel.
+  const h = harness();
+  await ready(h, {sentinel: false});
+  h.vercel.onDeploy = (d, v) => { if (d.meta.atlasSentinel) v.fail[SENTINEL_HOST] = (view(h, d, {id: 'xyz'})); };
+  h.answers.push('sentinel');
+  await refuses(h.run('sentinel'), /sentinel atlas-m2\.vercel\.app was uploaded but its deployment id could not be resolved[\s\S]*dpl_mock0002 deleted and verified/);
+  let record = h.read(SENTINEL_DEPLOYMENT);
+  assert.equal(record.uploadRehearsal.uploaded, true); assert.equal(record.deletion.verified, true); assert.match(record.deletion.closure, /deleted and verified/);
+  assert.ok(byMeta(h, 'atlasSentinel')[0].deleted);
+  delete h.vercel.fail[SENTINEL_HOST]; h.vercel.onDeploy = null;
+  h.answers.push('sentinel');
+  assert.equal(await h.run('sentinel'), true, 'a verified cleanup allows the next sentinel');
+  h.cleanup();
+
+  const blind = harness();
+  await ready(blind, {sentinel: false});
+  blind.vercel.onDeploy = (d, v) => { if (d.meta.atlasSentinel) { v.fail[SENTINEL_HOST] = 500; v.fail['GET /v7/deployments'] = 500; } };
+  blind.answers.push('sentinel');
+  await refuses(blind.run('sentinel'), /could not be resolved[\s\S]*CLEANUP NOT VERIFIED/);
+  record = blind.read(SENTINEL_DEPLOYMENT);
+  assert.equal(record.deletion.verified, false, 'an unverified cleanup is never recorded as verified');
+  assert.match(record.deletion.incident, /incidents\/sentinel-/);
+  delete blind.vercel.fail['GET /v7/deployments'];
+  blind.answers.push('sentinel');
+  await refuses(blind.run('sentinel'), /open incident/);
+  assert.equal(await blind.run('delete'), true);
+  assert.equal(blind.read(SENTINEL_DEPLOYMENT).deletion.verified, true, 'the record follows the verified removal');
+  delete blind.vercel.fail[SENTINEL_HOST]; blind.vercel.onDeploy = null;
+  blind.answers.push('sentinel');
+  assert.equal(await blind.run('sentinel'), true);
+  blind.cleanup();
+
+  // A failed CLI call whose stray cannot be looked up: previously recorded as deleted; now an open incident.
+  const noUrl = harness();
+  await ready(noUrl, {sentinel: false});
+  noUrl.vercel.cliFailure = 'after-create';
+  noUrl.vercel.onDeploy = (d, v) => { if (d.meta.atlasSentinel) v.fail['GET /v7/deployments'] = 502; };
+  noUrl.answers.push('sentinel');
+  await refuses(noUrl.run('sentinel'), /did not report exactly one deployment URL[\s\S]*CLEANUP NOT VERIFIED[\s\S]*returned 502/);
+  record = noUrl.read(SENTINEL_DEPLOYMENT);
+  assert.equal(record.uploadRehearsal.uploaded, false); assert.equal(record.deletion.verified, false);
+  assert.ok(!byMeta(noUrl, 'atlasSentinel')[0].deleted);
+  delete noUrl.vercel.fail['GET /v7/deployments'];
+  assert.equal(await noUrl.run('delete'), true);
+  assert.ok(byMeta(noUrl, 'atlasSentinel')[0].deleted);
+  noUrl.cleanup();
+
+  // sentinel-confirm whose deletion is not verified opens an incident.
+  const confirmFail = harness();
+  await ready(confirmFail, {sentinel: false});
+  confirmFail.answers.push('sentinel');
+  await confirmFail.run('sentinel');
+  confirmFail.vercel.deleteKeepsServing = true;
+  confirmFail.answers.push(confirmFail.fx.nonce.slice(0, 16));
+  await refuses(confirmFail.run('sentinel-confirm'), /NOT VERIFIED[\s\S]*INCIDENT/);
+  assert.equal(openOnes(confirmFail).length, 1);
+  confirmFail.answers.push('sentinel');
+  await refuses(confirmFail.run('sentinel'), /open incident/);
+  confirmFail.cleanup();
+  ok('cleanup gap (sentinel): malformed lookups recovered and deleted; unidentifiable strays and unverified sentinel-confirm deletions recorded as NOT verified with a blocking incident; delete resolves it');
+}
+{
+  // Unverified automatic and manual deletions open incidents; a malformed incident record fails closed.
+  const h = harness();
+  await ready(h);
+  h.vercel.onDeploy = (d, v) => { if (d.meta.atlasCandidate) { d.public = true; v.fail['DELETE /v13/deployments'] = 503; } };
+  h.answers.push(COMMIT.slice(0, 12));
+  await refuses(h.run('deploy'), /public[\s\S]*NOT VERIFIED[\s\S]*INCIDENT .*deletion-dpl_mock0003/);
+  assert.equal(h.read(deploymentRecordPath(COMMIT)).deletion.verified, false);
+  h.answers.push(COMMIT.slice(0, 12));
+  await refuses(h.run('deploy'), /open incident/);
+  delete h.vercel.fail['DELETE /v13/deployments'];
+  assert.equal(await h.run('delete'), true);
+  assert.equal(h.read(deploymentRecordPath(COMMIT)).deletion.verified, true);
+  assert.match(h.read(deploymentRecordPath(COMMIT)).status, /^deleted/);
+  h.cleanup();
+
+  const manual = harness();
+  await ready(manual);
+  manual.answers.push(COMMIT.slice(0, 12));
+  await manual.run('deploy');
+  manual.vercel.deleteKeepsAliases = true;
+  assert.equal(await manual.run('delete'), false);
+  assert.equal(openOnes(manual).length, 1, 'a failed manual deletion opens an incident');
+  manual.vercel.deleteKeepsAliases = false;
+  byMeta(manual, 'atlasCandidate')[0].aliasRecords = [];
+  assert.equal(await manual.run('delete'), true);
+  assert.equal(openOnes(manual).length, 0);
+  writeFileSync(join(manual.fx.root, INCIDENT_DIR, 'x.json'), '{"schema":"other"}');
+  manual.answers.push(COMMIT.slice(0, 12));
+  await refuses(manual.run('deploy'), /incident record .*x\.json is malformed/, 'a malformed incident fails closed');
+  manual.cleanup();
+  ok('unverified automatic, sentinel and manual deletions open incidents that block deployment until delete verifies them; malformed incident records fail closed');
+}
+{
+  // Item 4: everything that can change while the maintainer reads the confirmation is checked again after it.
+  const changes = [
+    ['protection lowered', h => { h.vercel.project.ssoProtection.deploymentType = 'preview'; }, /not "all"/],
+    ['bypass created', h => { h.vercel.project.protectionBypass = {BYPASSSECRETVALUE0123456789: {scope: 'automation-bypass', createdAt: 1, createdBy: 'u'}}; }, /automation-bypass/],
+    ['Trusted Sources widened', h => { h.vercel.project.trustedSources.enableVercelCiSameRepository = true; }, /not explicitly off/],
+    ['WAF rule disabled', h => { h.vercel.firewall.rules[0].active = false; }, /no active, valid WAF Deny/],
+    ['anchor replaced', h => { h.vercel.project.targets.production.id = 'dpl_other0001'; }, /no longer the current production deployment/],
+    ['sentinel goes stale', h => { h.advance(2 * 3600e3 + 1); }, /more than two hours old/],
+    ['approval expires', h => { h.verifyError = 'the approval expired on 2026-12-20'; }, /approval expired/],
+    ['approval replaced', h => { h.verifyApprovalCommit = 'c'.repeat(40); }, /approval changed/],
+    ['staged bytes changed', h => { writeFileSync(join(h.fx.root, OUTPUT_DIR, 'static/sw.js'), 'changed'); }, /differs from the manifest/],
+    ['incident opened elsewhere', h => { mkdirSync(join(h.fx.root, INCIDENT_DIR), {recursive: true}); writeFileSync(join(h.fx.root, INCIDENT_DIR, 'other.json'), JSON.stringify({schema: 'atlas-web-candidate-incident/1', id: 'other', status: 'open', kind: 'candidate', problems: ['x']})); }, /open incident/],
+  ];
+  for (const [label, change, pattern] of changes) {
+    const h = harness();
+    await ready(h);
+    h.onPrompt = (question, self) => { if (/first 12 characters/.test(question)) change(self); };
+    h.answers.push(COMMIT.slice(0, 12));
+    await refuses(h.run('deploy'), pattern, label);
+    assert.equal(h.vercel.cliCalls.length, 2, label + ': nothing uploaded after the confirmation');
+    h.cleanup();
+  }
+  for (const [label, change, pattern] of [
+    ['protection lowered', h => { h.vercel.project.ssoProtection.deploymentType = 'preview'; }, /not "all"/],
+    ['anchor replaced', h => { h.vercel.project.targets.production.id = 'dpl_other0001'; }, /no longer the current production deployment/],
+    ['shape copy changed', h => { writeFileSync(join(h.fx.root, SENTINEL_OUTPUT_DIR, 'static/index.html'), 'real content'); }, /differs from the manifest/],
+  ]) {
+    const h = harness();
+    await ready(h, {sentinel: false});
+    h.onPrompt = (question, self) => { if (/Type "sentinel"/.test(question)) change(self); };
+    h.answers.push('sentinel');
+    await refuses(h.run('sentinel'), pattern, 'sentinel: ' + label);
+    assert.equal(h.vercel.cliCalls.length, 1, label + ': no sentinel upload');
+    h.cleanup();
+  }
+  ok(`after the typed confirmation, immediately before upload: ${changes.length} candidate and 3 sentinel changes (protection, bypass, Trusted Sources, WAF, anchor, sentinel age, approval, bytes, incidents) stop the upload`);
 }
 
 // ---- Audit and device cleanup -------------------------------------------------------------------------------------
