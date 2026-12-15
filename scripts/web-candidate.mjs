@@ -195,8 +195,9 @@ export function install(root = repositoryRoot(), {env = process.env, npm = true}
 }
 
 // fetch: GitHub's current tip of main, compared with the local remote-tracking ref.
-// remoteTip is for the test fixtures' module calls only; the command line always asks GitHub.
-export function fetchApproval(root = repositoryRoot(), {env = process.env, remoteTip} = {}) {
+// remoteTip and now are for the test fixtures' module calls only (a simulated GitHub tip and a simulated clock); the
+// command line always asks GitHub and uses the real time.
+export function fetchApproval(root = repositoryRoot(), {env = process.env, remoteTip, now = Date.now()} = {}) {
   checkSource(root, env);
   let tip = remoteTip;
   if (tip === undefined) {
@@ -209,7 +210,7 @@ export function fetchApproval(root = repositoryRoot(), {env = process.env, remot
   const local = git(root, ['rev-parse', '--verify', '--quiet', APPROVAL_REF + '^{commit}']).out;
   if (!local) fail(`${APPROVAL_REF} is missing after fetching`);
   if (local !== tip) fail(`${APPROVAL_REF} (${local.slice(0, 12)}) differs from GitHub's ${APPROVAL_BRANCH} (${String(tip).slice(0, 12)}); a stale or locally modified approval ref is not trusted`);
-  writeState(root, FETCH, {branch: APPROVAL_BRANCH, approvalCommit: local, fetchedAt: new Date().toISOString()});
+  writeState(root, FETCH, {branch: APPROVAL_BRANCH, approvalCommit: local, fetchedAt: new Date(now).toISOString()});
   return {branch: APPROVAL_BRANCH, approvalCommit: local};
 }
 

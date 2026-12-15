@@ -157,7 +157,36 @@ const decode = response => {
 
 // ---- Evaluation -------------------------------------------------------------------------------------------------
 
-const vercelLogin = location => location.protocol === 'https:' && (location.hostname === 'vercel.com' || location.hostname.endsWith('.vercel.com'));
+// Login destination policy. A redirect proves protection only if it sends the client to Vercel's own sign-in, so
+// the destination is pinned narrowly: https, exactly the host vercel.com (no subdomain, no trailing dot, no port,
+// no credentials, no fragment) and one of the exact login paths below. Vercel Authentication's real redirect shape
+// is not documented precisely; these paths are assumptions confirmed or corrected from the real responses in W4
+// (design section 15, item 4), and until then any other destination fails. Query parameters that carry a
+// continuation URL may only name the swept host itself (or a relative path), never another site.
+export const LOGIN_POLICY = Object.freeze({protocol: 'https:', host: 'vercel.com', paths: Object.freeze(['/login', '/sso-api'])});
+const RAW_LOGIN = /^https:\/\/vercel\.com(\/[A-Za-z0-9._~\-/]*)?(\?[^\s#\\]*)?$/;
+
+// Returns null when `location` (the raw Location header) is an acceptable login redirect for a request to
+// `requestUrl`, else the reason it is not.
+export function loginRedirectProblem(location, requestUrl) {
+  if (typeof location !== 'string' || !location) return 'redirect without a Location';
+  if (/[\u0000-\u0020\u007f-\uffff\\]/.test(location)) return 'Location contains whitespace, control, backslash or non-ASCII characters';
+  if (!RAW_LOGIN.test(location)) return `redirect to ${location.slice(0, 80)}, not ${LOGIN_POLICY.protocol}//${LOGIN_POLICY.host}${LOGIN_POLICY.paths.join(' or ')}`;
+  let parsed;
+  try { parsed = new URL(location); } catch { return 'Location is not a valid URL'; }
+  if (parsed.protocol !== LOGIN_POLICY.protocol || parsed.hostname !== LOGIN_POLICY.host || parsed.port || parsed.username || parsed.password || parsed.hash)
+    return `redirect to ${parsed.origin}, not https://${LOGIN_POLICY.host}`;
+  if (!LOGIN_POLICY.paths.includes(parsed.pathname)) return `redirect to ${parsed.origin}${parsed.pathname}, which is not a login path (${LOGIN_POLICY.paths.join(', ')})`;
+  const swept = new URL(requestUrl).host;
+  for (const [key, value] of parsed.searchParams) {
+    if (!/^[A-Za-z][A-Za-z0-9+.-]*:|^\/\//.test(value)) continue; // a relative path or plain text
+    let target;
+    try { target = new URL(value); } catch { return `login redirect parameter ${key} is not a valid URL`; }
+    if (target.host !== swept) return `login redirect parameter ${key} names ${target.host}, not ${swept}`;
+    if (target.protocol !== 'https:') return `login redirect parameter ${key} is not https`;
+  }
+  return null;
+}
 
 export function evaluate({request, response, url, marks, mode = 'protected'}) {
   const findings = [];
@@ -166,19 +195,18 @@ export function evaluate({request, response, url, marks, mode = 'protected'}) {
   const {status, headers} = response;
   const special = request.path === '/_src' || request.path === '/_logs';
   if (REDIRECTS.includes(status)) {
-    let location = null;
-    try { location = new URL(String(headers.location || ''), url); } catch { /* reported below */ }
     const target = new URL(url);
-    const upgrade = request.variant === 'GET plain http' && location && location.protocol === 'https:' && location.host === target.host && location.pathname === target.pathname;
-    if (!headers.location || !location) add(`${status} redirect without a valid Location`);
-    else if (!vercelLogin(location) && !upgrade) add(`${status} redirect to ${location.origin}${location.pathname} (only https://vercel.com or an https upgrade of the same URL is allowed)`);
+    const location = String(headers.location || '');
+    // Plain http may only upgrade to exactly the same URL over https.
+    const upgrade = request.variant === 'GET plain http' && location === `https://${target.host}${target.pathname}${target.search}`;
+    if (!upgrade) {
+      const problem = loginRedirectProblem(headers.location, url);
+      if (problem) add(`${status} ${problem}`);
+    }
   } else if (special && mode === 'protected' && request.variant === 'GET') {
     add(`${status} for ${request.path}; it must redirect to the Vercel login`);
   } else if (!(mode === 'deleted' ? DELETED_STATUSES : REFUSAL_STATUSES).includes(status)) {
     add(`${status} is not a refusal${status === 206 ? ' (partial content served)' : status === 304 ? ' (cached content confirmed)' : status === 404 ? ' (routing reached the files: unprotected)' : ''}`);
-  }
-  if (special && mode === 'protected' && request.variant === 'GET' && REDIRECTS.includes(status)) {
-    try { if (!vercelLogin(new URL(String(headers.location), url))) add(`${request.path} must redirect to the Vercel login`); } catch { /* already reported */ }
   }
   for (const cookie of [headers['set-cookie'] || []].flat()) {
     const name = String(cookie).split('=')[0].trim();

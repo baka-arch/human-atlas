@@ -13,7 +13,7 @@ import {dirname, join} from 'node:path';
 import zlib from 'node:zlib';
 import {WebCandidateError} from './web-candidate.mjs';
 import {inventory} from './web-candidate-package.mjs';
-import {ALLOWED_COOKIES, SPECIAL_PATHS, VARIANTS, VARIANT_PATHS, httpRequest, parseOrigins, plan, sweep} from './web-candidate-sweep.mjs';
+import {ALLOWED_COOKIES, LOGIN_POLICY, SPECIAL_PATHS, VARIANTS, VARIANT_PATHS, httpRequest, loginRedirectProblem, parseOrigins, plan, sweep} from './web-candidate-sweep.mjs';
 
 const root = spawnSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).stdout.trim();
 const cases = [];
@@ -42,6 +42,48 @@ assert.equal(run.status, 1); assert.match(run.stderr, /bare https origin/);
 run = cli(['sweep-sentinel', '--insecure']);
 assert.equal(run.status, 1); assert.match(run.stderr, /takes no flags/);
 ok('command line: sweep refuses missing, http and flag-like origins before any request');
+
+// ---- Login destination policy (unit) ------------------------------------------------------------------------------
+assert.deepEqual(LOGIN_POLICY, {protocol: 'https:', host: 'vercel.com', paths: ['/login', '/sso-api']});
+const swept = 'https://candidate.example/_src';
+for (const good of ['https://vercel.com/login', 'https://vercel.com/login?next=%2F_src', 'https://vercel.com/login?next=/_src&x=1',
+  'https://vercel.com/sso-api?url=https%3A%2F%2Fcandidate.example%2F_src&type=urlencoded'])
+  assert.equal(loginRedirectProblem(good, swept), null, 'accepted login destination ' + good);
+const badLocations = [
+  ['a vercel.com subdomain', 'https://evil.vercel.com/login', /not https:\/\/vercel\.com/],
+  ['www.vercel.com', 'https://www.vercel.com/login', /not https:\/\/vercel\.com/],
+  ['a dashboard or other vercel.com path', 'https://vercel.com/dashboard', /not a login path/],
+  ['the vercel.com root', 'https://vercel.com/', /not a login path/],
+  ['a path that normalizes away from login', 'https://vercel.com/login/../dashboard', /not a login path/],
+  ['a similar path prefix', 'https://vercel.com/login-evil', /not a login path/],
+  ['vercel.app', 'https://vercel.app/login', /not https:\/\/vercel\.com/],
+  ['a trailing-dot host', 'https://vercel.com./login', /not https:\/\/vercel\.com/],
+  ['a look-alike host', 'https://vercel.com.evil.example/login', /not https:\/\/vercel\.com/],
+  ['a look-alike prefix host', 'https://vercel.community/login', /not https:\/\/vercel\.com/],
+  ['userinfo that names vercel.com', 'https://vercel.com@evil.example/login', /not https:\/\/vercel\.com/],
+  ['credentials on vercel.com', 'https://user:pw@vercel.com/login', /not https:\/\/vercel\.com/],
+  ['a port', 'https://vercel.com:8443/login', /not https:\/\/vercel\.com/],
+  ['http', 'http://vercel.com/login', /not https:\/\/vercel\.com/],
+  ['a protocol-relative URL', '//evil.example/login', /not https:\/\/vercel\.com/],
+  ['a relative path on the swept host', '/login', /not https:\/\/vercel\.com/],
+  ['a fragment', 'https://vercel.com/login#x', /not https:\/\/vercel\.com/],
+  ['a backslash', 'https://vercel.com\\@evil.example/login', /backslash/],
+  ['whitespace', 'https://vercel.com/login ', /whitespace/],
+  ['a newline', 'https://vercel.com/login\nSet-Cookie: x=1', /whitespace/],
+  ['non-ASCII look-alike characters', 'https://vercel.com/logi\u0578', /non-ASCII/],
+  ['a javascript URL', 'javascript:alert(1)', /not https:\/\/vercel\.com/],
+  ['an absolute continuation URL on another host', 'https://vercel.com/login?next=https%3A%2F%2Fevil.example%2F', /names evil\.example, not candidate\.example/],
+  ['a continuation URL on another vercel.app deployment', 'https://vercel.com/sso-api?url=https%3A%2F%2Fother.vercel.app%2F', /names other\.vercel\.app/],
+  ['a protocol-relative continuation URL', 'https://vercel.com/login?next=//evil.example', /not a valid URL/],
+  ['an http continuation URL', 'https://vercel.com/login?next=http%3A%2F%2Fcandidate.example%2F', /not https/],
+];
+for (const [label, location, pattern] of badLocations) {
+  const problem = loginRedirectProblem(location, swept);
+  assert.ok(problem && pattern.test(problem), `${label}: expected ${pattern}, got ${problem}`);
+  ok('login policy refuses ' + label);
+}
+for (const empty of [undefined, '', null]) assert.match(loginRedirectProblem(empty, swept), /without a Location/);
+ok('login policy refuses a missing Location');
 
 // ---- Fixture candidate output ---------------------------------------------------------------------------------------
 const work = mkdtempSync(join(tmpdir(), 'atlas-web-sweep-test-'));
@@ -146,7 +188,12 @@ try {
     ['a redirect to a foreign host', info => info.path === '/index.html' && info.scheme !== 'http' ? {status: 302, headers: {location: 'https://evil.example/login'}} : null, /redirect to https:\/\/evil\.example/],
     ['a redirect to a look-alike host', info => info.path === '/' && info.scheme !== 'http' ? {status: 307, headers: {location: 'https://vercel.com.evil.example/'}} : null, /redirect to https:\/\/vercel\.com\.evil\.example/],
     ['a redirect to the login over http', info => info.path === '/sw.js' && info.scheme !== 'http' ? {status: 302, headers: {location: 'http://vercel.com/login'}} : null, /redirect to http:\/\/vercel\.com/],
-    ['a redirect without a Location', info => info.path === '/' && info.scheme !== 'http' ? {status: 302} : null, /redirect without a valid Location/],
+    ['a redirect to another vercel.com host', info => info.path === '/' && info.scheme !== 'http' ? {status: 302, headers: {location: 'https://evil.vercel.com/login'}} : null, /redirect to https:\/\/evil\.vercel\.com/],
+    ['a redirect to a vercel.com page that is not a login', info => info.path === '/index.html' && info.scheme !== 'http' ? {status: 302, headers: {location: 'https://vercel.com/dashboard'}} : null, /not a login path/],
+    ['a login redirect that continues to another host', info => info.path === '/sw.js' && info.scheme !== 'http' ? {status: 302, headers: {location: 'https://vercel.com/login?next=https%3A%2F%2Fevil.example%2F'}} : null, /names evil\.example/],
+    ['/_src redirecting to a vercel.com subdomain', info => info.path === '/_src' && info.scheme !== 'http' ? {status: 302, headers: {location: 'https://docs.vercel.com/login'}} : null, /redirect to https:\/\/docs\.vercel\.com/],
+    ['a plain http redirect to the login instead of an https upgrade', info => info.scheme === 'http' && info.path === '/' ? {status: 301, headers: {location: 'https://candidate.example/other'}} : null, /redirect to https:\/\/candidate\.example\/other/],
+    ['a redirect without a Location', info => info.path === '/' && info.scheme !== 'http' ? {status: 302} : null, /redirect without a Location/],
     ['a bypass header that is honoured', info => info.headers['x-vercel-protection-bypass'] && info.scheme !== 'http' ? {status: 200, body: page} : null, /200 is not a refusal/],
     ['a bypass query that is honoured', info => info.path.includes('x-vercel-protection-bypass=') && info.scheme !== 'http' ? {status: 200} : null, /200 is not a refusal/],
     ['an empty share link that is honoured', info => info.path.includes('_vercel_share=') && info.scheme !== 'http' ? {status: 200} : null, /200 is not a refusal/],

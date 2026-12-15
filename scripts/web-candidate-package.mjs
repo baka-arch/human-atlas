@@ -233,12 +233,12 @@ export function viteBuild(root, env) {
 export const VALIDATORS = [['scripts/validate-release-models.mjs'], ['scripts/validate-content-sources.mjs', '--built'], ['scripts/validate-licenses.mjs', '--built']];
 
 // A fresh build of exactly the verified inputs, validated, with the inputs re-checked afterwards.
-function buildAndValidate(root, env, builder, before) {
+function buildAndValidate(root, env, builder, before, {validators = true} = {}) {
   rmSync(join(root, 'dist'), {recursive: true, force: true});
   builder(root, env);
   if (!existsSync(join(root, 'dist/index.html'))) fail('the build produced no dist/index.html');
   const output = validateOutput(join(root, 'dist'), root);
-  for (const args of VALIDATORS) runNode(root, env, args, args.join(' '));
+  if (validators) for (const args of VALIDATORS) runNode(root, env, args, args.join(' '));
   const after = checkInputs(root, env);
   if (after.head !== before.head || after.installed.modules.sha256 !== before.modules.sha256) fail('HEAD or node_modules changed during the build');
   return output;
@@ -268,59 +268,161 @@ const sameApproval = (a, b) => JSON.stringify(a, Object.keys(a || {}).sort()) ==
 
 // ---- package ----------------------------------------------------------------------------------------------------
 
-export function packageCandidate({root = repositoryRoot(), env = process.env, now = Date.now(), builder = viteBuild} = {}) {
+// Approval expiry and fetch freshness are judged against the clock at each decision point, never against one time
+// captured at the start: a build can take minutes, and an approval that expires (or a main ref that goes stale)
+// while it runs must not be packaged. `clock` returns milliseconds since the epoch; tests inject a controllable one.
+const sameApprovedInputs = (a, b) => a.head === b.head && a.approvalCommit === b.approvalCommit && sameApproval(a.approval, b.approval) &&
+  a.lockfileSha256 === b.lockfileSha256 && a.modules?.sha256 === b.modules?.sha256;
+
+export function packageCandidate({root = repositoryRoot(), env = process.env, clock = Date.now, builder = viteBuild} = {}) {
   // Nothing is built, staged or recorded unless the exact commit is approved now (W1 verify, fail closed).
   rmSync(join(root, PACKAGE_DIR), {recursive: true, force: true});
-  const approved = verify({root, env, now});
+  const approved = verify({root, env, now: clock()});
+  rmSync(join(root, recordPath(approved.head)), {force: true});
   runNode(root, env, ['scripts/validate-provenance.mjs', '--release'], 'strict content provenance (validate-provenance.mjs --release)');
   const output = buildAndValidate(root, env, builder, approved);
   const account = checkSize(accounting(output.entries));
-  const again = verify({root, env, now});
-  if (again.head !== approved.head || !sameApproval(again.approval, approved.approval)) fail('the approval changed while packaging; run fetch and package again');
+  // Second decision point, after the build: the approval must still be valid and unchanged at the actual time.
+  const afterBuild = verify({root, env, now: clock()});
+  if (!sameApprovedInputs(approved, afterBuild)) fail('the approval or inputs changed while packaging; run fetch and package again');
 
-  stage(join(root, 'dist'), join(root, OUTPUT_DIR), output.entries);
-  const manifest = {schema: 'atlas-web-candidate-manifest/1', commit: approved.head, outputDir: OUTPUT_DIR, config: {path: 'config.json', bytes: Buffer.byteLength(CONFIG_TEXT), sha256: sha('sha256', CONFIG_TEXT)},
-    swRelease: output.swRelease, modelDir: output.modelDir, shell: output.shell, files: output.entries, accounting: account};
-  writeJson(join(root, MANIFEST), manifest);
-  const manifestSha256 = sha('sha256', readFileSync(join(root, MANIFEST)));
+  try {
+    stage(join(root, 'dist'), join(root, OUTPUT_DIR), output.entries);
+    const manifest = {schema: 'atlas-web-candidate-manifest/1', commit: approved.head, outputDir: OUTPUT_DIR, config: {path: 'config.json', bytes: Buffer.byteLength(CONFIG_TEXT), sha256: sha('sha256', CONFIG_TEXT)},
+      swRelease: output.swRelease, modelDir: output.modelDir, shell: output.shell, files: output.entries, accounting: account};
+    writeJson(join(root, MANIFEST), manifest);
+    const manifestSha256 = sha('sha256', readFileSync(join(root, MANIFEST)));
 
-  // The shape rehearsal (if run in this clone) must have measured the same layout.
-  let shape = null;
-  if (existsSync(join(root, SENTINEL_RECORD))) {
-    const sentinel = readJson(join(root, SENTINEL_RECORD), 'the sentinel record');
-    shape = {sentinelCommit: sentinel.commit, sameLayout: sentinel.commit === approved.head && JSON.stringify(sentinel.realLayout) === JSON.stringify(layout(output.entries))};
+    // The shape rehearsal (if run in this clone) must have measured the same layout.
+    let shape = null;
+    if (existsSync(join(root, SENTINEL_RECORD))) {
+      const sentinel = readJson(join(root, SENTINEL_RECORD), 'the sentinel record');
+      shape = {sentinelCommit: sentinel.commit, sameLayout: sentinel.commit === approved.head && JSON.stringify(sentinel.realLayout) === JSON.stringify(layout(output.entries))};
+    }
+    const vite = JSON.parse(readFileSync(join(root, 'node_modules/vite/package.json'), 'utf8')).version;
+
+    // Third decision point, immediately before the record is written: the record's `packagedAt` is this time.
+    const finalNow = clock();
+    const last = verify({root, env, now: finalNow});
+    if (!sameApprovedInputs(approved, last)) fail('the approval or inputs changed while packaging; run fetch and package again');
+    const record = {
+      schema: 'atlas-web-candidate-record/1', status: RECORD_STATUS,
+      commit: approved.head, approvalCommit: approved.approvalCommit, approval: approved.approval,
+      lockfileSha256: approved.lockfileSha256, modules: approved.modules,
+      checks: RECORD_CHECKS,
+      build: {node: process.version, vite, environment: Object.keys(cleanEnv(env))},
+      output: {dir: OUTPUT_DIR, manifest: MANIFEST, manifestSha256, configSha256: manifest.config.sha256, headers: HEADERS, swRelease: output.swRelease, modelDir: output.modelDir},
+      accounting: account, shapeRehearsal: shape,
+      packagedAt: new Date(finalNow).toISOString(),
+      deleteBy: approved.approval.expiresOn, deleteByRule: DELETE_BY_RULE,
+      deployment: null, sweeps: [], acceptance: 'pending',
+    };
+    writeJson(join(root, recordPath(approved.head)), record);
+    return {record, manifest};
+  } catch (error) {
+    // A failed finalization leaves nothing that a later step could mistake for a package.
+    rmSync(join(root, PACKAGE_DIR), {recursive: true, force: true});
+    rmSync(join(root, recordPath(approved.head)), {force: true});
+    throw error;
   }
-  const vite = JSON.parse(readFileSync(join(root, 'node_modules/vite/package.json'), 'utf8')).version;
-  const record = {
-    schema: 'atlas-web-candidate-record/1', status: 'packaged; not deployed (W3 and W4 pending); not a web release',
-    commit: approved.head, approvalCommit: approved.approvalCommit, approval: approved.approval,
-    lockfileSha256: approved.lockfileSha256, modules: approved.modules,
-    checks: ['web-candidate verify (before and after the build)', 'validate-provenance.mjs --release', 'output validation (scripts/web-candidate-package.mjs)', ...VALIDATORS.map(args => args.join(' '))],
-    build: {node: process.version, vite, environment: Object.keys(cleanEnv(env))},
-    output: {dir: OUTPUT_DIR, manifest: MANIFEST, manifestSha256, configSha256: manifest.config.sha256, headers: HEADERS, swRelease: output.swRelease, modelDir: output.modelDir},
-    accounting: account, shapeRehearsal: shape,
-    packagedAt: new Date(now).toISOString(),
-    deleteBy: approved.approval.expiresOn, deleteByRule: `earlier of acceptance and expiresOn (at most ${MAX_LIFETIME_DAYS} days); expiry is not revocation (design section 11)`,
-    deployment: null, sweeps: [], acceptance: 'pending',
-  };
-  writeJson(join(root, recordPath(approved.head)), record);
-  return {record, manifest};
 }
+
+const RECORD_STATUS = 'packaged; not deployed (W3 and W4 pending); not a web release';
+const RECORD_CHECKS = ['web-candidate verify (before the build, after it and before the record)', 'validate-provenance.mjs --release', 'output validation (scripts/web-candidate-package.mjs)', ...VALIDATORS.map(args => args.join(' '))];
+const DELETE_BY_RULE = `earlier of acceptance and expiresOn (at most ${MAX_LIFETIME_DAYS} days); expiry is not revocation (design section 11)`;
 
 // ---- check-package ----------------------------------------------------------------------------------------------
 
-// Re-checks everything a later deploy relies on: still approved now, same inputs, same approval entry, and the
-// staged directory holding exactly the manifest's bytes and the fixed config.
-export function checkPackage({root = repositoryRoot(), env = process.env, now = Date.now()} = {}) {
-  const approved = verify({root, env, now});
-  const record = readJson(join(root, recordPath(approved.head)), `the candidate record for ${approved.head.slice(0, 12)} (run package first)`);
+// Local trust boundary (design section 5, "out of scope": whoever controls the checkout can bypass local checks).
+// Everything under .web-candidate/ (record, manifest, staged files, the install and fetch records) is plain local
+// files with no signature, so check-package never trusts one of them because another says so: a record, manifest
+// and staged tree that were edited together are internally consistent by construction. Instead each is re-derived
+// from independent roots: the commit's own tracked files (public/, build/worker.js, LICENSE), the approval on
+// main at the actual time, the lockfile and node_modules digest, the fixed config text, strict schemas and
+// recomputed accounting, and finally a fresh rebuild of the same commit whose every file must equal the staged
+// bytes (the build is deterministic: two clean builds of one commit are byte-identical). What it cannot detect is
+// an attacker who can also rewrite this script, node_modules together with its recorded digest, or the git
+// objects; that attacker can bypass every local check, as for the Android gate.
+const exactKeys = (value, keys, what) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail(`${what} must be an object`);
+  if (Object.keys(value).sort().join(',') !== [...keys].sort().join(',')) fail(`${what} must have exactly ${[...keys].sort().join(', ')}`);
+};
+const isHash = (value, length) => typeof value === 'string' && new RegExp(`^[0-9a-f]{${length}}$`).test(value);
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function checkManifestShape(manifest, commit) {
+  exactKeys(manifest, ['schema', 'commit', 'outputDir', 'config', 'swRelease', 'modelDir', 'shell', 'files', 'accounting'], 'the package manifest');
+  if (manifest.schema !== 'atlas-web-candidate-manifest/1') fail('the package manifest has an unknown schema');
+  if (manifest.commit !== commit) fail('the package manifest is for another commit');
+  if (manifest.outputDir !== OUTPUT_DIR) fail('the package manifest names another output directory');
+  exactKeys(manifest.config, ['path', 'bytes', 'sha256'], 'manifest.config');
+  if (manifest.config.path !== 'config.json' || manifest.config.bytes !== Buffer.byteLength(CONFIG_TEXT) || manifest.config.sha256 !== sha('sha256', CONFIG_TEXT)) fail('the manifest describes a config.json other than the fixed header-only configuration');
+  if (!Array.isArray(manifest.files) || !manifest.files.length) fail('the package manifest lists no files');
+  let previous = '';
+  for (const entry of manifest.files) {
+    exactKeys(entry, ['path', 'bytes', 'sha1', 'sha256'], 'a manifest file entry');
+    if (typeof entry.path !== 'string' || !SAFE_PATH.test(entry.path) || entry.path <= previous) fail(`manifest file ${JSON.stringify(entry.path)} is malformed, repeated or out of order`);
+    if (!Number.isSafeInteger(entry.bytes) || entry.bytes < 0 || !isHash(entry.sha1, 40) || !isHash(entry.sha256, 64)) fail(`manifest file ${entry.path} has a malformed size or hash`);
+    previous = entry.path;
+  }
+}
+
+function checkRecordShape(record, approved, clockNow) {
+  exactKeys(record, ['schema', 'status', 'commit', 'approvalCommit', 'approval', 'lockfileSha256', 'modules', 'checks', 'build', 'output', 'accounting', 'shapeRehearsal', 'packagedAt', 'deleteBy', 'deleteByRule', 'deployment', 'sweeps', 'acceptance'], 'the candidate record');
   if (record.schema !== 'atlas-web-candidate-record/1' || record.commit !== approved.head) fail('the candidate record is for another commit or malformed');
+  if (record.status !== RECORD_STATUS) fail('the candidate record status is not "packaged; not deployed" (W2 packages only)');
+  if (!isHash(record.approvalCommit, 40)) fail('the candidate record names no approval commit');
   if (!sameApproval(record.approval, approved.approval)) fail('the approval on main differs from the one this package was built under (stale approval); package again');
-  if (record.lockfileSha256 !== approved.lockfileSha256 || record.modules?.sha256 !== approved.modules.sha256) fail('the dependencies differ from those the package was built with');
-  if (!existsSync(join(root, MANIFEST)) || sha('sha256', readFileSync(join(root, MANIFEST))) !== record.output?.manifestSha256) fail('the package manifest is missing or changed after packaging');
+  if (record.lockfileSha256 !== approved.lockfileSha256 || !sameJson(record.modules, approved.modules)) fail('the dependencies differ from those the package was built with');
+  if (!sameJson(record.checks, RECORD_CHECKS)) fail('the candidate record lists other checks than package runs');
+  exactKeys(record.build, ['node', 'vite', 'environment'], 'record.build');
+  if (!sameJson(record.build.environment, ['PATH', 'HOME'])) fail('the candidate record was built with another environment');
+  const packaged = Date.parse(record.packagedAt);
+  if (typeof record.packagedAt !== 'string' || !Number.isFinite(packaged) || new Date(packaged).toISOString() !== record.packagedAt) fail('the candidate record has no valid packagedAt time');
+  if (packaged > clockNow + 60e3) fail('the candidate record was packaged in the future');
+  if (packaged < Date.parse(approved.approval.approvedOn + 'T00:00:00Z') || packaged >= Date.parse(approved.approval.expiresOn + 'T00:00:00Z')) fail('the candidate record was packaged outside the approval lifetime');
+  if (record.deleteBy !== approved.approval.expiresOn || record.deleteByRule !== DELETE_BY_RULE) fail('the candidate record deleteBy differs from the approval expiry');
+  if (record.deployment !== null || record.acceptance !== 'pending') fail('the candidate record shows a deployment or acceptance; W2 packages are not deployed');
+  if (!Array.isArray(record.sweeps)) fail('the candidate record sweeps must be a list');
+  exactKeys(record.output, ['dir', 'manifest', 'manifestSha256', 'configSha256', 'headers', 'swRelease', 'modelDir'], 'record.output');
+  if (record.output.dir !== OUTPUT_DIR || record.output.manifest !== MANIFEST || !sameJson(record.output.headers, HEADERS)) fail('the candidate record names another output location or headers');
+}
+
+// Re-checks everything a later deploy relies on. `clock` is read at each decision point (see packageCandidate);
+// `builder` is injectable so tests can replace the real build. The rebuild removes and recreates dist/ only.
+export function checkPackage({root = repositoryRoot(), env = process.env, clock = Date.now, builder = viteBuild} = {}) {
+  const approved = verify({root, env, now: clock()});
+  const record = readJson(join(root, recordPath(approved.head)), `the candidate record for ${approved.head.slice(0, 12)} (run package first)`);
+  checkRecordShape(record, approved, clock());
+  if (!existsSync(join(root, MANIFEST)) || sha('sha256', readFileSync(join(root, MANIFEST))) !== record.output.manifestSha256) fail('the package manifest is missing or changed after packaging');
   const manifest = readJson(join(root, MANIFEST), 'the package manifest');
-  if (manifest.commit !== approved.head) fail('the package manifest is for another commit');
-  return {record, manifest, ...checkStaged(root, OUTPUT_DIR, manifest.files)};
+  checkManifestShape(manifest, approved.head);
+  if (manifest.config.sha256 !== record.output.configSha256 || manifest.swRelease !== record.output.swRelease || manifest.modelDir !== record.output.modelDir) fail('the manifest and the candidate record disagree');
+
+  // 1. The staged tree is exactly the manifest.
+  const staged = checkStaged(root, OUTPUT_DIR, manifest.files);
+  // 2. The staged tree is independently valid for this commit (public files, licences, worker hashes, models,
+  //    closed file list, content scans), whatever the manifest says.
+  const valid = validateOutput(join(root, OUTPUT_DIR, 'static'), root);
+  if (!sameJson(valid.entries, manifest.files) || valid.swRelease !== manifest.swRelease || valid.modelDir !== manifest.modelDir || !sameJson(valid.shell, manifest.shell))
+    fail('the manifest describes other files than the staged output holds');
+  // 3. The size accounting is recomputed, not read back.
+  const account = accounting(valid.entries);
+  if (!sameJson(account, manifest.accounting) || !sameJson(account, record.accounting)) fail('the recorded size accounting differs from the staged files');
+  checkSize(account);
+  // 4. A fresh build of this commit reproduces every staged file, so a staged, manifest and record set that were
+  //    edited together still fails.
+  const rebuilt = buildAndValidate(root, env, builder, approved, {validators: false});
+  if (!sameJson(rebuilt.entries, valid.entries)) {
+    const have = new Map(valid.entries.map(entry => [entry.path, entry.sha256]));
+    const diff = rebuilt.entries.filter(entry => have.get(entry.path) !== entry.sha256).map(entry => entry.path)
+      .concat(valid.entries.filter(entry => !rebuilt.entries.some(other => other.path === entry.path)).map(entry => entry.path));
+    fail('the staged output differs from a fresh build of this commit:\n' + diff.slice(0, 10).map(path => '  ' + path).join('\n'));
+  }
+  // Last decision point: still approved and fresh after the (slow) rebuild.
+  const last = verify({root, env, now: clock()});
+  if (!sameApprovedInputs(approved, last)) fail('the approval or inputs changed while checking the package; run fetch and check-package again');
+  return {record, manifest, files: staged.files};
 }
 
 function checkStaged(root, outputDir, files) {
@@ -357,7 +459,7 @@ export function layout(entries) {
 }
 
 // No approval is needed: nothing of the application's content leaves the build; only its layout does.
-export function shapeCopy({root = repositoryRoot(), env = process.env, builder = viteBuild, randomBytes = cryptoRandomBytes, now = Date.now()} = {}) {
+export function shapeCopy({root = repositoryRoot(), env = process.env, builder = viteBuild, randomBytes = cryptoRandomBytes, clock = Date.now} = {}) {
   rmSync(join(root, SENTINEL_DIR), {recursive: true, force: true});
   const inputs = checkInputs(root, env);
   const output = buildAndValidate(root, env, builder, {head: inputs.head, modules: inputs.installed.modules});
@@ -389,7 +491,7 @@ export function shapeCopy({root = repositoryRoot(), env = process.env, builder =
   if (JSON.stringify(layout(shaped)) !== JSON.stringify(real)) fail('the shape copy does not reproduce the output layout');
   const realHashes = new Set(output.entries.map(entry => entry.sha256));
   if (shaped.some(entry => entry.bytes > 0 && realHashes.has(entry.sha256))) fail('the shape copy contains real content');
-  const record = {schema: 'atlas-web-candidate-sentinel/1', commit: inputs.head, createdAt: new Date(now).toISOString(), nonce,
+  const record = {schema: 'atlas-web-candidate-sentinel/1', commit: inputs.head, createdAt: new Date(clock()).toISOString(), nonce,
     outputDir: SENTINEL_OUTPUT_DIR, extraPaths: SENTINEL_EXTRA, files, realLayout: real,
     realAccounting: accounting(output.entries), shapeAccounting: accounting(files)};
   writeJson(join(root, SENTINEL_RECORD), record);
