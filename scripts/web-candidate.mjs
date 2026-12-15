@@ -1,5 +1,5 @@
-// Private web candidate authorization, step W1, and command entry for step W2 (docs/release/WEB-CANDIDATE-DESIGN.md,
-// RELEASE.md section 2a).
+// Private web candidate authorization, step W1, and command entry for steps W2 and W3
+// (docs/release/WEB-CANDIDATE-DESIGN.md, RELEASE.md section 2a).
 //
 //   node scripts/web-candidate.mjs install   check the source, then npm ci --ignore-scripts from the lockfile and
 //                                            record a digest of the installed node_modules for HEAD
@@ -8,9 +8,11 @@
 //   node scripts/web-candidate.mjs verify    exit 1 unless HEAD is approved as a private web preview candidate now
 //   package, check-package, shape, sweep <origin>..., sweep-sentinel <origin>...
 //                                            W2, in scripts/web-candidate-package.mjs and scripts/web-candidate-sweep.mjs
+//   preflight, anchor, sentinel, sentinel-confirm, deploy, postflight, delete, audit, device-cleanup
+//                                            W3, in scripts/web-candidate-deploy.mjs (maintainer on BAKA only; refuses
+//                                            to run until the Vercel API schema is pinned from real responses)
 //
-// There is no preflight, anchor, deploy, postflight, delete or audit command (steps W3 and W4), and nothing here
-// calls Vercel's API or CLI. A web candidate is never a public release: this script never reads or changes
+// This file itself never calls Vercel's API or CLI. A web candidate is never a public release: this script never reads or changes
 // RELEASE-AUTHORIZATION.json or RELEASE-CANDIDATES.json, and its approval never satisfies the public web, android
 // or ios targets, a Vercel public build (build:release, build:vercel) or the Android candidate gate.
 //
@@ -47,7 +49,9 @@ const IGNORED_ALLOWED_ANYWHERE = /(^|\/)__pycache__\/$|^tsconfig\.tsbuildinfo$/;
 // Build settings that change what the web bundle contains. Candidates are built without any of them.
 const FORBIDDEN_ENV = /^(ATLAS_|VITE_)/;
 export const STATE = '.web-candidate';
-export const COMMANDS = ['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel'];
+export const COMMANDS = ['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel',
+  'preflight', 'anchor', 'sentinel', 'sentinel-confirm', 'deploy', 'postflight', 'delete', 'audit', 'device-cleanup'];
+export const W3_COMMANDS = COMMANDS.slice(8);
 const INSTALL = STATE + '/install.json';
 const FETCH = STATE + '/fetch.json';
 
@@ -267,11 +271,13 @@ export function repositoryRoot(cwd = process.cwd()) {
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [command, ...extra] = process.argv.slice(2);
   // No flags, no options: nothing on the command line can widen or skip a check. Only the two sweep commands take
-  // arguments, and only bare https origins (checked by parseOrigins). There is no deploy command (W3, W4).
+  // arguments, and only bare https origins (checked by parseOrigins). The W3 commands take none: the target project
+  // comes from the untracked .web-candidate/vercel/target.json and every deploy is confirmed by typing.
   const SWEEPS = ['sweep', 'sweep-sentinel'];
   if (!COMMANDS.includes(command) || (extra.length && !SWEEPS.includes(command)) || (SWEEPS.includes(command) && !extra.length)) {
     console.error('Usage: node scripts/web-candidate.mjs <install|fetch|verify|package|check-package|shape> (no other arguments)\n' +
-      '       node scripts/web-candidate.mjs <sweep|sweep-sentinel> https://<host> [https://<host> ...]\nThere is no deploy command.');
+      '       node scripts/web-candidate.mjs <sweep|sweep-sentinel> https://<host> [https://<host> ...]\n' +
+      '       node scripts/web-candidate.mjs <preflight|anchor|sentinel|sentinel-confirm|deploy|postflight|delete|audit|device-cleanup> (maintainer on BAKA)');
     process.exit(2);
   }
   const refused = error => {
@@ -289,6 +295,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     } else if (command === 'verify') {
       const r = verify();
       console.log(`Private web candidate approved: ${r.head} for a protected ${r.approval.environment} by ${r.approval.approvedBy} on ${r.approval.approvedOn}, expires ${r.approval.expiresOn}; approval in ${r.approvalCommit.slice(0, 12)}. Not a web release.`);
+    } else if (W3_COMMANDS.includes(command)) {
+      import('./web-candidate-deploy.mjs').then(({runDeployCommand}) => runDeployCommand(command))
+        .then(passed => { if (!passed) process.exit(1); }, refused);
     } else {
       // W2 packaging and sweep live in their own modules, which import this one: load them after this module has
       // finished evaluating (no top-level await, which would deadlock on the cycle).

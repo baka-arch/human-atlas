@@ -425,7 +425,7 @@ export function checkPackage({root = repositoryRoot(), env = process.env, clock 
   return {record, manifest, files: staged.files};
 }
 
-function checkStaged(root, outputDir, files) {
+export function checkStaged(root, outputDir, files) {
   const output = join(root, outputDir);
   if (!existsSync(output) || !lstatSync(output).isDirectory()) fail(`${outputDir} is missing`);
   const top = readdirSync(output).sort();

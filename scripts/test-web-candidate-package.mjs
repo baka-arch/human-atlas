@@ -32,7 +32,7 @@ const authorization = JSON.parse(read('RELEASE-AUTHORIZATION.json'));
 for (const target of ['web', 'android', 'ios']) assert.equal(authorization.targets[target].status, 'blocked', target + ' stays blocked');
 for (const [name, command] of Object.entries(JSON.parse(read('package.json')).scripts))
   assert.doesNotMatch(command, /web-candidate|vercel\s|--prebuilt/, `package.json ${name}: W2 adds no web candidate deployment command`);
-assert.deepEqual(COMMANDS, ['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel'], 'no deploy, preflight, anchor, sentinel deploy or delete command (W3)');
+assert.deepEqual(COMMANDS.slice(0, 8), ['install', 'fetch', 'verify', 'package', 'check-package', 'shape', 'sweep', 'sweep-sentinel'], 'W1 and W2 commands unchanged (W3 commands follow, in scripts/web-candidate-deploy.mjs)');
 for (const file of ['scripts/web-candidate.mjs', 'scripts/web-candidate-package.mjs', 'scripts/web-candidate-sweep.mjs']) {
   const source = read(file);
   assert.doesNotMatch(source, /spawnSync\('(vercel|npx|npm)'.*deploy|['"]vercel['"]\s*,|api\.vercel\.com|--prebuilt|'--prod'|fetch\(/, file + ': never runs the Vercel CLI, calls its API or deploys');
@@ -48,9 +48,11 @@ ok('static: no approvals, public targets blocked, no deployment command or Verce
 
 // Command line: no flags; sweeps take only bare https origins (checked before anything is read).
 const cli = args => spawnSync(process.execPath, ['scripts/web-candidate.mjs', ...args], {cwd: root, encoding: 'utf8'});
-for (const args of [['deploy'], ['package', '--force'], ['package', 'extra'], ['check-package', '--prod'], ['shape', '-y'], ['sweep'], ['preflight'], ['anchor'], ['delete', 'x'], ['--prebuilt']])
+for (const args of [['deploy', '--prod'], ['package', '--force'], ['package', 'extra'], ['check-package', '--prod'], ['shape', '-y'], ['sweep'], ['preflight', 'x'], ['anchor', '--prod'], ['delete', 'x'], ['promote'], ['--prebuilt']])
   assert.equal(cli(args).status, 2, 'refused command line: ' + args.join(' '));
-ok('command line: deploy, preflight, anchor, delete and every flag are refused (exit 2)');
+// The W3 commands exist (scripts/test-web-candidate-deploy.mjs) but refuse while the Vercel schema is unpinned.
+for (const command of ['deploy', 'preflight', 'anchor', 'delete']) assert.equal(cli([command]).status, 1, 'W3 command refuses: ' + command);
+ok('command line: every flag, extra argument and unknown command is refused (exit 2); W3 commands refuse while unpinned (exit 1)');
 
 // ---- Size accounting (unit) ----------------------------------------------------------------------------------------
 const entry = (path, bytes, id) => ({path, bytes, sha1: String(id).padStart(40, '0'), sha256: String(id).padStart(64, '0')});
