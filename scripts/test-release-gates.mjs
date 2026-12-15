@@ -64,7 +64,10 @@ try{
   assert.equal(pkg['build:vercel'],'npm run build:release');
   assert.ok(gated(pkg['android:release'],'android'),'android:release must run both gates before building');
   for(const [name,command] of Object.entries(pkg))
-    assert.ok(!/web-candidate|vercel\s|--prebuilt/.test(command),name+': no web candidate deployment command exists yet (W2 to W4 pending)');
+    assert.ok(!/web-candidate|vercel\s|--prebuilt/.test(command),name+': no web candidate deployment command exists yet (W3 and W4 pending)');
+  // W2 packages and sweeps only: no deploy, preflight, anchor or delete command, and no Vercel API or CLI call.
+  for(const file of ['scripts/web-candidate.mjs','scripts/web-candidate-package.mjs','scripts/web-candidate-sweep.mjs'])
+    assert.doesNotMatch(readFileSync(file,'utf8'),/api\.vercel\.com|--prebuilt|'--prod'|['"]vercel['"]\s*,|'(deploy|preflight|anchor|delete|postflight)'/,file+': no web candidate deployment path (W3 and W4 pending)');
   assert.doesNotMatch(pkg['build:release'],/WEB-CANDIDATES|web-candidate/,'the public web build never reads the web candidate ledger');
   for(const name of ['build','android:sync','android:debug'])assert.ok(!/validate-(provenance|release-authorization)/.test(pkg[name]),name+' stays a private engineering command');
   const vercel=JSON.parse(readFileSync('vercel.json','utf8'));
