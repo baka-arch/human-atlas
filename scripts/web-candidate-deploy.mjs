@@ -404,7 +404,8 @@ async function cleanupUnreported(ctx, meta) {
 
 async function cliDeploy(ctx, kind, dir, meta) {
   ctx.cli.version();
-  const outcome = ctx.cli.deploy(kind, {dir, projectId: ctx.target.projectId, teamId: ctx.target.teamId, meta}, ctx.root);
+  // The CLI runs inside the staged directory, so nothing it writes can land at the repository root.
+  const outcome = ctx.cli.deploy(kind, {dir, projectId: ctx.target.projectId, teamId: ctx.target.teamId, meta}, dir);
   audit(ctx.root, {event: 'cli-deploy', kind, meta, status: outcome.status, url: outcome.url}, ctx.redact);
   if (!outcome.url) {
     const strays = await cleanupUnreported(ctx, meta);

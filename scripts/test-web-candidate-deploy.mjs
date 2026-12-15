@@ -27,8 +27,9 @@ const cases = [];
 const ok = label => cases.push(label);
 const clone = value => JSON.parse(JSON.stringify(value));
 const sha = (algorithm, data) => createHash(algorithm).update(data).digest('hex');
-const refuses = async (promise, pattern, label) => { await assert.rejects(promise, error => error instanceof WebCandidateError && pattern.test(error.message), label); };
-const throwsW = (fn, pattern, label) => assert.throws(fn, error => error instanceof WebCandidateError && pattern.test(error.message), label);
+let refusals = 0;
+const refuses = async (promise, pattern, label) => { refusals++; await assert.rejects(promise, error => error instanceof WebCandidateError && pattern.test(error.message), label); };
+const throwsW = (fn, pattern, label) => { refusals++; return assert.throws(fn, error => error instanceof WebCandidateError && pattern.test(error.message), label); };
 
 const TOKEN = 'test-token-0123456789-abcdefXYZ';
 const PROJECT = 'prj_testproject0001';
@@ -849,5 +850,5 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   ok('audit flags unknown, stale sentinel, undated candidate and missing anchor; device cleanup only after verified deletion, every step confirmed');
 }
 
-console.log(`Web candidate deployment tooling (W3): ${cases.length} groups passed, no Vercel contact.`);
+console.log(`Web candidate deployment tooling (W3): ${cases.length} groups passed (${refusals} refusal scenarios asserted), no Vercel contact.`);
 for (const label of cases) console.log('  ok ' + label);
