@@ -15,7 +15,7 @@ import {COMMANDS, W3_COMMANDS, WebCandidateError} from './web-candidate.mjs';
 import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, inventory} from './web-candidate-package.mjs';
 import * as deploy from './web-candidate-deploy.mjs';
 import * as schemaModule from './web-candidate-vercel-schema.mjs';
-import {sanitize} from './web-candidate-evidence.mjs';
+import {DOCUMENTED_KEYS, matches, parseExpect, sanitize, wordKey} from './web-candidate-evidence.mjs';
 
 const {ANCHOR_ID, ANCHOR_RECORD, ANCHOR_SHA256, AUDIT_LOG, DEPLOY_COMMANDS, INCIDENT_DIR, PREFLIGHT_RECORD, SENTINEL_DEPLOYMENT, TARGET_CONFIG, anchorDigest,
   assertArgs, createApi, createCli, deployArgs, deploymentRecordPath, runDeployCommand} = deploy;
@@ -26,6 +26,7 @@ const repo = spawnSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8
 const cases = [];
 const ok = label => cases.push(label);
 const clone = value => JSON.parse(JSON.stringify(value));
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const sha = (algorithm, data) => createHash(algorithm).update(data).digest('hex');
 let refusals = 0;
 const refuses = async (promise, pattern, label) => { refusals++; await assert.rejects(promise, error => error instanceof WebCandidateError && pattern.test(error.message), label); };
@@ -104,7 +105,7 @@ const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, a
   oidcTokenConfig: {enabled: true, issuerMode: 'team'}, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
 const P = {projectId: PROJECT, teamId: TEAM};
 const envelope = active => ({active, draft: null, versions: []});
-const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: 'o', projectKey: 'k', updatedAt: 'now', version: 3,
+const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: TEAM, projectKey: PROJECT, updatedAt: '2026-12-16T00:00:00.000Z', version: 3,
   rules: [{id: 'r1', name: 'Deny production hostnames', active: true, valid: true, action: {mitigate: {action: 'deny'}}, conditionGroup: [{conditions: [{type: 'host', op: 'inc', value: [...PROD]}]}]}]});
 const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.app', projectId: PROJECT, verified: true})), pagination: {count: PROD.length, next: null, prev: null}});
 
@@ -207,9 +208,9 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
   ok(`domain schema: exactly the configured production hostnames; ${bad.length} deviations fail`);
 }
 {
-  assert.ok(checkFirewall(envelope(goodFirewall()), {productionHostnames: PROD}));
+  assert.ok(checkFirewall(envelope(goodFirewall()), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}));
   const eq = goodFirewall(); eq.rules[0].conditionGroup = [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}];
-  assert.ok(checkFirewallConfig(eq, {productionHostnames: PROD}), 'eq on one hostname per group passes');
+  assert.ok(checkFirewallConfig(eq, {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), 'eq on one hostname per group passes');
   // GET /v1/security/firewall/config envelope (observed 2026-12-16 as all empty).
   const envelopes = [
     ['observed empty configuration', {active: null, draft: null, versions: []}, /no published firewall configuration \(active is null\)/],
@@ -222,7 +223,7 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['active not an object', {active: [], draft: null, versions: []}, /must be an object/],
     ['old /active body at the new path', goodFirewall(), /undocumented fields/],
   ];
-  for (const [label, body, pattern] of envelopes) throwsW(() => checkFirewall(clone(body), {productionHostnames: PROD}), pattern, label);
+  for (const [label, body, pattern] of envelopes) throwsW(() => checkFirewall(clone(body), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), pattern, label);
   const bad = [
     ['firewall disabled', f => { f.firewallEnabled = false; }, /disabled/],
     ['firewall flag missing', f => { delete f.firewallEnabled; }, /missing firewallEnabled/],
@@ -242,7 +243,7 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['undocumented firewall field', f => { f.bypassAll = true; }, /undocumented/],
     ['rules not a list', f => { f.rules = {}; }, /must be a list/],
   ];
-  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(envelope(f), {productionHostnames: PROD}), pattern, label); }
+  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(envelope(f), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), pattern, label); }
   ok(`WAF schema: config envelope with a published configuration and no draft (${envelopes.length} envelope cases, the observed empty one included); active valid host-only Deny for every production hostname; ${bad.length} weaker or bypassing configurations fail`);
 }
 const listItem = (over = {}) => ({uid: 'dpl_list0001', url: 'x-1.vercel.app', projectId: PROJECT, readyState: 'READY', createdAt: 1, created: 1, name: 'p', type: 'LAMBDAS', creator: {}, team: {}, inspectorUrl: null, ownerId: 'o', ...over});
@@ -439,6 +440,8 @@ class MockVercel {
       this.calls.push(method + ' ' + u.pathname);
       if (this.crash) throw new Error('the process was interrupted');
       assert.equal(headers.Authorization, 'Bearer ' + TOKEN);
+      // Every request of a team-owned project is scoped to the configured team (target.json teamId).
+      assert.equal(u.searchParams.get('teamId'), TEAM, 'every API request carries teamId');
       const json = (status, body) => ({status, headers: {}, body: Buffer.from(JSON.stringify(body))});
       const key = Object.keys(this.fail).find(pattern => (method + ' ' + u.pathname).includes(pattern));
       if (key) return typeof this.fail[key] === 'number' ? json(this.fail[key], {error: {code: 'x'}}) : this.fail[key];
@@ -1192,7 +1195,7 @@ const withObserved = h => {
   assert.deepEqual(result.unreported, Object.values(UNREPORTED_CONFIRMATIONS), 'every omitted protection field needs a dashboard confirmation');
   assert.equal(result.production.readyState, 'ERROR');
   throwsW(() => checkProject(observedProject(), {projectId: PROJECT, teamId: null}), /set teamId in target.json/, 'observed: team account');
-  throwsW(() => checkFirewall(observedFirewall(), {productionHostnames: PROD}), /active is null/, 'observed: empty firewall configuration');
+  throwsW(() => checkFirewall(observedFirewall(), {projectId: PROJECT, productionHostnames: PROD}), /active is null/, 'observed: empty firewall configuration');
   throwsW(() => checkEnvs({envs: []}), /does not report hiddenProductionEnvCount/, 'observed shape needs the count');
   assert.ok(checkEnvs({envs: [], hiddenProductionEnvCount: 0}));
   const domains = {domains: [{name: PROD[0], apexName: 'vercel.app', projectId: PROJECT, verified: true, redirect: null, redirectStatusCode: null, gitBranch: null, customEnvironmentId: null}], pagination: {count: 1, next: null, prev: null}};
@@ -1281,6 +1284,272 @@ const withObserved = h => {
   assert.ok(logs.join('\n').includes('the production target is a ERROR deployment'), 'audit flags it');
   h.cleanup();
   ok('audit flags a production target that is not READY');
+}
+
+// ---- W4 configured state, 2026-12-16 (maintainer's summary after the dashboard configuration) ---------------------
+// Built from the summary of five read-only responses (BAKA, CLI 69.2.0): only the reported fields, identifiers are
+// placeholders. The complete sanitized output was not committed with this change, so these are regressions for the
+// reported state, not recordings, and `settings` stays documented (docs/release/vercel-evidence/README.md).
+const configuredProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, ssoProtection: {deploymentType: 'all'}, gitForkProtection: true, protectedSourcemaps: true,
+  env: [], directoryListing: false, oidcTokenConfig: {enabled: true, issuerMode: 'team'}, trustedSources: {enableVercelCiSameRepository: false},
+  hasDeployments: false, latestDeployments: [], targets: {}});
+const publishedRule = () => ({id: 'rule_deny_prod', name: 'Deny production hostname', active: true, valid: true, validationErrors: null,
+  action: {mitigate: {action: 'deny', actionDuration: null, rateLimit: null, redirect: null}}, conditionGroup: [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}]});
+const publishedActive = () => ({changes: [], firewallEnabled: true, id: 'waf_cfg', ips: [], ownerId: TEAM, projectKey: PROJECT, updatedAt: '2026-12-16T09:00:00.000Z', version: 1, rules: [publishedRule()]});
+const publishedFirewall = () => ({active: publishedActive(), draft: null, versions: []});
+const configuredEnvs = () => ({envs: [], hiddenProductionEnvCount: 0});
+const configuredDomains = () => ({domains: [{name: PROD[0], apexName: 'vercel.app', projectId: PROJECT, verified: true, redirect: null, redirectStatusCode: null, gitBranch: null, customEnvironmentId: null}],
+  pagination: {count: 1, next: null, prev: null}});
+const emptyList = () => ({deployments: [], pagination: {count: 0, next: null, prev: null}});
+const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
+{
+  const project = checkProject(configuredProject(), P);
+  assert.equal(project.production, null, 'targets {}: no production target');
+  assert.deepEqual(project.unreported, Object.values(UNREPORTED_CONFIRMATIONS), 'fields the summary did not report stay typed dashboard confirmations');
+  assert.deepEqual(checkEnvs(configuredEnvs()), {envs: 0, hiddenProductionEnvCount: 0});
+  assert.deepEqual(checkDomains(configuredDomains(), {projectId: PROJECT, productionHostnames: PROD}), {domains: PROD});
+  assert.deepEqual(checkFirewall(publishedFirewall(), F), {firewall: 'enabled', deniedHosts: PROD});
+  assert.deepEqual(checkDeploymentList(emptyList(), P), []);
+  // The "<key 1>" project field: an unknown field name stays an error; a documented one is accepted.
+  throwsW(() => checkProject({...configuredProject(), '<key 1>': true}, P), /undocumented fields \(<key 1>\)/, 'a redacted field name is never accepted');
+  assert.ok(checkProject({...configuredProject(), appliedCve55182Migration: true, gitLFS: false}, P), 'documented digit or capital names pass');
+  // Exact project and team ownership.
+  const identity = [
+    ['another project id', () => checkProject(configuredProject(), {projectId: 'prj_testproject0002', teamId: TEAM}), /another project/],
+    ['project id differing only in case', () => checkProject({...configuredProject(), id: PROJECT.toUpperCase()}, P), /another project/],
+    ['project in another team', () => checkProject({...configuredProject(), accountId: 'team_otheraccount1'}, P), /another account/],
+    ['team project, no teamId configured', () => checkProject(configuredProject(), {projectId: PROJECT, teamId: null}), /set teamId/],
+    ['firewall owned by another team', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), ownerId: 'team_otheraccount1'}}, F), /another account than the configured teamId/],
+    ['firewall of another project', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: 'prj_testproject0002'}}, F), /another project than the configured projectId/],
+    ['firewall projectKey differing only in case', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: PROJECT.toUpperCase()}}, F), /another project than the configured projectId/],
+    ['firewall projectKey missing', () => { const active = publishedActive(); delete active.projectKey; return checkFirewall({...publishedFirewall(), active}, F); }, /missing projectKey/],
+    ['firewall projectKey null', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: null}}, F), /projectKey must be non-empty text/],
+    ['firewall projectKey empty', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: ''}}, F), /projectKey must be non-empty text/],
+    ['firewall projectKey a number', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: 1}}, F), /projectKey must be non-empty text/],
+    ['firewall check without a configured projectId', () => checkFirewall(publishedFirewall(), {productionHostnames: PROD, teamId: TEAM}), /configured projectId is required/],
+    ['firewall team-owned, no teamId configured', () => checkFirewall(publishedFirewall(), {projectId: PROJECT, productionHostnames: PROD, teamId: null}), /set teamId/],
+    ['domain of another project', () => checkDomains({...configuredDomains(), domains: [{...configuredDomains().domains[0], projectId: 'prj_other'}]}, {projectId: PROJECT, productionHostnames: PROD}), /another project/],
+    ['list item of another team', () => checkDeploymentList({deployments: [listItem({ownerId: 'team_otheraccount1'})], pagination: {count: 1, next: null, prev: null}}, P), /another account/],
+  ];
+  for (const [label, fn, pattern] of identity) throwsW(fn, pattern, label);
+  // Exact production hostname matching: domains and the firewall condition compare exact lower-case DNS names.
+  const host = value => () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), rules: [{...publishedRule(), conditionGroup: [{conditions: [{type: 'host', op: 'eq', value}]}]}]}}, F);
+  const domain = name => () => checkDomains({...configuredDomains(), domains: [{...configuredDomains().domains[0], name}]}, {projectId: PROJECT, productionHostnames: PROD});
+  const hosts = [
+    ['firewall host in another case', host(PROD[0].toUpperCase()), /no active, valid WAF Deny rule/],
+    ['firewall host with a trailing dot', host(PROD[0] + '.'), /no active, valid WAF Deny rule/],
+    ['firewall host of a sibling project', host('human-atlas-other.vercel.app'), /no active, valid WAF Deny rule/],
+    ['firewall host as a suffix', host('vercel.app'), /no active, valid WAF Deny rule/],
+    ['firewall host with a wildcard', host('*.vercel.app'), /no active, valid WAF Deny rule/],
+    ['domain in another case', domain(PROD[0].toUpperCase()), /not a host name/],
+    ['domain with a trailing dot', domain(PROD[0] + '.'), /not a host name/],
+    ['another domain', domain('human-atlas-other.vercel.app'), /differ from the configured production hostnames/],
+    ['an extra domain', () => checkDomains({...configuredDomains(), domains: [...configuredDomains().domains, {...configuredDomains().domains[0], name: 'extra.example.com'}]}, {projectId: PROJECT, productionHostnames: PROD}), /differ/],
+    ['no domain', () => checkDomains({domains: [], pagination: {count: 0, next: null, prev: null}}, {projectId: PROJECT, productionHostnames: PROD}), /differ/],
+  ];
+  for (const [label, fn, pattern] of hosts) throwsW(fn, pattern, label);
+  // Published firewall shape (as reported) and every weaker variant.
+  const fw = mutate => () => { const body = publishedFirewall(); mutate(body.active, body.active.rules[0]); return checkFirewall(body, F); };
+  const firewall = [
+    ['updatedAt a number', fw(a => { a.updatedAt = 1765875600000; }), /updatedAt must be non-empty text/],
+    ['updatedAt missing', fw(a => { delete a.updatedAt; }), /missing updatedAt/],
+    ['version as text', fw(a => { a.version = '1'; }), /version must be a whole number/],
+    ['changes not a list', fw(a => { a.changes = {}; }), /changes must be a list/],
+    ['top-level conditions', fw(a => { a.conditions = [{id: 'c', name: 'c', active: true, conditionGroup: []}]; }), /conditions \(undocumented meaning\)/],
+    ['time-limited deny', fw((a, r) => { r.action.mitigate.actionDuration = '1h'; }), /no active, valid WAF Deny rule/],
+    ['rate-limited deny', fw((a, r) => { r.action.mitigate.rateLimit = {algo: 'fixed_window', keys: ['ip'], limit: 1, window: 60}; }), /no active, valid WAF Deny rule/],
+    ['deny with a redirect', fw((a, r) => { r.action.mitigate.redirect = {location: 'https://example.com', permanent: false}; }), /no active, valid WAF Deny rule/],
+    ['deny skipping system mitigations', fw((a, r) => { r.action.mitigate.bypassSystem = true; }), /bypassSystem/],
+    ['undocumented mitigate field', fw((a, r) => { r.action.mitigate.allowList = []; }), /undocumented fields \(allowList\)/],
+    ['valid rule with validation errors', fw((a, r) => { r.validationErrors = ['x']; }), /valid but reports validation errors/],
+    ['active flag as text', fw((a, r) => { r.active = 'true'; }), /active must be true or false/],
+    ['undocumented condition field', fw((a, r) => { r.conditionGroup[0].conditions[0].caseInsensitive = true; }), /undocumented fields \(caseInsensitive\)/],
+    ['undocumented condition group field', fw((a, r) => { r.conditionGroup[0].any = true; }), /undocumented fields \(any\)/],
+    ['condition with a header key', fw((a, r) => { r.conditionGroup[0].conditions[0].key = 'x-forwarded-host'; }), /no active, valid WAF Deny rule/],
+    ['rule without condition groups', fw((a, r) => { r.conditionGroup = []; }), /no active, valid WAF Deny rule/],
+    ['active allow rule before the deny', fw(a => { a.rules.unshift({...publishedRule(), id: 'r0', name: 'allow', action: {mitigate: {action: 'allow'}}}); }), /allows requests/],
+    ['active bypass in managed rules', fw(a => { a.managedRules = {owasp: {active: true, action: 'bypass'}}; }), /active bypass entry/],
+    ['active allow in a ruleset', fw(a => { a.rulesets = {x: {active: true, action: {mitigate: {action: 'allow'}}}}; }), /active allow entry/],
+    ['IP entry with an undocumented field', fw(a => { a.ips = [{action: 'deny', hostname: PROD[0], id: 'i', ip: '192.0.2.1', bypass: true}]; }), /undocumented fields \(bypass\)/],
+    ['IP bypass', fw(a => { a.ips = [{action: 'bypass', hostname: PROD[0], id: 'i', ip: '192.0.2.1'}]; }), /not deny/],
+  ];
+  for (const [label, fn, pattern] of firewall) throwsW(fn, pattern, label);
+  assert.ok(checkFirewall({...publishedFirewall(), active: {...publishedActive(), managedRules: {owasp: {active: false, action: 'bypass'}, bot_protection: {active: true, action: 'deny'}}}}, F),
+    'inactive or blocking managed rules are fine');
+  // Domain and deployment list pagination as reported.
+  const pages = [
+    ['domain list with a next page', () => checkDomains({...configuredDomains(), pagination: {count: 1, next: 5, prev: null}}, {projectId: PROJECT, productionHostnames: PROD}), /more pages/],
+    ['undocumented domain pagination field', () => checkDomains({...configuredDomains(), pagination: {count: 1, next: null, prev: null, cursor: 'x'}}, {projectId: PROJECT, productionHostnames: PROD}), /undocumented fields \(cursor\)/],
+    ['deployment list prev as text', () => checkDeploymentList({deployments: [], pagination: {count: 0, next: null, prev: 'x'}}, P), /prev must be a number or null/],
+    ['undocumented deployment pagination field', () => checkDeploymentList({deployments: [], pagination: {count: 0, next: null, prev: null, total: 0}}, P), /undocumented fields \(total\)/],
+  ];
+  for (const [label, fn, pattern] of pages) throwsW(fn, pattern, label);
+  ok(`W4 configured state 2026-12-16 (schema): configured project, published firewall, env, domain and empty list pass; ${identity.length} project/team ownership, ${hosts.length} hostname, ${firewall.length} firewall and ${pages.length} pagination deviations fail; a redacted field name is never accepted`);
+}
+{
+  // Sanitizer: documented names that the word-key rule would hide are kept; every other non-word key and every map
+  // key stays redacted.
+  const nonWord = schemaModule.PROJECT_KEYS.filter(key => !wordKey(key));
+  assert.deepEqual(nonWord.sort(), ['appliedCve55182Migration', 'gitLFS'], 'the only documented project keys the rule redacts');
+  for (const key of nonWord) assert.ok(DOCUMENTED_KEYS.has(key));
+  for (const key of [...schemaModule.DEPLOYMENT_KEYS, ...schemaModule.LIST_KEYS]) assert.ok(wordKey(key) || DOCUMENTED_KEYS.has(key), key);
+  const shape = sanitize({appliedCve55182Migration: true, gitLFS: false, ssoProtection: {deploymentType: 'all', cve55182MigrationAppliedFrom: 'all', april2026SecurityIncidentMigrationAppliedFrom: null},
+    Zq8bypassSecretValue1234567890ab: 1, ABC123456: true, protectionBypass: {gitLFS: {scope: 'automation-bypass'}}});
+  assert.equal(shape.appliedCve55182Migration, true); assert.equal(shape.gitLFS, false);
+  assert.deepEqual(shape.ssoProtection, {deploymentType: 'all', cve55182MigrationAppliedFrom: 'all', april2026SecurityIncidentMigrationAppliedFrom: null});
+  assert.ok(!JSON.stringify(shape).includes('Zq8bypass') && !JSON.stringify(shape).includes('ABC123456'), 'other non-word keys stay redacted');
+  assert.deepEqual(Object.keys(shape).filter(key => key.startsWith('<key')), ['<key 1>', '<key 2>']);
+  assert.deepEqual(Object.keys(shape.protectionBypass), ['<key 1>'], 'map keys are replaced even when they equal a documented name');
+  ok('evidence sanitizer: the documented names behind the redacted "<key 1>" (appliedCve55182Migration or gitLFS) are kept; any other non-word key and every secret map key stays redacted');
+}
+{
+  // Local match check: exact project, team and hostname comparison on BAKA, printed as booleans only.
+  const expect = {projectId: PROJECT, teamId: TEAM, hosts: PROD};
+  assert.deepEqual(matches('project', configuredProject(), expect), {projectId: true, teamId: true});
+  assert.deepEqual(matches('domains', configuredDomains(), expect), {projectId: true, hosts: true});
+  assert.deepEqual(matches('firewall', publishedFirewall(), expect), {projectId: true, teamId: true, hosts: true});
+  assert.deepEqual(matches('deployments', emptyList(), expect), {projectId: true, teamId: true});
+  const mismatches = [
+    ['project', {...configuredProject(), id: 'prj_testproject0002'}, 'projectId'],
+    ['project', {...configuredProject(), accountId: 'team_otheraccount1'}, 'teamId'],
+    ['domains', {...configuredDomains(), domains: [{...configuredDomains().domains[0], name: PROD[0].toUpperCase()}]}, 'hosts'],
+    ['domains', {...configuredDomains(), domains: [{...configuredDomains().domains[0], name: PROD[0] + '.'}]}, 'hosts'],
+    ['domains', {...configuredDomains(), domains: [...configuredDomains().domains, {...configuredDomains().domains[0], name: 'extra.vercel.app'}]}, 'hosts'],
+    ['domains', {domains: []}, 'projectId'],
+    ['firewall', {...publishedFirewall(), active: {...publishedActive(), ownerId: 'team_otheraccount1'}}, 'teamId'],
+    ['firewall', {...publishedFirewall(), active: {...publishedActive(), rules: [{...publishedRule(), conditionGroup: [{conditions: [{type: 'host', op: 'eq', value: 'human-atlas-other.vercel.app'}]}]}]}}, 'hosts'],
+    ['firewall', {...publishedFirewall(), active: {...publishedActive(), rules: [{...publishedRule(), active: false}]}}, 'hosts'],
+    ['firewall', {active: null, draft: null, versions: []}, 'teamId'],
+    ['firewall', {active: null, draft: null, versions: []}, 'projectId'],
+    ['firewall', {...publishedFirewall(), active: {...publishedActive(), projectKey: 'prj_testproject0002'}}, 'projectId'],
+    ['firewall', {...publishedFirewall(), active: (({projectKey, ...rest}) => rest)(publishedActive())}, 'projectId'],
+    ['deployments', {deployments: [listItem({ownerId: 'team_otheraccount1'})], pagination: {}}, 'teamId'],
+    ['deployments', {deployments: [listItem({projectId: 'prj_other'})], pagination: {}}, 'projectId'],
+  ];
+  for (const [label, body, key] of mismatches) assert.equal(matches(label, body, expect)[key], false, `${label} ${key} mismatch`);
+  assert.equal(parseExpect('project', []), null);
+  assert.deepEqual(parseExpect('domains', ['--expect', `projectId=${PROJECT}`, '--expect', `host=${PROD[0]}`]), {projectId: PROJECT, teamId: null, hosts: PROD});
+  for (const args of [['--expect', 'projectId=x'], ['--expect', `projectId=${PROJECT}`], ['--expect', `host=${PROD[0].toUpperCase()}`, '--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`], ['--x', 'y']])
+    assert.throws(() => parseExpect('project', args), Error, JSON.stringify(args));
+  assert.throws(() => parseExpect('env', ['--expect', `projectId=${PROJECT}`]), /not used for env/);
+  assert.throws(() => parseExpect('firewall', ['--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`]), /firewall needs --expect projectId/);
+  const run = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'firewall', '--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`], {cwd: repo, input: JSON.stringify(publishedFirewall()), encoding: 'utf8'});
+  assert.equal(run.status, 0, run.stderr);
+  const printed = JSON.parse(run.stdout);
+  assert.deepEqual(printed.matches, {projectId: true, teamId: true, hosts: true});
+  for (const value of [PROJECT, TEAM, PROD[0], 'human-atlas-test']) assert.ok(!run.stdout.includes(value), 'the expected values are never printed');
+  const bad = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'project', '--expect', 'projectId=prj_bad value'], {cwd: repo, input: '{}', encoding: 'utf8'});
+  assert.equal(bad.status, 2); assert.ok(!bad.stderr.includes('bad value'), 'an invalid expectation is not echoed');
+  ok(`evidence match check: exact project, team and hostname comparison as booleans only; ${mismatches.length} mismatches (case, trailing dot, extra host, other team, inactive rule) are false; values never printed`);
+}
+{
+  // Bootstrap with `settings` observed and `deployment` and the file tree not: preflight, anchor, sentinel and
+  // sentinel-confirm run (their own responses are what pins `deployment`), the dashboard confirmations typed before an
+  // upload are reused after it, and the content deploy and postflight refuse before anything is read or uploaded.
+  const h = harness({schema: {...SETTINGS_ONLY, dashboardConfirmations: EVIDENCE.dashboardConfirmations}});
+  h.vercel.project = configuredProject(); h.vercel.envs = configuredEnvs(); h.vercel.domains = configuredDomains(); h.vercel.firewall = publishedActive();
+  const asks = EVIDENCE.dashboardConfirmations.length + Object.keys(UNREPORTED_CONFIRMATIONS).length;
+  const confirmAll = () => h.answers.push(...Array.from({length: asks}, () => 'confirmed 2026-12-20'));
+  confirmAll();
+  assert.equal(await h.run('preflight'), true);
+  assert.equal(h.questions.length, asks, 'two fixed and six per-field dashboard confirmations');
+  h.questions.length = 0;
+  confirmAll(); h.answers.push(anchorAnswer);
+  assert.equal(await h.run('anchor'), true, 'anchor with settings observed only');
+  assert.equal(h.questions.length, asks + 1, 'confirmations asked once, before the upload, then the typed anchor confirmation');
+  assert.equal(h.read(ANCHOR_RECORD).deploymentEvidence, 'documented', 'the anchor records that its deployment shape is documented only');
+  assert.deepEqual(h.read(ANCHOR_RECORD).files, {compared: false, reason: 'file tree shape not pinned yet'});
+  h.questions.length = 0;
+  confirmAll(); h.answers.push('sentinel');
+  assert.equal(await h.run('sentinel'), true, 'sentinel with settings observed only');
+  assert.equal(h.questions.length, asks + 1, 'sentinel: confirmations reused before and after the upload');
+  h.answers.push(h.fx.nonce.slice(0, 16));
+  assert.equal(await h.run('sentinel-confirm'), true);
+  assert.equal(h.read(SENTINEL_DEPLOYMENT).deletion.verified, true);
+  const uploads = h.vercel.cliCalls.length;
+  confirmAll(); h.answers.push(COMMIT.slice(0, 12));
+  await refuses(h.run('deploy'), /deployment response schema is pinned from the documented API only/, 'content deploy before deployment evidence');
+  await refuses(h.run('postflight'), /deployment response schema is pinned from the documented API only/, 'postflight before deployment evidence');
+  assert.equal(h.vercel.cliCalls.length, uploads, 'no content upload'); assert.equal(h.calls.packageCheck, 0, 'the package is not even read');
+  h.cleanup();
+  // Deployment observed but the file tree still unknown: content stays blocked.
+  for (const fileTree of [{prefix: null, uidIsSha1: null}, {prefix: '', uidIsSha1: null}, {prefix: null, uidIsSha1: true}, {prefix: '', uidIsSha1: false}]) {
+    const t = harness({schema: {...PINNED, fileTree}});
+    await ready(t);
+    t.answers.push(COMMIT.slice(0, 12));
+    await refuses(t.run('deploy'), /file tree shape is not pinned/, 'file tree ' + JSON.stringify(fileTree));
+    assert.equal(t.vercel.cliCalls.length, 2, 'only anchor and sentinel uploaded');
+    t.cleanup();
+  }
+  // A real deployment response that differs from the documented shape: the sentinel is deleted at once; a placeholder
+  // anchor is never deleted by the tool (it is production) and stays behind an open incident until the maintainer
+  // deletes it in the dashboard and `delete` verifies it gone. The error names the field, never a value.
+  const u = harness({schema: SETTINGS_ONLY});
+  u.vercel.onDeploy = d => { d.newDeploymentField = 'value-not-printed'; };
+  u.answers.push(anchorAnswer);
+  await refuses(u.run('anchor'), /undocumented fields \(newDeploymentField\)[\s\S]*NOT VERIFIED[\s\S]*INCIDENT/, 'anchor with an undocumented deployment field');
+  assert.equal(liveCount(u.vercel), 1, 'the placeholder anchor stays (production is never deleted by the tool)');
+  assert.ok(!readdirSync(join(u.fx.root, INCIDENT_DIR)).some(file => readFileSync(join(u.fx.root, INCIDENT_DIR, file), 'utf8').includes('value-not-printed')), 'no value recorded');
+  u.answers.push(anchorAnswer);
+  await refuses(u.run('anchor'), /incident/i, 'the open incident blocks a second anchor');
+  u.answers.push('sentinel');
+  await refuses(u.run('sentinel'), /incident|anchor record/i, 'and the sentinel');
+  for (const d of u.vercel.deployments.values()) d.deleted = true;
+  u.vercel.project.targets = {};
+  assert.equal(await u.run('delete'), true, 'after the dashboard deletion, delete verifies it gone and closes the incident');
+  u.cleanup();
+  const v = harness({schema: SETTINGS_ONLY});
+  await ready(v, {sentinel: false});
+  v.vercel.onDeploy = d => { if (d.meta.atlasSentinel) delete d.public; };
+  v.answers.push('sentinel');
+  await refuses(v.run('sentinel'), /missing public[\s\S]*deleted automatically: deployment dpl_mock0002 deleted and verified/, 'sentinel missing a documented field');
+  v.cleanup();
+  ok('W4 bootstrap: with settings observed only, preflight, anchor and sentinel run against the configured project (confirmations typed once per run, reused after each upload); content deploy and postflight refuse until deployment and the file tree are pinned; an undocumented deployment field deletes the sentinel and leaves the placeholder anchor behind a blocking incident');
+}
+{
+  // Committed sanitized evidence (docs/release/vercel-evidence/<date>/<label>.json): each file is unedited sanitizer
+  // output, and `settings` can be observed only with the complete set for its date, no redacted field name, each
+  // passing its validator. Placeholders are filled with test values, which tests the shape and never the values.
+  const base = join(repo, 'docs/release/vercel-evidence');
+  const LABELS = ['project', 'env', 'domains', 'firewall', 'deployments'];
+  const fill = value => {
+    if (Array.isArray(value)) return value.filter(item => !(typeof item === 'string' && /^<\d+ more>$/.test(item))).map(fill);
+    if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fill(item)]));
+    if (typeof value !== 'string') return value;
+    const filled = {'<prj_ id>': PROJECT, '<team_ id>': TEAM, '<dpl_ id>': 'dpl_filled0001', '<*.vercel.app host>': PROD[0], '<number>': 1, '<nonzero number>': 1, '<https://vercel.com/ URL>': 'https://vercel.com/x'}[value];
+    if (filled !== undefined) return filled;
+    const text = value.match(/^<string (\d+)>$/);
+    return text ? 'x'.repeat(Number(text[1])) : value;
+  };
+  const validate = {project: body => checkProject(body, P), env: checkEnvs, domains: body => checkDomains(body, {projectId: PROJECT, productionHostnames: PROD}),
+    firewall: body => checkFirewall(body, F), deployments: body => checkDeploymentList(body, P)};
+  const dates = existsSync(base) ? readdirSync(base).filter(name => /^\d{4}-\d{2}-\d{2}$/.test(name)) : [];
+  for (const date of dates) for (const file of readdirSync(join(base, date))) {
+    const label = file.replace(/\.json$/, '');
+    assert.ok(LABELS.includes(label), `${date}/${file} is one of the five evidence files`);
+    const record = JSON.parse(readFileSync(join(base, date, file), 'utf8'));
+    assert.deepEqual(Object.keys(record).filter(key => key !== 'matches'), ['evidence', 'sanitizedBy', 'shape'], `${date}/${file} is unedited sanitizer output`);
+    if (record.matches !== undefined) assert.ok(Object.values(record.matches).every(value => typeof value === 'boolean'), `${date}/${file} matches are booleans`);
+    assert.equal(record.evidence, label); assert.equal(record.sanitizedBy, 'scripts/web-candidate-evidence.mjs');
+  }
+  const settings = EVIDENCE.settings;
+  if (settings.status === 'observed') {
+    const folder = join(base, settings.observedOn);
+    for (const label of LABELS) {
+      const path = join(folder, label + '.json');
+      assert.ok(existsSync(path), `settings observed on ${settings.observedOn} needs ${label}.json`);
+      const text = readFileSync(path, 'utf8');
+      assert.doesNotMatch(text, /"<key \d+>"/, `${label}.json has a redacted field name; re-run the current sanitizer`);
+      const record = JSON.parse(text);
+      validate[label](fill(record.shape));
+      // Redacted values are never assumed to match: the local --expect check must have printed every match true.
+      if (label !== 'env') assert.ok(record.matches && Object.values(record.matches).length && Object.values(record.matches).every(value => value === true), `${label}.json needs the --expect match check, all true`);
+    }
+  } else assert.equal(settings.observedOn, null);
+  // The fill helper itself: a redacted field name in a project shape fails validation.
+  throwsW(() => validate.project(fill({...sanitize(configuredProject()), '<key 1>': true})), /undocumented fields \(<key 1>\)/, 'filled shape with a redacted key');
+  assert.ok(validate.firewall(fill(sanitize(publishedFirewall()))), 'the sanitized published firewall keeps a validatable shape');
+  ok(`committed sanitized evidence: ${dates.length} dated folders; settings ${settings.status} (observed only with the complete, unredacted set for its date)`);
 }
 
 console.log(`Web candidate deployment tooling (W3): ${cases.length} groups passed (${refusals} refusal scenarios asserted), no Vercel contact.`);

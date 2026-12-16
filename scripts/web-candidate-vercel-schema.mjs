@@ -18,6 +18,10 @@
 // and its `active: null` envelope fails; hiddenProductionEnvCount must be present and 0; domains must be verified and
 // not redirect; a team-owned project (accountId team_...) must be configured with its teamId; a failed production
 // deployment is never an anchor; protection fields the response omits need a typed dashboard confirmation.
+// Reconciled again on 2026-12-16 with the maintainer's summary of the configured project (W4 dashboard settings done,
+// Trusted Sources stored off, firewall Deny rule published): firewall updatedAt text, ownerId the configured team,
+// stricter mitigate/condition/IP/pagination fields, no admitting entry anywhere in the firewall. Still a summary, so
+// `settings` stays documented until the complete sanitized output is committed (docs/release/vercel-evidence/).
 //
 // Fail closed throughout: a missing, null, unknown or differently typed field is an error, never "protected" or
 // "no bypass". Error messages name fields and counts, never values that could be secrets (for example the keys of
@@ -229,7 +233,10 @@ const DOMAIN_KEYS = ['apexName', 'createdAt', 'customEnvironmentId', 'gitBranch'
 export function checkDomains(body, {projectId, productionHostnames}) {
   object(body, 'the domain list');
   knownKeys(body, ['domains', 'pagination'], 'the domain list');
-  if (body.pagination !== undefined && object(body.pagination, 'pagination').next !== null && body.pagination.next !== undefined) fail('the domain list has more pages than expected');
+  if (body.pagination !== undefined) {
+    knownKeys(object(body.pagination, 'pagination'), ['count', 'next', 'prev'], 'the domain list pagination');
+    if (body.pagination.next !== null && body.pagination.next !== undefined) fail('the domain list has more pages than expected');
+  }
   const names = [];
   for (const [index, domain] of array(body.domains, 'domains').entries()) {
     exactKeys(object(domain, `domains[${index}]`), DOMAIN_KEYS, ['name', 'projectId', 'verified', 'apexName'], `domains[${index}]`);
@@ -254,45 +261,94 @@ export function checkDomains(body, {projectId, productionHostnames}) {
 // GET /v1/security/firewall/config returned {"active": null, "draft": null, "versions": []} (documented as
 // getSecurityFirewallConfig). A null `active` means no published firewall configuration, so no WAF Deny rule: it
 // fails, and so does an unpublished draft (it could replace the published rules with one click).
-export function checkFirewall(body, {productionHostnames}) {
+export function checkFirewall(body, {projectId, productionHostnames, teamId = null}) {
   object(body, 'the firewall configuration');
   exactKeys(body, ['active', 'draft', 'versions'], ['active', 'draft', 'versions'], 'the firewall configuration');
   array(body.versions, 'the firewall configuration versions');
   if (body.active === null) fail('the project has no published firewall configuration (active is null), so no WAF Deny rule protects the production hostnames; create and publish it (RELEASE.md section 2a, W4 dashboard settings)');
   if (body.draft !== null) fail('the firewall has unpublished changes (a draft); publish or discard them in Firewall > Review Changes, then run preflight again');
-  return checkFirewallConfig(object(body.active, 'the active firewall configuration'), {productionHostnames});
+  return checkFirewallConfig(object(body.active, 'the active firewall configuration'), {projectId, productionHostnames, teamId});
 }
 
 const FIREWALL_KEYS = ['botIdEnabled', 'botIdRoutes', 'changes', 'conditions', 'crs', 'firewallEnabled', 'id', 'ips', 'logHeaders', 'managedRules', 'ownerId', 'projectKey', 'rules', 'rulesets', 'updatedAt', 'version'];
 const RULE_KEYS = ['action', 'active', 'conditionGroup', 'description', 'id', 'name', 'valid', 'validationErrors'];
+const MITIGATE_KEYS = ['action', 'actionDuration', 'bypassSystem', 'logHeaders', 'rateLimit', 'redirect'];
+const CONDITION_KEYS = ['key', 'neg', 'op', 'type', 'value'];
+const IP_KEYS = ['action', 'hostname', 'id', 'ip', 'notes'];
+// Actions that let a request through instead of stopping it. An active rule (custom, managed or ruleset) with one
+// of them fails wherever it appears: its precedence over the Deny rule is not documented.
+const ADMITTING = ['allow', 'bypass'];
+// Walks managed rules, the custom ruleset (crs) and rulesets, whose shapes vary by feature, for an active entry whose
+// action (or action.mitigate.action) admits requests or skips system mitigations.
+function noAdmittingEntries(value, what, depth = 0) {
+  if (depth > 8) fail(`${what} is nested too deeply to review`);
+  if (Array.isArray(value)) { value.forEach((item, index) => noAdmittingEntries(item, `${what}[${index}]`, depth + 1)); return; }
+  if (!isObject(value)) return;
+  const verb = typeof value.action === 'string' ? value.action : isObject(value.action) && isObject(value.action.mitigate) ? value.action.mitigate.action : undefined;
+  if (value.active === true && ADMITTING.includes(verb)) fail(`${what} is an active ${verb} entry; no firewall entry may admit requests`);
+  if (value.active === true && isObject(value.action) && isObject(value.action.mitigate) && value.action.mitigate.bypassSystem === true) fail(`${what} skips the system mitigations (bypassSystem)`);
+  for (const [key, item] of Object.entries(value)) if (key !== 'action') noAdmittingEntries(item, `${what}.${key}`, depth + 1);
+}
 // The production hostnames must be denied by an active, valid custom rule whose every condition group is a plain
 // host match (eq one hostname, or inc a list), not negated. No IP rule or custom rule may bypass the firewall.
-export function checkFirewallConfig(body, {productionHostnames}) {
+// Reconciled with the maintainer's 2026-12-16 summary of the published configuration (complete sanitized output still
+// pending): updatedAt a string (as the SDK documents), ips [] and changes [], one rule active and valid with
+// validationErrors null, mitigate.action deny with actionDuration, rateLimit and redirect null, one condition
+// {type host, op eq, value <the production hostname>}.
+export function checkFirewallConfig(body, {projectId, productionHostnames, teamId = null}) {
   object(body, 'the active firewall configuration');
   exactKeys(body, FIREWALL_KEYS, ['changes', 'firewallEnabled', 'id', 'ips', 'ownerId', 'projectKey', 'rules', 'updatedAt', 'version'], 'the active firewall configuration');
+  string(body.id, 'the firewall configuration id');
+  // Project identity: the configuration must be this project's, by exact projectKey (maintainer's requirement,
+  // 2026-12-16; the sanitized evidence must show it as <prj_ id> with the --expect projectId match true).
+  if (typeof projectId !== 'string' || !projectId) fail('the configured projectId is required to check the firewall configuration');
+  if (string(body.projectKey, 'the firewall projectKey') !== projectId) fail('the firewall configuration belongs to another project than the configured projectId');
+  string(body.updatedAt, 'the firewall updatedAt');
+  if (typeof body.version !== 'number' || !Number.isInteger(body.version)) fail(`the firewall version must be a whole number (got ${type(body.version)})`);
+  // Team ownership: a configuration owned by another account is not this project's firewall.
+  const ownerId = string(body.ownerId, 'the firewall ownerId');
+  if (teamId ? ownerId !== teamId : ownerId.startsWith('team_')) fail(teamId ? 'the firewall configuration belongs to another account than the configured teamId' : 'the firewall configuration belongs to a team; set teamId in target.json');
   if (boolean(body.firewallEnabled, 'firewallEnabled') !== true) fail('the firewall is disabled');
-  for (const [index, ip] of array(body.ips, 'ips').entries())
-    if (!isObject(ip) || ip.action !== 'deny') fail(`firewall IP rule ${index} is "${isObject(ip) ? String(ip.action) : type(ip)}", not deny (a bypass or challenge rule could admit requests)`);
+  array(body.changes, 'the firewall changes');
+  // Top-level `conditions` (rules without an action) are documented without their meaning: none may exist.
+  absentOrEmpty(body.conditions, 'the firewall conditions (undocumented meaning)');
+  for (const key of ['managedRules', 'crs', 'rulesets']) if (body[key] !== undefined) noAdmittingEntries(body[key], `firewall ${key}`);
+  for (const [index, ip] of array(body.ips, 'ips').entries()) {
+    exactKeys(object(ip, `firewall IP rule ${index}`), IP_KEYS, ['action', 'hostname', 'id', 'ip'], `firewall IP rule ${index}`);
+    if (ip.action !== 'deny') fail(`firewall IP rule ${index} is "${String(ip.action)}", not deny (a bypass or challenge rule could admit requests)`);
+  }
   const denied = new Set();
   for (const [index, rule] of array(body.rules, 'rules').entries()) {
     exactKeys(object(rule, `rules[${index}]`), RULE_KEYS, ['action', 'active', 'conditionGroup', 'id', 'name', 'valid'], `rules[${index}]`);
+    boolean(rule.active, `rules[${index}].active`);
+    boolean(rule.valid, `rules[${index}].valid`);
+    if (rule.valid === true && rule.validationErrors !== undefined && rule.validationErrors !== null) fail(`rules[${index}] is valid but reports validation errors`);
     const action = object(rule.action, `rules[${index}].action`);
     knownKeys(action, ['mitigate'], `rules[${index}].action`);
-    const verb = isObject(action.mitigate) ? action.mitigate.action : undefined;
-    if (rule.active === true && verb === 'bypass') fail(`firewall rule "${rule.name}" bypasses the firewall`);
+    const mitigate = action.mitigate === undefined ? {} : object(action.mitigate, `rules[${index}].action.mitigate`);
+    knownKeys(mitigate, MITIGATE_KEYS, `rules[${index}].action.mitigate`);
+    const verb = mitigate.action;
+    if (rule.active === true && ADMITTING.includes(verb)) fail(`firewall rule "${rule.name}" ${verb === 'bypass' ? 'bypasses the firewall' : 'allows requests'}`);
+    if (rule.active === true && mitigate.bypassSystem === true) fail(`firewall rule "${rule.name}" skips the system mitigations (bypassSystem)`);
     if (rule.active !== true || rule.valid !== true || verb !== 'deny') continue;
+    // A Deny rule counts only as a plain, permanent deny: no rate limit, redirect or time-limited action.
+    if (['rateLimit', 'redirect', 'actionDuration'].some(key => mitigate[key] !== undefined && mitigate[key] !== null)) continue;
     const hosts = [];
     let plain = true;
     for (const group of array(rule.conditionGroup, `rules[${index}].conditionGroup`)) {
       const conditions = array(object(group, 'condition group').conditions, 'conditions');
+      knownKeys(group, ['conditions'], `rules[${index}] condition group`);
       if (conditions.length !== 1) { plain = false; break; }
       const [condition] = conditions;
-      if (!isObject(condition) || condition.type !== 'host' || condition.neg === true || condition.key !== undefined) { plain = false; break; }
+      if (!isObject(condition)) { plain = false; break; }
+      knownKeys(condition, CONDITION_KEYS, `rules[${index}] condition`);
+      if (condition.type !== 'host' || condition.neg === true || condition.key !== undefined) { plain = false; break; }
+      // Exact, case-sensitive host comparison with the configured production hostnames (lower-case DNS names).
       if (condition.op === 'eq' && typeof condition.value === 'string') hosts.push(condition.value);
       else if (condition.op === 'inc' && Array.isArray(condition.value) && condition.value.every(value => typeof value === 'string')) hosts.push(...condition.value);
       else { plain = false; break; }
     }
-    if (plain) for (const host of hosts) denied.add(host);
+    if (plain && rule.conditionGroup.length) for (const host of hosts) denied.add(host);
   }
   const missing = productionHostnames.filter(host => !denied.has(host));
   if (missing.length) fail(`no active, valid WAF Deny rule matches the production hostnames ${missing.join(', ')} by host alone`);
@@ -309,7 +365,10 @@ const READY_STATES = ['BLOCKED', 'BUILDING', 'CANCELED', 'DELETED', 'ERROR', 'IN
 export function checkDeploymentList(body, {projectId, teamId = null}) {
   exactKeys(object(body, 'the deployment list'), ['deployments', 'pagination'], ['deployments', 'pagination'], 'the deployment list');
   const pagination = object(body.pagination, 'pagination');
+  // Observed 2026-12-16 (summary): deployments [], pagination.next null and pagination.prev null.
+  knownKeys(pagination, ['count', 'next', 'prev'], 'the deployment list pagination');
   if (pagination.next !== null && typeof pagination.next !== 'number') fail('pagination.next must be a number or null');
+  if (has(pagination, 'prev') && pagination.prev !== null && typeof pagination.prev !== 'number') fail('pagination.prev must be a number or null');
   return array(body.deployments, 'deployments').map((item, index) => {
     exactKeys(object(item, `deployments[${index}]`), LIST_KEYS, ['uid', 'url', 'projectId', 'readyState', 'createdAt'], `deployments[${index}]`);
     if (item.projectId !== projectId) fail(`deployments[${index}] belongs to another project`);
