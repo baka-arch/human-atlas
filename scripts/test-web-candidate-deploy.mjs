@@ -16,6 +16,7 @@ import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD,
 import * as deploy from './web-candidate-deploy.mjs';
 import * as schemaModule from './web-candidate-vercel-schema.mjs';
 import {DOCUMENTED_KEYS, matches, parseExpect, sanitize, wordKey} from './web-candidate-evidence.mjs';
+import {firewallProjectKeyMatches, firewallProjectKeyProblem} from './web-candidate-identity.mjs';
 
 const {ANCHOR_ID, ANCHOR_RECORD, ANCHOR_SHA256, AUDIT_LOG, DEPLOY_COMMANDS, INCIDENT_DIR, PREFLIGHT_RECORD, SENTINEL_DEPLOYMENT, TARGET_CONFIG, anchorDigest,
   assertArgs, createApi, createCli, deployArgs, deploymentRecordPath, runDeployCommand} = deploy;
@@ -36,6 +37,8 @@ const TOKEN = 'test-token-0123456789-abcdefXYZ';
 const PROJECT = 'prj_testproject0001';
 const PROD = ['human-atlas-test.vercel.app'];
 const TEAM = 'team_testaccount01';
+// The firewall projectKey as observed live on 2026-12-16: the exact projectId, '#', six letters (test suffix).
+const FIREWALL_KEY = `${PROJECT}#TestKy`;
 const COMMIT = 'a'.repeat(40);
 // The flow tests pin both groups and drop the fixed dashboard confirmations (they have their own test below).
 const PINNED = {...EVIDENCE, dashboardConfirmations: [], settings: {status: 'observed', observedOn: '2026-12-15', pinnedBy: 'test fixture'},
@@ -105,7 +108,7 @@ const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, a
   oidcTokenConfig: {enabled: true, issuerMode: 'team'}, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
 const P = {projectId: PROJECT, teamId: TEAM};
 const envelope = active => ({active, draft: null, versions: []});
-const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: TEAM, projectKey: PROJECT, updatedAt: '2026-12-16T00:00:00.000Z', version: 3,
+const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: TEAM, projectKey: FIREWALL_KEY, updatedAt: '2026-12-16T00:00:00.000Z', version: 3,
   rules: [{id: 'r1', name: 'Deny production hostnames', active: true, valid: true, action: {mitigate: {action: 'deny'}}, conditionGroup: [{conditions: [{type: 'host', op: 'inc', value: [...PROD]}]}]}]});
 const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.app', projectId: PROJECT, verified: true})), pagination: {count: PROD.length, next: null, prev: null}});
 
@@ -208,9 +211,9 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
   ok(`domain schema: exactly the configured production hostnames; ${bad.length} deviations fail`);
 }
 {
-  assert.ok(checkFirewall(envelope(goodFirewall()), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}));
+  assert.ok(checkFirewall(envelope(goodFirewall()), {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostnames: PROD, teamId: TEAM}));
   const eq = goodFirewall(); eq.rules[0].conditionGroup = [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}];
-  assert.ok(checkFirewallConfig(eq, {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), 'eq on one hostname per group passes');
+  assert.ok(checkFirewallConfig(eq, {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostnames: PROD, teamId: TEAM}), 'eq on one hostname per group passes');
   // GET /v1/security/firewall/config envelope (observed 2026-12-16 as all empty).
   const envelopes = [
     ['observed empty configuration', {active: null, draft: null, versions: []}, /no published firewall configuration \(active is null\)/],
@@ -223,7 +226,7 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['active not an object', {active: [], draft: null, versions: []}, /must be an object/],
     ['old /active body at the new path', goodFirewall(), /undocumented fields/],
   ];
-  for (const [label, body, pattern] of envelopes) throwsW(() => checkFirewall(clone(body), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), pattern, label);
+  for (const [label, body, pattern] of envelopes) throwsW(() => checkFirewall(clone(body), {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostnames: PROD, teamId: TEAM}), pattern, label);
   const bad = [
     ['firewall disabled', f => { f.firewallEnabled = false; }, /disabled/],
     ['firewall flag missing', f => { delete f.firewallEnabled; }, /missing firewallEnabled/],
@@ -243,7 +246,7 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['undocumented firewall field', f => { f.bypassAll = true; }, /undocumented/],
     ['rules not a list', f => { f.rules = {}; }, /must be a list/],
   ];
-  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(envelope(f), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), pattern, label); }
+  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(envelope(f), {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostnames: PROD, teamId: TEAM}), pattern, label); }
   ok(`WAF schema: config envelope with a published configuration and no draft (${envelopes.length} envelope cases, the observed empty one included); active valid host-only Deny for every production hostname; ${bad.length} weaker or bypassing configurations fail`);
 }
 const listItem = (over = {}) => ({uid: 'dpl_list0001', url: 'x-1.vercel.app', projectId: PROJECT, readyState: 'READY', createdAt: 1, created: 1, name: 'p', type: 'LAMBDAS', creator: {}, team: {}, inspectorUrl: null, ownerId: 'o', ...over});
@@ -516,7 +519,7 @@ function anonymous(vercel, overrides = {}) {
 function fixtureRoot() {
   const root = mkdtempSync(join(tmpdir(), 'atlas-w3-'));
   const write = (path, data) => { mkdirSync(dirname(join(root, path)), {recursive: true}); writeFileSync(join(root, path), data); };
-  write(TARGET_CONFIG, JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: TEAM, productionHostnames: PROD}));
+  write(TARGET_CONFIG, JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: TEAM, productionHostnames: PROD, firewallProjectKey: FIREWALL_KEY}));
   const nonce = sha('sha256', 'nonce-' + root);
   const marker = `atlas-sentinel-${nonce}\n`;
   for (const path of ['index.html', 'sw.js', 'manifest.webmanifest', 'assets/app-abc12345.js', 'models/atlas.json', 'x.map', 'assets/x.js', 'models/x.bin', 'models/x.bin.gz'])
@@ -1295,13 +1298,13 @@ const configuredProject = () => ({id: PROJECT, name: 'human-atlas', accountId: T
   hasDeployments: false, latestDeployments: [], targets: {}});
 const publishedRule = () => ({id: 'rule_deny_prod', name: 'Deny production hostname', active: true, valid: true, validationErrors: null,
   action: {mitigate: {action: 'deny', actionDuration: null, rateLimit: null, redirect: null}}, conditionGroup: [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}]});
-const publishedActive = () => ({changes: [], firewallEnabled: true, id: 'waf_cfg', ips: [], ownerId: TEAM, projectKey: PROJECT, updatedAt: '2026-12-16T09:00:00.000Z', version: 1, rules: [publishedRule()]});
+const publishedActive = () => ({changes: [], firewallEnabled: true, id: 'waf_cfg', ips: [], ownerId: TEAM, projectKey: FIREWALL_KEY, updatedAt: '2026-12-16T09:00:00.000Z', version: 1, rules: [publishedRule()]});
 const publishedFirewall = () => ({active: publishedActive(), draft: null, versions: []});
 const configuredEnvs = () => ({envs: [], hiddenProductionEnvCount: 0});
 const configuredDomains = () => ({domains: [{name: PROD[0], apexName: 'vercel.app', projectId: PROJECT, verified: true, redirect: null, redirectStatusCode: null, gitBranch: null, customEnvironmentId: null}],
   pagination: {count: 1, next: null, prev: null}});
 const emptyList = () => ({deployments: [], pagination: {count: 0, next: null, prev: null}});
-const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
+const F = {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostnames: PROD, teamId: TEAM};
 {
   const project = checkProject(configuredProject(), P);
   assert.equal(project.production, null, 'targets {}: no production target');
@@ -1320,14 +1323,14 @@ const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
     ['project in another team', () => checkProject({...configuredProject(), accountId: 'team_otheraccount1'}, P), /another account/],
     ['team project, no teamId configured', () => checkProject(configuredProject(), {projectId: PROJECT, teamId: null}), /set teamId/],
     ['firewall owned by another team', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), ownerId: 'team_otheraccount1'}}, F), /another account than the configured teamId/],
-    ['firewall of another project', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: 'prj_testproject0002'}}, F), /another project than the configured projectId/],
-    ['firewall projectKey differing only in case', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: PROJECT.toUpperCase()}}, F), /another project than the configured projectId/],
+    ['firewall of another project', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: 'prj_testproject0002#TestKy'}}, F), /another project than the configured projectId/],
+    ['firewall projectKey differing only in case', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: FIREWALL_KEY.toUpperCase()}}, F), /another project than the configured projectId/],
     ['firewall projectKey missing', () => { const active = publishedActive(); delete active.projectKey; return checkFirewall({...publishedFirewall(), active}, F); }, /missing projectKey/],
     ['firewall projectKey null', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: null}}, F), /projectKey must be non-empty text/],
     ['firewall projectKey empty', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: ''}}, F), /projectKey must be non-empty text/],
     ['firewall projectKey a number', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: 1}}, F), /projectKey must be non-empty text/],
-    ['firewall check without a configured projectId', () => checkFirewall(publishedFirewall(), {productionHostnames: PROD, teamId: TEAM}), /configured projectId is required/],
-    ['firewall team-owned, no teamId configured', () => checkFirewall(publishedFirewall(), {projectId: PROJECT, productionHostnames: PROD, teamId: null}), /set teamId/],
+    ['firewall check without a configured projectId', () => checkFirewall(publishedFirewall(), {firewallProjectKey: FIREWALL_KEY, productionHostnames: PROD, teamId: TEAM}), /configured projectId is required/],
+    ['firewall team-owned, no teamId configured', () => checkFirewall(publishedFirewall(), {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostnames: PROD, teamId: null}), /set teamId/],
     ['domain of another project', () => checkDomains({...configuredDomains(), domains: [{...configuredDomains().domains[0], projectId: 'prj_other'}]}, {projectId: PROJECT, productionHostnames: PROD}), /another project/],
     ['list item of another team', () => checkDeploymentList({deployments: [listItem({ownerId: 'team_otheraccount1'})], pagination: {count: 1, next: null, prev: null}}, P), /another account/],
   ];
@@ -1404,10 +1407,10 @@ const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
 }
 {
   // Local match check: exact project, team and hostname comparison on BAKA, printed as booleans only.
-  const expect = {projectId: PROJECT, teamId: TEAM, hosts: PROD};
+  const expect = {projectId: PROJECT, teamId: TEAM, hosts: PROD, firewallProjectKey: FIREWALL_KEY};
   assert.deepEqual(matches('project', configuredProject(), expect), {projectId: true, teamId: true});
   assert.deepEqual(matches('domains', configuredDomains(), expect), {projectId: true, hosts: true});
-  assert.deepEqual(matches('firewall', publishedFirewall(), expect), {projectId: true, teamId: true, hosts: true});
+  assert.deepEqual(matches('firewall', publishedFirewall(), expect), {projectId: true, firewallProjectKey: true, teamId: true, hosts: true});
   assert.deepEqual(matches('deployments', emptyList(), expect), {projectId: true, teamId: true});
   const mismatches = [
     ['project', {...configuredProject(), id: 'prj_testproject0002'}, 'projectId'],
@@ -1428,16 +1431,17 @@ const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
   ];
   for (const [label, body, key] of mismatches) assert.equal(matches(label, body, expect)[key], false, `${label} ${key} mismatch`);
   assert.equal(parseExpect('project', []), null);
-  assert.deepEqual(parseExpect('domains', ['--expect', `projectId=${PROJECT}`, '--expect', `host=${PROD[0]}`]), {projectId: PROJECT, teamId: null, hosts: PROD});
+  assert.deepEqual(parseExpect('domains', ['--expect', `projectId=${PROJECT}`, '--expect', `host=${PROD[0]}`]), {projectId: PROJECT, teamId: null, hosts: PROD, firewallProjectKey: null});
   for (const args of [['--expect', 'projectId=x'], ['--expect', `projectId=${PROJECT}`], ['--expect', `host=${PROD[0].toUpperCase()}`, '--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`], ['--x', 'y']])
     assert.throws(() => parseExpect('project', args), Error, JSON.stringify(args));
   assert.throws(() => parseExpect('env', ['--expect', `projectId=${PROJECT}`]), /not used for env/);
   assert.throws(() => parseExpect('firewall', ['--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`]), /firewall needs --expect projectId/);
-  const run = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'firewall', '--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`], {cwd: repo, input: JSON.stringify(publishedFirewall()), encoding: 'utf8'});
+  const run = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'firewall', '--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`, '--expect', `firewallProjectKey=${FIREWALL_KEY}`], {cwd: repo, input: JSON.stringify(publishedFirewall()), encoding: 'utf8'});
   assert.equal(run.status, 0, run.stderr);
   const printed = JSON.parse(run.stdout);
-  assert.deepEqual(printed.matches, {projectId: true, teamId: true, hosts: true});
-  for (const value of [PROJECT, TEAM, PROD[0], 'human-atlas-test']) assert.ok(!run.stdout.includes(value), 'the expected values are never printed');
+  assert.deepEqual(printed.matches, {projectId: true, firewallProjectKey: true, teamId: true, hosts: true});
+  assert.equal(printed.shape.active.projectKey, '<prj_ id>#<6 letters>', 'the composite format is shown, its id and suffix are not');
+  for (const value of [PROJECT, TEAM, PROD[0], 'human-atlas-test', 'TestKy']) assert.ok(!run.stdout.includes(value), 'the expected values are never printed');
   const bad = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'project', '--expect', 'projectId=prj_bad value'], {cwd: repo, input: '{}', encoding: 'utf8'});
   assert.equal(bad.status, 2); assert.ok(!bad.stderr.includes('bad value'), 'an invalid expectation is not echoed');
   ok(`evidence match check: exact project, team and hostname comparison as booleans only; ${mismatches.length} mismatches (case, trailing dot, extra host, other team, inactive rule) are false; values never printed`);
@@ -1507,6 +1511,120 @@ const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
   ok('W4 bootstrap: with settings observed only, preflight, anchor and sentinel run against the configured project (confirmations typed once per run, reused after each upload); content deploy and postflight refuse until deployment and the file tree are pinned; an undocumented deployment field deletes the sentinel and leaves the placeholder anchor behind a blocking incident');
 }
 {
+  // Firewall projectKey identity (maintainer's live diagnostic, 2026-12-16): "<projectId>#<six letters>", 39 characters
+  // for a 32-character id. One shared validator for the runtime checker, target.json and the sanitizer's match check:
+  // the exact projectId before exactly one "#", a six-ASCII-letter suffix, and (suffix meaning undocumented) the whole
+  // key equal to the pinned firewallProjectKey. No startsWith, includes or case-folding.
+  assert.equal(firewallProjectKeyProblem(FIREWALL_KEY, PROJECT), null);
+  assert.equal(firewallProjectKeyMatches(FIREWALL_KEY, {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY}), true);
+  const live32 = 'prj_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4'; // 32 characters, like the live id
+  assert.equal(live32.length, 32); assert.equal(`${live32}#AbCdEf`.length, 39);
+  assert.equal(firewallProjectKeyProblem(`${live32}#AbCdEf`, live32), null, 'the observed 39-character format passes');
+  const otherSuffix = `${PROJECT}#OtherK`;
+  const bad = [
+    // Wrong project ids.
+    ['another project id', 'prj_testproject0002#TestKy', /another project/],
+    ['project id with an extra leading character', `x${PROJECT}#TestKy`, /another project/],
+    ['project id one character short', `${PROJECT.slice(0, -1)}#TestKy`, /another project/],
+    ['project id one character longer', `${PROJECT}1#TestKy`, /another project/],
+    ['project id in another case', `${PROJECT.toUpperCase()}#TestKy`, /another project/],
+    ['project id containing the expected id', `prj_testproject00011#TestKy`, /another project/],
+    ['bare projectId (the PR #63 assumption)', PROJECT, /no "#" separator/],
+    // Malformed separators.
+    ['no separator', `${PROJECT}TestKy`, /no "#" separator/],
+    ['two separators', `${PROJECT}##TestKy`, /more than one "#"/],
+    ['separator repeated after the suffix', `${PROJECT}#TestKy#`, /more than one "#"/],
+    ['colon instead of #', `${PROJECT}:TestKy`, /no "#" separator/],
+    ['slash instead of #', `${PROJECT}/TestKy`, /no "#" separator/],
+    ['full-width number sign', `${PROJECT}＃TestKy`, /no "#" separator/],
+    ['URL-encoded separator', `${PROJECT}%23TestKy`, /no "#" separator/],
+    // Unexpected suffixes.
+    ['five-letter suffix', `${PROJECT}#TestK`, /not exactly six ASCII letters/],
+    ['seven-letter suffix', `${PROJECT}#TestKyz`, /not exactly six ASCII letters/],
+    ['suffix with a digit', `${PROJECT}#Test1y`, /not exactly six ASCII letters/],
+    ['suffix with an underscore', `${PROJECT}#Test_y`, /not exactly six ASCII letters/],
+    ['suffix with a hyphen', `${PROJECT}#Tes-Ky`, /not exactly six ASCII letters/],
+    ['non-ASCII letter suffix', `${PROJECT}#TestKé`, /not exactly six ASCII letters/],
+    ['full-width letter suffix', `${PROJECT}#TestKｙ`, /not exactly six ASCII letters/],
+    // Extra characters.
+    ['leading space', ` ${PROJECT}#TestKy`, /another project/],
+    ['trailing space', `${PROJECT}#TestKy `, /not exactly six ASCII letters/],
+    ['trailing newline', `${PROJECT}#TestKy\n`, /not exactly six ASCII letters/],
+    ['space before separator', `${PROJECT} #TestKy`, /another project/],
+    ['space after separator', `${PROJECT}# TestKy`, /not exactly six ASCII letters/],
+    ['zero-width space', `${PROJECT}​#TestKy`, /another project/],
+    ['NUL character in the suffix', `${PROJECT}#Test\u0000Ky`, /not exactly six ASCII letters/],
+    // Missing identifiers.
+    ['missing project id', '#TestKy', /no project id before/],
+    ['missing suffix', `${PROJECT}#`, /no suffix after/],
+    ['only the separator', '#', /no project id before/],
+  ];
+  for (const [label, key, pattern] of bad) {
+    assert.match(firewallProjectKeyProblem(key, PROJECT) || '', pattern, label);
+    throwsW(() => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: key}}, F), pattern, 'checker: ' + label);
+    assert.equal(firewallProjectKeyMatches(key, {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY}), false, 'matches: ' + label);
+    const printed = matches('firewall', {...publishedFirewall(), active: {...publishedActive(), projectKey: key}}, {projectId: PROJECT, teamId: TEAM, hosts: PROD, firewallProjectKey: FIREWALL_KEY});
+    assert.equal(printed.projectId, false, 'sanitizer projectId: ' + label); assert.equal(printed.firewallProjectKey, false, 'sanitizer firewallProjectKey: ' + label);
+    assert.equal(printed.teamId, true); assert.equal(printed.hosts, true, 'team and hostname matches unaffected: ' + label);
+  }
+  for (const [label, value] of [['missing', undefined], ['null', null], ['empty', ''], ['a number', 1], ['a list', [FIREWALL_KEY]], ['an object', {key: FIREWALL_KEY}]]) {
+    assert.match(firewallProjectKeyProblem(value, PROJECT), /non-empty text/, label);
+    assert.equal(matches('firewall', {...publishedFirewall(), active: {...publishedActive(), projectKey: value}}, {projectId: PROJECT, teamId: TEAM, hosts: PROD, firewallProjectKey: FIREWALL_KEY}).projectId, false, label);
+  }
+  // A well-formed key that is not the pinned one: the format alone never suffices.
+  throwsW(() => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: otherSuffix}}, F), /differs from the firewallProjectKey pinned/, 'unpinned suffix');
+  throwsW(() => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: `${PROJECT}#testky`}}, F), /differs from the firewallProjectKey pinned/, 'suffix in another case');
+  assert.deepEqual(matches('firewall', {...publishedFirewall(), active: {...publishedActive(), projectKey: otherSuffix}}, {projectId: PROJECT, teamId: TEAM, hosts: PROD, firewallProjectKey: FIREWALL_KEY}),
+    {projectId: true, firewallProjectKey: false, teamId: true, hosts: true}, 'format true, pinned key false');
+  // The pin itself: missing, malformed or for another project fails before any comparison.
+  throwsW(() => checkFirewall(publishedFirewall(), {...F, firewallProjectKey: null}), /not pinned; add firewallProjectKey/, 'no pin');
+  throwsW(() => checkFirewall(publishedFirewall(), {...F, firewallProjectKey: undefined}), /not pinned/, 'undefined pin');
+  throwsW(() => checkFirewall(publishedFirewall(), {...F, firewallProjectKey: PROJECT}), /firewallProjectKey is malformed: .*no "#"/, 'bare id pin');
+  throwsW(() => checkFirewall(publishedFirewall(), {...F, firewallProjectKey: 'prj_testproject0002#TestKy'}), /firewallProjectKey is malformed: .*another project/, 'pin for another project');
+  throwsW(() => checkFirewall(publishedFirewall(), {...F, projectId: `${PROJECT}#TestKy`}), /contains the "#" separator/, 'configured projectId with a separator');
+  assert.equal(firewallProjectKeyMatches(FIREWALL_KEY, {projectId: PROJECT, firewallProjectKey: null}), false, 'no pin never matches');
+  // Team ownership and production hostnames stay exact with a valid key.
+  throwsW(() => checkFirewall({...publishedFirewall(), active: {...publishedActive(), ownerId: 'team_otheraccount1'}}, F), /another account than the configured teamId/, 'team still exact');
+  throwsW(() => checkFirewall({...publishedFirewall(), active: {...publishedActive(), rules: [{...publishedRule(), conditionGroup: [{conditions: [{type: 'host', op: 'eq', value: PROD[0].toUpperCase()}]}]}]}}, F), /no active, valid WAF Deny rule/, 'hostname still exact');
+  // Sanitizer: the composite shape keeps only its format; malformed composites are not shown as well-formed.
+  assert.equal(sanitize(FIREWALL_KEY, 'projectKey'), '<prj_ id>#<6 letters>');
+  for (const key of [PROJECT, `${PROJECT}#TestK`, `${PROJECT}#Test1y`, `${PROJECT}##TestKy`, `${PROJECT}#TestKy `]) assert.equal(sanitize(key, 'projectKey'), '<prj_ id>', JSON.stringify(key));
+  assert.equal(sanitize('#TestKy', 'projectKey'), '<string 7>');
+  // --expect firewallProjectKey: required for firewall, refused elsewhere, validated against the expected projectId, never echoed.
+  const fwArgs = ['--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`];
+  assert.deepEqual(parseExpect('firewall', [...fwArgs, '--expect', `firewallProjectKey=${FIREWALL_KEY}`]), {projectId: PROJECT, teamId: TEAM, hosts: PROD, firewallProjectKey: FIREWALL_KEY});
+  assert.throws(() => parseExpect('firewall', fwArgs), /firewall needs --expect firewallProjectKey/);
+  for (const value of [PROJECT, `${PROJECT}#TestK`, `${PROJECT}#Test1y`, `${PROJECT}##TestKy`, '#TestKy', `${PROJECT}#`])
+    assert.throws(() => parseExpect('firewall', [...fwArgs, '--expect', `firewallProjectKey=${value}`]), /firewallProjectKey is not a valid prj_ id/, value);
+  assert.throws(() => parseExpect('firewall', [...fwArgs, '--expect', 'firewallProjectKey=prj_testproject0002#TestKy']), /must be the expected projectId/);
+  assert.throws(() => parseExpect('firewall', [...fwArgs, '--expect', `firewallProjectKey=${FIREWALL_KEY}`, '--expect', `firewallProjectKey=${FIREWALL_KEY}`]), /given twice/);
+  assert.throws(() => parseExpect('project', ['--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`, '--expect', `firewallProjectKey=${FIREWALL_KEY}`]), /not used for project/);
+  const echo = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'firewall', ...fwArgs, '--expect', `firewallProjectKey=${PROJECT}#Bad1yy`], {cwd: repo, input: '{}', encoding: 'utf8'});
+  assert.equal(echo.status, 2); assert.ok(!echo.stderr.includes('Bad1yy') && !echo.stderr.includes(PROJECT), 'an invalid expected key is not echoed');
+  ok(`firewall projectKey identity: one strict validator (exact projectId, one "#", six ASCII letters, equal to the pinned key) in checker and sanitizer; ${bad.length} wrong-id, separator, suffix, extra-character and missing-identifier keys fail in both; team and hostname checks stay exact`);
+}
+{
+  // target.json firewallProjectKey: optional (delete and device-cleanup still run), validated when present;
+  // preflight refuses until it is pinned, and refuses a live key that differs from the pin.
+  const writeTarget = (h, extra) => writeFileSync(join(h.fx.root, TARGET_CONFIG), JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: TEAM, productionHostnames: PROD, ...extra}));
+  const unpinned = harness(); writeTarget(unpinned, {});
+  assert.equal(deploy.loadTarget(unpinned.fx.root).firewallProjectKey, null);
+  await refuses(unpinned.run('preflight'), /firewall projectKey is not pinned/, 'preflight without a pinned key');
+  await refuses(unpinned.run('audit'), /firewall projectKey is not pinned/, 'audit (a preflight) without a pinned key');
+  await refuses(unpinned.run('delete'), /no live sentinel or candidate deployment/, 'delete loads the unpinned target and reaches its own check'); unpinned.cleanup();
+  for (const [label, value, pattern] of [['bare id', PROJECT, /no "#" separator/], ['other project', 'prj_testproject0002#TestKy', /another project/], ['short suffix', `${PROJECT}#Test`, /six ASCII letters/],
+    ['trailing space', `${FIREWALL_KEY} `, /six ASCII letters/], ['null', null, /non-empty text/], ['number', 1, /non-empty text/]]) {
+    const h = harness(); writeTarget(h, {firewallProjectKey: value});
+    throwsW(() => deploy.loadTarget(h.fx.root), pattern, 'target.json ' + label);
+    await refuses(h.run('preflight'), /firewallProjectKey must be the exact projectId/, 'preflight with target.json ' + label); h.cleanup();
+  }
+  const otherPin = harness(); writeTarget(otherPin, {firewallProjectKey: `${PROJECT}#OtherK`});
+  await refuses(otherPin.run('preflight'), /differs from the firewallProjectKey pinned/, 'live key differs from the pin'); otherPin.cleanup();
+  const extra = harness(); writeTarget(extra, {firewallProjectKey: FIREWALL_KEY, projectKey: FIREWALL_KEY});
+  await refuses(extra.run('preflight'), /must have exactly/, 'unknown target field'); extra.cleanup();
+  ok('target.json firewallProjectKey: optional for delete, validated when present; preflight and audit refuse without it, with a malformed one, or when the live key differs');
+}
+{
   // Committed sanitized evidence (docs/release/vercel-evidence/<date>/<label>.json): each file is unedited sanitizer
   // output, and `settings` can be observed only with the complete set for its date, no redacted field name, each
   // passing its validator. Placeholders are filled with test values, which tests the shape and never the values.
@@ -1516,7 +1634,7 @@ const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
     if (Array.isArray(value)) return value.filter(item => !(typeof item === 'string' && /^<\d+ more>$/.test(item))).map(fill);
     if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fill(item)]));
     if (typeof value !== 'string') return value;
-    const filled = {'<prj_ id>': PROJECT, '<team_ id>': TEAM, '<dpl_ id>': 'dpl_filled0001', '<*.vercel.app host>': PROD[0], '<number>': 1, '<nonzero number>': 1, '<https://vercel.com/ URL>': 'https://vercel.com/x'}[value];
+    const filled = {'<prj_ id>#<6 letters>': FIREWALL_KEY, '<prj_ id>': PROJECT, '<team_ id>': TEAM, '<dpl_ id>': 'dpl_filled0001', '<*.vercel.app host>': PROD[0], '<number>': 1, '<nonzero number>': 1, '<https://vercel.com/ URL>': 'https://vercel.com/x'}[value];
     if (filled !== undefined) return filled;
     const text = value.match(/^<string (\d+)>$/);
     return text ? 'x'.repeat(Number(text[1])) : value;

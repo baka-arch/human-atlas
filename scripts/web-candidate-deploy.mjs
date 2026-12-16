@@ -38,6 +38,7 @@ import readline from 'node:readline';
 import {STATE, WebCandidateError, repositoryRoot, verify} from './web-candidate.mjs';
 import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, checkPackage, checkStaged, inventory} from './web-candidate-package.mjs';
 import {formatFindings, httpRequest, loginRedirectProblem, parseOrigins, sweep} from './web-candidate-sweep.mjs';
+import {firewallProjectKeyProblem} from './web-candidate-identity.mjs';
 import {CLI_VERSION, EVIDENCE, HOST, checkAliases, checkDeleted, checkDeployment, checkDeploymentList, checkDomains, checkEnvs, checkFirewall,
   checkProject, compareFiles, flattenFiles, requireEvidence} from './web-candidate-vercel-schema.mjs';
 
@@ -101,16 +102,27 @@ const writeJson = (path, data) => { mkdirSync(dirname(path), {recursive: true});
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // .web-candidate/vercel/target.json, written by the maintainer on BAKA (never committed):
-//   {"schema": "atlas-web-candidate-target/1", "projectId": "<id>", "teamId": null, "productionHostnames": ["<host>", ...]}
+//   {"schema": "atlas-web-candidate-target/1", "projectId": "<id>", "teamId": null, "productionHostnames": ["<host>", ...],
+//    "firewallProjectKey": "<id>#<six letters>"}
+// firewallProjectKey is the exact projectKey of the project's active firewall configuration as observed on BAKA (its
+// suffix meaning is not documented by Vercel, so it is pinned, never derived). It may be absent so that delete and
+// device-cleanup still run; preflight (so audit and every upload) refuses until it is pinned. If present it must be the
+// exact projectId, one "#" and six ASCII letters (scripts/web-candidate-identity.mjs).
 export function loadTarget(root) {
   const target = readJson(join(root, TARGET_CONFIG), `${TARGET_CONFIG} (the Vercel project id and production hostnames, see RELEASE.md section 2a)`);
-  if (!isObject(target) || Object.keys(target).sort().join(',') !== 'productionHostnames,projectId,schema,teamId') fail(`${TARGET_CONFIG} must have exactly schema, projectId, teamId and productionHostnames`);
+  const keys = isObject(target) ? Object.keys(target).sort().join(',') : '';
+  if (keys !== 'productionHostnames,projectId,schema,teamId' && keys !== 'firewallProjectKey,productionHostnames,projectId,schema,teamId')
+    fail(`${TARGET_CONFIG} must have exactly schema, projectId, teamId and productionHostnames, and optionally firewallProjectKey`);
   if (target.schema !== 'atlas-web-candidate-target/1') fail(`${TARGET_CONFIG} has an unknown schema`);
   if (typeof target.projectId !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(target.projectId)) fail(`${TARGET_CONFIG}: projectId is malformed`);
   if (target.teamId !== null && (typeof target.teamId !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(target.teamId))) fail(`${TARGET_CONFIG}: teamId must be null or an id`);
   const hosts = target.productionHostnames;
   if (!Array.isArray(hosts) || !hosts.length || hosts.length > 8 || hosts.some(host => typeof host !== 'string' || !HOST.test(host)) || new Set(hosts).size !== hosts.length)
     fail(`${TARGET_CONFIG}: productionHostnames must list 1 to 8 distinct host names`);
+  if (target.firewallProjectKey !== undefined) {
+    const problem = firewallProjectKeyProblem(target.firewallProjectKey, target.projectId);
+    if (problem) fail(`${TARGET_CONFIG}: firewallProjectKey must be the exact projectId, "#" and six letters (${problem})`);
+  } else target.firewallProjectKey = null;
   return target;
 }
 
@@ -268,7 +280,7 @@ export async function preflight(ctx, {record = true, confirmed = []} = {}) {
   const project = checkProject((await ctx.api('GET', `/v9/projects/${projectId}`)).json, {projectId, teamId: ctx.target.teamId});
   checkEnvs((await ctx.api('GET', `/v10/projects/${projectId}/env`)).json);
   const domains = checkDomains((await ctx.api('GET', `/v9/projects/${projectId}/domains`)).json, {projectId, productionHostnames});
-  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config', {query: {projectId}})).json, {projectId, productionHostnames, teamId: ctx.target.teamId});
+  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config', {query: {projectId}})).json, {projectId, firewallProjectKey: ctx.target.firewallProjectKey, productionHostnames, teamId: ctx.target.teamId});
   const deployments = await listDeployments(ctx);
   const confirmations = [];
   // Fixed confirmations (no endpoint returns the setting) plus one for every protection field this response omitted.

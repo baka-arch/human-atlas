@@ -12,7 +12,7 @@ Layout: one folder per observation date, `YYYY-MM-DD/`, holding exactly the outp
 | `project.json` | `GET /v9/projects/<project>?teamId=<team>` | settings |
 | `env.json` | `GET /v10/projects/<project>/env?teamId=<team>` | settings |
 | `domains.json` | `GET /v9/projects/<project>/domains?teamId=<team>` | settings |
-| `firewall.json` | `GET /v1/security/firewall/config?projectId=<project>&teamId=<team>` (`--expect` project, team, host) | settings |
+| `firewall.json` | `GET /v1/security/firewall/config?projectId=<project>&teamId=<team>` (`--expect` project, team, host, firewallProjectKey) | settings |
 | `deployments.json` | `GET /v7/deployments?projectId=<project>&limit=20&teamId=<team>` | settings |
 
 The sanitizer keeps field names, types, booleans, documented enum values, identifier prefixes and whether a host is a
