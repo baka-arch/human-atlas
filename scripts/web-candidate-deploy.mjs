@@ -268,7 +268,7 @@ export async function preflight(ctx, {record = true, confirmed = []} = {}) {
   const project = checkProject((await ctx.api('GET', `/v9/projects/${projectId}`)).json, {projectId, teamId: ctx.target.teamId});
   checkEnvs((await ctx.api('GET', `/v10/projects/${projectId}/env`)).json);
   const domains = checkDomains((await ctx.api('GET', `/v9/projects/${projectId}/domains`)).json, {projectId, productionHostnames});
-  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config', {query: {projectId}})).json, {productionHostnames, teamId: ctx.target.teamId});
+  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config', {query: {projectId}})).json, {projectId, productionHostnames, teamId: ctx.target.teamId});
   const deployments = await listDeployments(ctx);
   const confirmations = [];
   // Fixed confirmations (no endpoint returns the setting) plus one for every protection field this response omitted.

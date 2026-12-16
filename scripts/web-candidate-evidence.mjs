@@ -67,12 +67,12 @@ export function sanitize(value, field = '', depth = 0) {
 
 // Local match check (no value printed). The sanitized shape cannot show that a redacted id or host is the configured
 // one, so the maintainer may pass the expected values as arguments; the output then adds `matches`, booleans only:
-// project id and owning team (project), every domain's project and the exact host set (domains), the firewall owner
-// and the exact set of hosts its active Deny rules match (firewall), every listed deployment's project and owner
+// project id and owning team (project), every domain's project and the exact host set (domains), the firewall
+// projectKey and owner and the exact set of hosts its active Deny rules match (firewall), every listed deployment's project and owner
 // (deployments). Comparison is exact (case-sensitive, no trailing dot); the values are never echoed.
 const EXPECT = {projectId: /^prj_[A-Za-z0-9]{1,64}$/, teamId: /^team_[A-Za-z0-9]{1,64}$/,
   host: /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/};
-const NEEDS = {project: ['projectId', 'teamId'], domains: ['projectId', 'host'], firewall: ['teamId', 'host'], deployments: ['projectId', 'teamId']};
+const NEEDS = {project: ['projectId', 'teamId'], domains: ['projectId', 'host'], firewall: ['projectId', 'teamId', 'host'], deployments: ['projectId', 'teamId']};
 const sameSet = (a, b) => JSON.stringify([...new Set(a)].sort()) === JSON.stringify([...new Set(b)].sort());
 const list = value => Array.isArray(value) ? value : [];
 const obj = value => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -109,7 +109,7 @@ export function matches(label, data, {projectId, teamId, hosts}) {
       for (const group of list(rule.conditionGroup).map(obj)) for (const condition of list(group.conditions).map(obj))
         if (condition.type === 'host') denied.push(...(Array.isArray(condition.value) ? condition.value : [condition.value]).filter(value => typeof value === 'string'));
     }
-    return {teamId: active.ownerId === teamId, hosts: sameSet(denied, hosts)};
+    return {projectId: active.projectKey === projectId, teamId: active.ownerId === teamId, hosts: sameSet(denied, hosts)};
   }
   const items = list(body.deployments).map(obj);
   return {projectId: items.every(item => item.projectId === projectId), teamId: items.every(item => (item.ownerId === undefined || item.ownerId === teamId) && (obj(item.team).id === undefined || obj(item.team).id === teamId))};

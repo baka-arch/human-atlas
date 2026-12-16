@@ -105,7 +105,7 @@ const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, a
   oidcTokenConfig: {enabled: true, issuerMode: 'team'}, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
 const P = {projectId: PROJECT, teamId: TEAM};
 const envelope = active => ({active, draft: null, versions: []});
-const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: TEAM, projectKey: 'k', updatedAt: '2026-12-16T00:00:00.000Z', version: 3,
+const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: TEAM, projectKey: PROJECT, updatedAt: '2026-12-16T00:00:00.000Z', version: 3,
   rules: [{id: 'r1', name: 'Deny production hostnames', active: true, valid: true, action: {mitigate: {action: 'deny'}}, conditionGroup: [{conditions: [{type: 'host', op: 'inc', value: [...PROD]}]}]}]});
 const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.app', projectId: PROJECT, verified: true})), pagination: {count: PROD.length, next: null, prev: null}});
 
@@ -208,9 +208,9 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
   ok(`domain schema: exactly the configured production hostnames; ${bad.length} deviations fail`);
 }
 {
-  assert.ok(checkFirewall(envelope(goodFirewall()), {productionHostnames: PROD, teamId: TEAM}));
+  assert.ok(checkFirewall(envelope(goodFirewall()), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}));
   const eq = goodFirewall(); eq.rules[0].conditionGroup = [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}];
-  assert.ok(checkFirewallConfig(eq, {productionHostnames: PROD, teamId: TEAM}), 'eq on one hostname per group passes');
+  assert.ok(checkFirewallConfig(eq, {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), 'eq on one hostname per group passes');
   // GET /v1/security/firewall/config envelope (observed 2026-12-16 as all empty).
   const envelopes = [
     ['observed empty configuration', {active: null, draft: null, versions: []}, /no published firewall configuration \(active is null\)/],
@@ -223,7 +223,7 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['active not an object', {active: [], draft: null, versions: []}, /must be an object/],
     ['old /active body at the new path', goodFirewall(), /undocumented fields/],
   ];
-  for (const [label, body, pattern] of envelopes) throwsW(() => checkFirewall(clone(body), {productionHostnames: PROD, teamId: TEAM}), pattern, label);
+  for (const [label, body, pattern] of envelopes) throwsW(() => checkFirewall(clone(body), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), pattern, label);
   const bad = [
     ['firewall disabled', f => { f.firewallEnabled = false; }, /disabled/],
     ['firewall flag missing', f => { delete f.firewallEnabled; }, /missing firewallEnabled/],
@@ -243,7 +243,7 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['undocumented firewall field', f => { f.bypassAll = true; }, /undocumented/],
     ['rules not a list', f => { f.rules = {}; }, /must be a list/],
   ];
-  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(envelope(f), {productionHostnames: PROD, teamId: TEAM}), pattern, label); }
+  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(envelope(f), {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM}), pattern, label); }
   ok(`WAF schema: config envelope with a published configuration and no draft (${envelopes.length} envelope cases, the observed empty one included); active valid host-only Deny for every production hostname; ${bad.length} weaker or bypassing configurations fail`);
 }
 const listItem = (over = {}) => ({uid: 'dpl_list0001', url: 'x-1.vercel.app', projectId: PROJECT, readyState: 'READY', createdAt: 1, created: 1, name: 'p', type: 'LAMBDAS', creator: {}, team: {}, inspectorUrl: null, ownerId: 'o', ...over});
@@ -1195,7 +1195,7 @@ const withObserved = h => {
   assert.deepEqual(result.unreported, Object.values(UNREPORTED_CONFIRMATIONS), 'every omitted protection field needs a dashboard confirmation');
   assert.equal(result.production.readyState, 'ERROR');
   throwsW(() => checkProject(observedProject(), {projectId: PROJECT, teamId: null}), /set teamId in target.json/, 'observed: team account');
-  throwsW(() => checkFirewall(observedFirewall(), {productionHostnames: PROD}), /active is null/, 'observed: empty firewall configuration');
+  throwsW(() => checkFirewall(observedFirewall(), {projectId: PROJECT, productionHostnames: PROD}), /active is null/, 'observed: empty firewall configuration');
   throwsW(() => checkEnvs({envs: []}), /does not report hiddenProductionEnvCount/, 'observed shape needs the count');
   assert.ok(checkEnvs({envs: [], hiddenProductionEnvCount: 0}));
   const domains = {domains: [{name: PROD[0], apexName: 'vercel.app', projectId: PROJECT, verified: true, redirect: null, redirectStatusCode: null, gitBranch: null, customEnvironmentId: null}], pagination: {count: 1, next: null, prev: null}};
@@ -1295,13 +1295,13 @@ const configuredProject = () => ({id: PROJECT, name: 'human-atlas', accountId: T
   hasDeployments: false, latestDeployments: [], targets: {}});
 const publishedRule = () => ({id: 'rule_deny_prod', name: 'Deny production hostname', active: true, valid: true, validationErrors: null,
   action: {mitigate: {action: 'deny', actionDuration: null, rateLimit: null, redirect: null}}, conditionGroup: [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}]});
-const publishedActive = () => ({changes: [], firewallEnabled: true, id: 'waf_cfg', ips: [], ownerId: TEAM, projectKey: 'prj_key', updatedAt: '2026-12-16T09:00:00.000Z', version: 1, rules: [publishedRule()]});
+const publishedActive = () => ({changes: [], firewallEnabled: true, id: 'waf_cfg', ips: [], ownerId: TEAM, projectKey: PROJECT, updatedAt: '2026-12-16T09:00:00.000Z', version: 1, rules: [publishedRule()]});
 const publishedFirewall = () => ({active: publishedActive(), draft: null, versions: []});
 const configuredEnvs = () => ({envs: [], hiddenProductionEnvCount: 0});
 const configuredDomains = () => ({domains: [{name: PROD[0], apexName: 'vercel.app', projectId: PROJECT, verified: true, redirect: null, redirectStatusCode: null, gitBranch: null, customEnvironmentId: null}],
   pagination: {count: 1, next: null, prev: null}});
 const emptyList = () => ({deployments: [], pagination: {count: 0, next: null, prev: null}});
-const F = {productionHostnames: PROD, teamId: TEAM};
+const F = {projectId: PROJECT, productionHostnames: PROD, teamId: TEAM};
 {
   const project = checkProject(configuredProject(), P);
   assert.equal(project.production, null, 'targets {}: no production target');
@@ -1320,7 +1320,14 @@ const F = {productionHostnames: PROD, teamId: TEAM};
     ['project in another team', () => checkProject({...configuredProject(), accountId: 'team_otheraccount1'}, P), /another account/],
     ['team project, no teamId configured', () => checkProject(configuredProject(), {projectId: PROJECT, teamId: null}), /set teamId/],
     ['firewall owned by another team', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), ownerId: 'team_otheraccount1'}}, F), /another account than the configured teamId/],
-    ['firewall team-owned, no teamId configured', () => checkFirewall(publishedFirewall(), {productionHostnames: PROD, teamId: null}), /set teamId/],
+    ['firewall of another project', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: 'prj_testproject0002'}}, F), /another project than the configured projectId/],
+    ['firewall projectKey differing only in case', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: PROJECT.toUpperCase()}}, F), /another project than the configured projectId/],
+    ['firewall projectKey missing', () => { const active = publishedActive(); delete active.projectKey; return checkFirewall({...publishedFirewall(), active}, F); }, /missing projectKey/],
+    ['firewall projectKey null', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: null}}, F), /projectKey must be non-empty text/],
+    ['firewall projectKey empty', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: ''}}, F), /projectKey must be non-empty text/],
+    ['firewall projectKey a number', () => checkFirewall({...publishedFirewall(), active: {...publishedActive(), projectKey: 1}}, F), /projectKey must be non-empty text/],
+    ['firewall check without a configured projectId', () => checkFirewall(publishedFirewall(), {productionHostnames: PROD, teamId: TEAM}), /configured projectId is required/],
+    ['firewall team-owned, no teamId configured', () => checkFirewall(publishedFirewall(), {projectId: PROJECT, productionHostnames: PROD, teamId: null}), /set teamId/],
     ['domain of another project', () => checkDomains({...configuredDomains(), domains: [{...configuredDomains().domains[0], projectId: 'prj_other'}]}, {projectId: PROJECT, productionHostnames: PROD}), /another project/],
     ['list item of another team', () => checkDeploymentList({deployments: [listItem({ownerId: 'team_otheraccount1'})], pagination: {count: 1, next: null, prev: null}}, P), /another account/],
   ];
@@ -1400,7 +1407,7 @@ const F = {productionHostnames: PROD, teamId: TEAM};
   const expect = {projectId: PROJECT, teamId: TEAM, hosts: PROD};
   assert.deepEqual(matches('project', configuredProject(), expect), {projectId: true, teamId: true});
   assert.deepEqual(matches('domains', configuredDomains(), expect), {projectId: true, hosts: true});
-  assert.deepEqual(matches('firewall', publishedFirewall(), expect), {teamId: true, hosts: true});
+  assert.deepEqual(matches('firewall', publishedFirewall(), expect), {projectId: true, teamId: true, hosts: true});
   assert.deepEqual(matches('deployments', emptyList(), expect), {projectId: true, teamId: true});
   const mismatches = [
     ['project', {...configuredProject(), id: 'prj_testproject0002'}, 'projectId'],
@@ -1413,6 +1420,9 @@ const F = {productionHostnames: PROD, teamId: TEAM};
     ['firewall', {...publishedFirewall(), active: {...publishedActive(), rules: [{...publishedRule(), conditionGroup: [{conditions: [{type: 'host', op: 'eq', value: 'human-atlas-other.vercel.app'}]}]}]}}, 'hosts'],
     ['firewall', {...publishedFirewall(), active: {...publishedActive(), rules: [{...publishedRule(), active: false}]}}, 'hosts'],
     ['firewall', {active: null, draft: null, versions: []}, 'teamId'],
+    ['firewall', {active: null, draft: null, versions: []}, 'projectId'],
+    ['firewall', {...publishedFirewall(), active: {...publishedActive(), projectKey: 'prj_testproject0002'}}, 'projectId'],
+    ['firewall', {...publishedFirewall(), active: (({projectKey, ...rest}) => rest)(publishedActive())}, 'projectId'],
     ['deployments', {deployments: [listItem({ownerId: 'team_otheraccount1'})], pagination: {}}, 'teamId'],
     ['deployments', {deployments: [listItem({projectId: 'prj_other'})], pagination: {}}, 'projectId'],
   ];
@@ -1422,11 +1432,12 @@ const F = {productionHostnames: PROD, teamId: TEAM};
   for (const args of [['--expect', 'projectId=x'], ['--expect', `projectId=${PROJECT}`], ['--expect', `host=${PROD[0].toUpperCase()}`, '--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`], ['--x', 'y']])
     assert.throws(() => parseExpect('project', args), Error, JSON.stringify(args));
   assert.throws(() => parseExpect('env', ['--expect', `projectId=${PROJECT}`]), /not used for env/);
-  const run = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'firewall', '--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`], {cwd: repo, input: JSON.stringify(publishedFirewall()), encoding: 'utf8'});
+  assert.throws(() => parseExpect('firewall', ['--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`]), /firewall needs --expect projectId/);
+  const run = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'firewall', '--expect', `projectId=${PROJECT}`, '--expect', `teamId=${TEAM}`, '--expect', `host=${PROD[0]}`], {cwd: repo, input: JSON.stringify(publishedFirewall()), encoding: 'utf8'});
   assert.equal(run.status, 0, run.stderr);
   const printed = JSON.parse(run.stdout);
-  assert.deepEqual(printed.matches, {teamId: true, hosts: true});
-  for (const value of [TEAM, PROD[0], 'human-atlas-test']) assert.ok(!run.stdout.includes(value), 'the expected values are never printed');
+  assert.deepEqual(printed.matches, {projectId: true, teamId: true, hosts: true});
+  for (const value of [PROJECT, TEAM, PROD[0], 'human-atlas-test']) assert.ok(!run.stdout.includes(value), 'the expected values are never printed');
   const bad = spawnSync(process.execPath, ['scripts/web-candidate-evidence.mjs', 'project', '--expect', 'projectId=prj_bad value'], {cwd: repo, input: '{}', encoding: 'utf8'});
   assert.equal(bad.status, 2); assert.ok(!bad.stderr.includes('bad value'), 'an invalid expectation is not echoed');
   ok(`evidence match check: exact project, team and hostname comparison as booleans only; ${mismatches.length} mismatches (case, trailing dot, extra host, other team, inactive rule) are false; values never printed`);

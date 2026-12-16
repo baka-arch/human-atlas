@@ -261,13 +261,13 @@ export function checkDomains(body, {projectId, productionHostnames}) {
 // GET /v1/security/firewall/config returned {"active": null, "draft": null, "versions": []} (documented as
 // getSecurityFirewallConfig). A null `active` means no published firewall configuration, so no WAF Deny rule: it
 // fails, and so does an unpublished draft (it could replace the published rules with one click).
-export function checkFirewall(body, {productionHostnames, teamId = null}) {
+export function checkFirewall(body, {projectId, productionHostnames, teamId = null}) {
   object(body, 'the firewall configuration');
   exactKeys(body, ['active', 'draft', 'versions'], ['active', 'draft', 'versions'], 'the firewall configuration');
   array(body.versions, 'the firewall configuration versions');
   if (body.active === null) fail('the project has no published firewall configuration (active is null), so no WAF Deny rule protects the production hostnames; create and publish it (RELEASE.md section 2a, W4 dashboard settings)');
   if (body.draft !== null) fail('the firewall has unpublished changes (a draft); publish or discard them in Firewall > Review Changes, then run preflight again');
-  return checkFirewallConfig(object(body.active, 'the active firewall configuration'), {productionHostnames, teamId});
+  return checkFirewallConfig(object(body.active, 'the active firewall configuration'), {projectId, productionHostnames, teamId});
 }
 
 const FIREWALL_KEYS = ['botIdEnabled', 'botIdRoutes', 'changes', 'conditions', 'crs', 'firewallEnabled', 'id', 'ips', 'logHeaders', 'managedRules', 'ownerId', 'projectKey', 'rules', 'rulesets', 'updatedAt', 'version'];
@@ -295,11 +295,14 @@ function noAdmittingEntries(value, what, depth = 0) {
 // pending): updatedAt a string (as the SDK documents), ips [] and changes [], one rule active and valid with
 // validationErrors null, mitigate.action deny with actionDuration, rateLimit and redirect null, one condition
 // {type host, op eq, value <the production hostname>}.
-export function checkFirewallConfig(body, {productionHostnames, teamId = null}) {
+export function checkFirewallConfig(body, {projectId, productionHostnames, teamId = null}) {
   object(body, 'the active firewall configuration');
   exactKeys(body, FIREWALL_KEYS, ['changes', 'firewallEnabled', 'id', 'ips', 'ownerId', 'projectKey', 'rules', 'updatedAt', 'version'], 'the active firewall configuration');
   string(body.id, 'the firewall configuration id');
-  string(body.projectKey, 'the firewall projectKey');
+  // Project identity: the configuration must be this project's, by exact projectKey (maintainer's requirement,
+  // 2026-12-16; the sanitized evidence must show it as <prj_ id> with the --expect projectId match true).
+  if (typeof projectId !== 'string' || !projectId) fail('the configured projectId is required to check the firewall configuration');
+  if (string(body.projectKey, 'the firewall projectKey') !== projectId) fail('the firewall configuration belongs to another project than the configured projectId');
   string(body.updatedAt, 'the firewall updatedAt');
   if (typeof body.version !== 'number' || !Number.isInteger(body.version)) fail(`the firewall version must be a whole number (got ${type(body.version)})`);
   // Team ownership: a configuration owned by another account is not this project's firewall.
