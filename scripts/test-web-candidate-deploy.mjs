@@ -19,8 +19,8 @@ import {sanitize} from './web-candidate-evidence.mjs';
 
 const {ANCHOR_ID, ANCHOR_RECORD, ANCHOR_SHA256, AUDIT_LOG, DEPLOY_COMMANDS, INCIDENT_DIR, PREFLIGHT_RECORD, SENTINEL_DEPLOYMENT, TARGET_CONFIG, anchorDigest,
   assertArgs, createApi, createCli, deployArgs, deploymentRecordPath, runDeployCommand} = deploy;
-const {CLI_VERSION, EVIDENCE, checkAliases, checkDeleted, checkDeployment, checkDeploymentList, checkDomains, checkEnvs, checkFirewall, checkProject,
-  compareFiles, flattenFiles, requireEvidence} = schemaModule;
+const {CLI_VERSION, EVIDENCE, UNREPORTED_CONFIRMATIONS, checkAliases, checkDeleted, checkDeployment, checkDeploymentList, checkDomains, checkEnvs, checkFirewall,
+  checkFirewallConfig, checkProject, compareFiles, flattenFiles, requireEvidence} = schemaModule;
 
 const repo = spawnSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).stdout.trim();
 const cases = [];
@@ -34,8 +34,10 @@ const throwsW = (fn, pattern, label) => { refusals++; return assert.throws(fn, e
 const TOKEN = 'test-token-0123456789-abcdefXYZ';
 const PROJECT = 'prj_testproject0001';
 const PROD = ['human-atlas-test.vercel.app'];
+const TEAM = 'team_testaccount01';
 const COMMIT = 'a'.repeat(40);
-const PINNED = {...EVIDENCE, settings: {status: 'observed', observedOn: '2026-12-15', pinnedBy: 'test fixture'},
+// The flow tests pin both groups and drop the fixed dashboard confirmations (they have their own test below).
+const PINNED = {...EVIDENCE, dashboardConfirmations: [], settings: {status: 'observed', observedOn: '2026-12-15', pinnedBy: 'test fixture'},
   deployment: {status: 'observed', observedOn: '2026-12-15', pinnedBy: 'test fixture'}, fileTree: {prefix: '', uidIsSha1: true}};
 const SETTINGS_ONLY = {...PINNED, deployment: EVIDENCE.deployment, fileTree: EVIDENCE.fileTree};
 
@@ -96,15 +98,19 @@ const SETTINGS_ONLY = {...PINNED, deployment: EVIDENCE.deployment, fileTree: EVI
 }
 
 // ---- Fixtures (documented shapes) ---------------------------------------------------------------------------------
-const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: 'acct', alias: [], ssoProtection: {deploymentType: 'all'}, passwordProtection: null,
+const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, alias: [], ssoProtection: {deploymentType: 'all'}, passwordProtection: null,
   trustedIps: null, optionsAllowlist: null, protectionBypass: {}, gitForkProtection: true, trustedSources: {enableVercelCiSameRepository: false},
-  security: {firewallEnabled: true}, env: [], directoryListing: false, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
+  security: {firewallEnabled: true}, skewProtectionAllowedDomains: [], env: [], directoryListing: false, protectedSourcemaps: true,
+  oidcTokenConfig: {enabled: true, issuerMode: 'team'}, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
+const P = {projectId: PROJECT, teamId: TEAM};
+const envelope = active => ({active, draft: null, versions: []});
 const goodFirewall = () => ({changes: [], firewallEnabled: true, id: 'waf_1', ips: [], ownerId: 'o', projectKey: 'k', updatedAt: 'now', version: 3,
   rules: [{id: 'r1', name: 'Deny production hostnames', active: true, valid: true, action: {mitigate: {action: 'deny'}}, conditionGroup: [{conditions: [{type: 'host', op: 'inc', value: [...PROD]}]}]}]});
 const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.app', projectId: PROJECT, verified: true})), pagination: {count: PROD.length, next: null, prev: null}});
 
 {
-  assert.ok(checkProject(goodProject(), {projectId: PROJECT}));
+  assert.ok(checkProject(goodProject(), P));
+  assert.deepEqual(checkProject(goodProject(), P).unreported, [], 'every protection field reported: no extra dashboard confirmation');
   const bad = [
     ['ssoProtection missing', p => { delete p.ssoProtection; }, /ssoProtection.*must be an object/],
     ['ssoProtection null', p => { p.ssoProtection = null; }, /must be an object/],
@@ -137,24 +143,48 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['another project', p => { p.id = 'prj_other'; }, /another project/],
     ['skew protection domains', p => { p.skewProtectionAllowedDomains = ['x.example']; }, /skewProtectionAllowedDomains/],
     ['undocumented targets key', p => { p.targets = {canary: {}}; }, /undocumented fields/],
+    ['team project without teamId configured', p => { p.accountId = TEAM; }, /set teamId in target.json/, {projectId: PROJECT, teamId: null}],
+    ['another account', p => { p.accountId = 'team_other000001'; }, /another account/],
+    ['accountId missing', p => { delete p.accountId; }, /accountId must be non-empty/],
+    ['directory listing on', p => { p.directoryListing = true; }, /Directory Listing is on/],
+    ['directory listing not reported', p => { delete p.directoryListing; }, /directoryListing must be true or false/],
+    ['protected source maps off', p => { p.protectedSourcemaps = false; }, /Protected Source Maps is off/],
+    ['protected source maps not reported', p => { delete p.protectedSourcemaps; }, /protectedSourcemaps must be true or false/],
+    ['undocumented OIDC field', p => { p.oidcTokenConfig.audience = 'x'; }, /undocumented fields \(audience\)/],
+    ['undocumented OIDC issuer', p => { p.oidcTokenConfig.issuerMode = 'custom'; }, /issuerMode has an undocumented value/],
+    ['production target without readyState', p => { p.targets = {production: {id: 'dpl_x1', url: 'x-1.vercel.app'}}; }, /readyState must be non-empty/],
   ];
-  for (const [label, mutate, pattern] of bad) {
+  for (const [label, mutate, pattern, opts = P] of bad) {
     const project = goodProject(); mutate(project);
-    throwsW(() => checkProject(project, {projectId: PROJECT}), pattern, label);
+    throwsW(() => checkProject(project, opts), pattern, label);
   }
-  try { const p = goodProject(); p.protectionBypass = {Zq8bypassSecretValue1234567890ab: {scope: 'automation-bypass'}}; checkProject(p, {projectId: PROJECT}); }
+  try { const p = goodProject(); p.protectionBypass = {Zq8bypassSecretValue1234567890ab: {scope: 'automation-bypass'}}; checkProject(p, P); }
   catch (error) { assert.doesNotMatch(error.message, /Zq8bypass/, 'a bypass secret is never printed'); }
-  ok(`project schema: documented good shape passes; ${bad.length} missing, null, unknown, mistyped or bypass settings fail closed; secrets never printed`);
+  // Omitted protection fields are never read as "off": each becomes a dashboard confirmation for that run.
+  const omitted = goodProject();
+  for (const key of Object.keys(UNREPORTED_CONFIRMATIONS)) delete omitted[key];
+  const result = checkProject(omitted, P);
+  assert.deepEqual(result.unreported, Object.values(UNREPORTED_CONFIRMATIONS));
+  assert.equal(result.snapshot.protectionBypass, 'not reported (dashboard confirmation)');
+  const failed = goodProject(); failed.targets = {production: {id: 'dpl_err0001', url: 'x-e.vercel.app', readyState: 'ERROR'}};
+  assert.deepEqual(checkProject(failed, P).production, {id: 'dpl_err0001', meta: {}, readyState: 'ERROR', url: 'x-e.vercel.app'});
+  assert.equal(checkProject(failed, P).snapshot.productionState, 'ERROR');
+  ok(`project schema: documented good shape passes; ${bad.length} missing, null, unknown, mistyped or bypass settings fail closed; omitted protection fields need dashboard confirmation; secrets never printed`);
 }
 {
-  assert.ok(checkEnvs({envs: []}));
-  assert.ok(checkEnvs({envs: [], pagination: {count: 0, next: null, prev: null}}));
-  throwsW(() => checkEnvs({envs: [{key: 'A'}]}), /1 environment variables/);
+  assert.ok(checkEnvs({envs: [], hiddenProductionEnvCount: 0}));
+  assert.ok(checkEnvs({envs: [], hiddenProductionEnvCount: 0, pagination: {count: 0, next: null, prev: null}}));
+  throwsW(() => checkEnvs({envs: []}), /does not report hiddenProductionEnvCount/);
+  throwsW(() => checkEnvs({envs: [], hiddenProductionEnvCount: null}), /must be a number \(got null\)/);
+  throwsW(() => checkEnvs({envs: [], hiddenProductionEnvCount: '0'}), /must be a number \(got string\)/);
+  throwsW(() => checkEnvs({envs: [], hiddenProductionEnvCount: 1}), /hidden production/);
+  throwsW(() => checkEnvs({envs: [], hiddenProductionEnvCount: 0, pagination: {next: 5}}), /more pages/);
+  throwsW(() => checkEnvs({envs: [{key: 'A'}], hiddenProductionEnvCount: 0}), /1 environment variables/);
   throwsW(() => checkEnvs({}), /envs must be a list/);
   throwsW(() => checkEnvs({envs: [], hiddenProductionEnvCount: 2}), /hidden production/);
-  throwsW(() => checkEnvs({envs: [], secrets: []}), /undocumented/);
+  throwsW(() => checkEnvs({envs: [], hiddenProductionEnvCount: 0, secrets: []}), /undocumented/);
   throwsW(() => checkEnvs([]), /must be an object/);
-  ok('environment schema: none allowed; hidden, unknown or malformed fail');
+  ok('environment schema: none allowed; hiddenProductionEnvCount required and exactly 0; hidden, unknown or malformed fail');
 }
 {
   assert.deepEqual(checkDomains(goodDomains(), {projectId: PROJECT, productionHostnames: PROD}), {domains: PROD});
@@ -167,14 +197,32 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['more pages', d => { d.pagination.next = 5; }, /more pages/],
     ['undocumented domain field', d => { d.domains[0].bypass = true; }, /undocumented/],
     ['domains missing', d => { delete d.domains; }, /must be a list/],
+    ['domain not verified', d => { d.domains[0].verified = false; }, /not verified/],
+    ['verified missing', d => { delete d.domains[0].verified; }, /missing verified/],
+    ['redirecting domain', d => { d.domains[0].redirect = 'elsewhere.example'; }, /redirects elsewhere/],
+    ['redirect status code', d => { d.domains[0].redirectStatusCode = 308; }, /redirect status code/],
+    ['pagination malformed', d => { d.pagination = 'none'; }, /pagination must be an object/],
   ];
   for (const [label, mutate, pattern] of bad) { const d = goodDomains(); mutate(d); throwsW(() => checkDomains(d, {projectId: PROJECT, productionHostnames: PROD}), pattern, label); }
   ok(`domain schema: exactly the configured production hostnames; ${bad.length} deviations fail`);
 }
 {
-  assert.ok(checkFirewall(goodFirewall(), {productionHostnames: PROD}));
+  assert.ok(checkFirewall(envelope(goodFirewall()), {productionHostnames: PROD}));
   const eq = goodFirewall(); eq.rules[0].conditionGroup = [{conditions: [{type: 'host', op: 'eq', value: PROD[0]}]}];
-  assert.ok(checkFirewall(eq, {productionHostnames: PROD}), 'eq on one hostname per group passes');
+  assert.ok(checkFirewallConfig(eq, {productionHostnames: PROD}), 'eq on one hostname per group passes');
+  // GET /v1/security/firewall/config envelope (observed 2026-12-16 as all empty).
+  const envelopes = [
+    ['observed empty configuration', {active: null, draft: null, versions: []}, /no published firewall configuration \(active is null\)/],
+    ['unpublished draft only', {active: null, draft: goodFirewall(), versions: []}, /active is null/],
+    ['published rule plus pending draft', {active: goodFirewall(), draft: goodFirewall(), versions: []}, /unpublished changes/],
+    ['active missing', {draft: null, versions: []}, /missing active/],
+    ['versions missing', {active: goodFirewall(), draft: null}, /missing versions/],
+    ['versions malformed', {active: goodFirewall(), draft: null, versions: {}}, /versions must be a list/],
+    ['undocumented envelope field', {...envelope(goodFirewall()), bypass: true}, /undocumented fields \(bypass\)/],
+    ['active not an object', {active: [], draft: null, versions: []}, /must be an object/],
+    ['old /active body at the new path', goodFirewall(), /undocumented fields/],
+  ];
+  for (const [label, body, pattern] of envelopes) throwsW(() => checkFirewall(clone(body), {productionHostnames: PROD}), pattern, label);
   const bad = [
     ['firewall disabled', f => { f.firewallEnabled = false; }, /disabled/],
     ['firewall flag missing', f => { delete f.firewallEnabled; }, /missing firewallEnabled/],
@@ -194,8 +242,8 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
     ['undocumented firewall field', f => { f.bypassAll = true; }, /undocumented/],
     ['rules not a list', f => { f.rules = {}; }, /must be a list/],
   ];
-  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(f, {productionHostnames: PROD}), pattern, label); }
-  ok(`WAF schema: active valid host-only Deny for every production hostname; ${bad.length} weaker or bypassing configurations fail`);
+  for (const [label, mutate, pattern] of bad) { const f = goodFirewall(); mutate(f); throwsW(() => checkFirewall(envelope(f), {productionHostnames: PROD}), pattern, label); }
+  ok(`WAF schema: config envelope with a published configuration and no draft (${envelopes.length} envelope cases, the observed empty one included); active valid host-only Deny for every production hostname; ${bad.length} weaker or bypassing configurations fail`);
 }
 const listItem = (over = {}) => ({uid: 'dpl_list0001', url: 'x-1.vercel.app', projectId: PROJECT, readyState: 'READY', createdAt: 1, created: 1, name: 'p', type: 'LAMBDAS', creator: {}, team: {}, inspectorUrl: null, ownerId: 'o', ...over});
 {
@@ -206,7 +254,12 @@ const listItem = (over = {}) => ({uid: 'dpl_list0001', url: 'x-1.vercel.app', pr
   throwsW(() => checkDeploymentList({deployments: [listItem({target: 'canary'})], pagination: {next: null}}, {projectId: PROJECT}), /undocumented/);
   throwsW(() => checkDeploymentList({deployments: [listItem({secret: 1})], pagination: {next: null}}, {projectId: PROJECT}), /undocumented fields/);
   throwsW(() => checkDeploymentList({deployments: []}, {projectId: PROJECT}), /missing pagination/);
-  ok('deployment list schema: documented fields only, own project, documented states and targets');
+  const observed = listItem({id: 'dpl_list0001', ownerId: TEAM, team: {id: TEAM}, target: 'production', readyState: 'ERROR', aliasAssigned: null, isRollbackCandidate: false});
+  assert.equal(checkDeploymentList({deployments: [observed], pagination: {count: 1, next: null, prev: null}}, P)[0].readyState, 'ERROR');
+  throwsW(() => checkDeploymentList({deployments: [{...observed, id: 'dpl_other0001'}], pagination: {next: null}}, P), /different id and uid/);
+  throwsW(() => checkDeploymentList({deployments: [{...observed, ownerId: 'team_other000001'}], pagination: {next: null}}, P), /another account/);
+  throwsW(() => checkDeploymentList({deployments: [{...observed, team: {id: 'team_other000001'}}], pagination: {next: null}}, P), /another team/);
+  ok('deployment list schema: documented fields only, own project and team, id equals uid, documented states and targets');
 }
 
 const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.vercel.app', projectId: PROJECT, readyState: 'READY', public: false, prebuilt: true,
@@ -348,7 +401,7 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
 // ---- Mocked Vercel ----------------------------------------------------------------------------------------------
 class MockVercel {
   constructor() {
-    this.project = goodProject(); this.envs = {envs: [], pagination: {count: 0, next: null, prev: null}}; this.domains = goodDomains(); this.firewall = goodFirewall();
+    this.project = goodProject(); this.envs = {envs: [], hiddenProductionEnvCount: 0, pagination: {count: 0, next: null, prev: null}}; this.domains = goodDomains(); this.firewall = goodFirewall();
     this.deployments = new Map(); this.calls = []; this.counter = 0; this.fail = {}; this.onDeploy = null; this.deleteKeepsServing = false; this.deleteKeepsAliases = false;
   }
   production() { return this.project.targets.production ? this.deployments.get(this.project.targets.production.id) : null; }
@@ -393,10 +446,10 @@ class MockVercel {
       if (path === `/v9/projects/${PROJECT}`) return json(200, this.project);
       if (path === `/v10/projects/${PROJECT}/env`) return json(200, this.envs);
       if (path === `/v9/projects/${PROJECT}/domains`) return json(200, this.domains);
-      if (path === '/v1/security/firewall/config/active') { assert.equal(u.searchParams.get('projectId'), PROJECT); return json(200, this.firewall); }
+      if (path === '/v1/security/firewall/config') { assert.equal(u.searchParams.get('projectId'), PROJECT); assert.equal(u.searchParams.get('teamId'), TEAM); return json(200, {active: this.firewall, draft: this.firewallDraft ?? null, versions: []}); }
       if (path === '/v7/deployments') {
         const list = [...this.deployments.values()].map(d => ({uid: d.id, url: d.url, projectId: PROJECT, readyState: d.deleted ? 'DELETED' : d.readyState, target: d.target, meta: d.meta,
-          createdAt: d.createdAt, created: d.createdAt, name: 'p', type: 'LAMBDAS', creator: {}, team: {}, inspectorUrl: d.inspectorUrl, ownerId: 'o'})).filter(d => d.readyState !== 'DELETED' || this.listDeleted);
+          createdAt: d.createdAt, created: d.createdAt, name: 'p', type: 'LAMBDAS', creator: {}, team: {id: TEAM}, inspectorUrl: d.inspectorUrl, ownerId: TEAM})).filter(d => d.readyState !== 'DELETED' || this.listDeleted);
         return json(200, {deployments: list, pagination: {count: list.length, next: null, prev: null}});
       }
       let m = path.match(/^\/v13\/deployments\/(.+)$/);
@@ -460,7 +513,7 @@ function anonymous(vercel, overrides = {}) {
 function fixtureRoot() {
   const root = mkdtempSync(join(tmpdir(), 'atlas-w3-'));
   const write = (path, data) => { mkdirSync(dirname(join(root, path)), {recursive: true}); writeFileSync(join(root, path), data); };
-  write(TARGET_CONFIG, JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: null, productionHostnames: PROD}));
+  write(TARGET_CONFIG, JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: TEAM, productionHostnames: PROD}));
   const nonce = sha('sha256', 'nonce-' + root);
   const marker = `atlas-sentinel-${nonce}\n`;
   for (const path of ['index.html', 'sw.js', 'manifest.webmanifest', 'assets/app-abc12345.js', 'models/atlas.json', 'x.map', 'assets/x.js', 'models/x.bin', 'models/x.bin.gz'])
@@ -1111,6 +1164,123 @@ const SENTINEL_HOST = 'GET /v13/deployments/atlas-m2.vercel.app';
   assert.equal(c.read(deploymentRecordPath(COMMIT)).deviceCleanup.length, 1);
   c.cleanup();
   ok('audit flags unknown, stale sentinel, undated candidate and missing anchor; device cleanup only after verified deletion, every step confirmed');
+}
+
+// ---- Observed evidence, 2026-12-16 (maintainer's summary of five read-only responses on BAKA) ---------------------
+// Built only from what the summary reported; fields it did not mention are absent, never assumed safe. Identifiers
+// are placeholders. These fixtures are regressions for the observed state, not complete recordings.
+const observedErrorDeployment = () => ({id: 'dpl_observederr01', url: 'human-atlas-err.vercel.app', projectId: PROJECT, readyState: 'ERROR', public: false, prebuilt: false,
+  target: 'production', meta: {}, alias: [], automaticAliases: [], inspectorUrl: null, name: 'p', createdAt: Date.parse('2026-12-01T00:00:00Z'), files: [], aliasRecords: []});
+const observedProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, ssoProtection: {deploymentType: 'all'}, gitForkProtection: true, protectedSourcemaps: true,
+  env: [], directoryListing: false, link: {type: 'github', deployHooks: []}, oidcTokenConfig: {enabled: true, issuerMode: 'team'}, hasDeployments: true,
+  latestDeployments: [{id: 'dpl_observederr01', readyState: 'ERROR', target: 'production', plan: 'hobby', private: true, aliasAssigned: null}],
+  targets: {production: {id: 'dpl_observederr01', url: 'human-atlas-err.vercel.app', readyState: 'ERROR', plan: 'hobby', private: true, aliasAssigned: null}}});
+const observedFirewall = () => ({active: null, draft: null, versions: []});
+const withObserved = h => {
+  h.vercel.project = observedProject(); h.vercel.firewall = null;
+  h.vercel.deployments.set('dpl_observederr01', observedErrorDeployment());
+};
+{
+  // Schema level: the observed project fails on Trusted Sources (not stored, documented as on), then on the Git link;
+  // with both fixed it passes only with a dashboard confirmation for each protection field it does not report.
+  const project = observedProject();
+  throwsW(() => checkProject(clone(project), P), /trustedSources \(Trusted Sources\) must be an object/, 'observed: Trusted Sources not reported');
+  project.trustedSources = {enableVercelCiSameRepository: false};
+  throwsW(() => checkProject(clone(project), P), /connected to a Git repository/, 'observed: GitHub link');
+  delete project.link;
+  const result = checkProject(project, P);
+  assert.deepEqual(result.unreported, Object.values(UNREPORTED_CONFIRMATIONS), 'every omitted protection field needs a dashboard confirmation');
+  assert.equal(result.production.readyState, 'ERROR');
+  throwsW(() => checkProject(observedProject(), {projectId: PROJECT, teamId: null}), /set teamId in target.json/, 'observed: team account');
+  throwsW(() => checkFirewall(observedFirewall(), {productionHostnames: PROD}), /active is null/, 'observed: empty firewall configuration');
+  throwsW(() => checkEnvs({envs: []}), /does not report hiddenProductionEnvCount/, 'observed shape needs the count');
+  assert.ok(checkEnvs({envs: [], hiddenProductionEnvCount: 0}));
+  const domains = {domains: [{name: PROD[0], apexName: 'vercel.app', projectId: PROJECT, verified: true, redirect: null, redirectStatusCode: null, gitBranch: null, customEnvironmentId: null}], pagination: {count: 1, next: null, prev: null}};
+  assert.deepEqual(checkDomains(domains, {projectId: PROJECT, productionHostnames: PROD}), {domains: PROD});
+  const list = {deployments: [listItem({uid: 'dpl_observederr01', id: 'dpl_observederr01', ownerId: TEAM, team: {id: TEAM}, target: 'production', readyState: 'ERROR', aliasAssigned: null, isRollbackCandidate: false})],
+    pagination: {count: 1, next: null, prev: null}};
+  assert.equal(checkDeploymentList(list, P)[0].target, 'production');
+  // Sanitizer: the zero check is visible, the value is not.
+  assert.equal(sanitize({hiddenProductionEnvCount: 0}).hiddenProductionEnvCount, 0);
+  assert.equal(sanitize({hiddenProductionEnvCount: 3}).hiddenProductionEnvCount, '<nonzero number>');
+  assert.equal(sanitize({count: 0}).count, '<number>');
+  ok('observed 2026-12-16 (schema): Trusted Sources unreported and Git link fail; omitted protection fields need confirmation; team id required; empty firewall fails; count must be 0; domain and ERROR list item reconciled; sanitizer shows only zero or nonzero');
+}
+{
+  // Preflight against the observed project stops; after the W4 dashboard steps (Git disconnected, Trusted Sources
+  // stored off, WAF rule published) it asks for the fixed and the per-field dashboard confirmations.
+  const h = harness();
+  withObserved(h);
+  await refuses(h.run('preflight'), /Trusted Sources/, 'observed project');
+  h.vercel.project.trustedSources = {enableVercelCiSameRepository: false};
+  await refuses(h.run('preflight'), /connected to a Git repository/, 'observed Git link');
+  delete h.vercel.project.link;
+  await refuses(h.run('preflight'), /no published firewall configuration/, 'observed empty firewall');
+  h.vercel.firewall = goodFirewall(); h.vercel.firewallDraft = goodFirewall();
+  await refuses(h.run('preflight'), /unpublished changes/, 'firewall draft pending');
+  h.vercel.firewallDraft = null;
+  h.vercel.envs = {envs: []};
+  await refuses(h.run('preflight'), /hiddenProductionEnvCount/, 'count not reported');
+  h.vercel.envs = {envs: [], hiddenProductionEnvCount: 1};
+  await refuses(h.run('preflight'), /hidden production/, 'hidden production variable');
+  h.vercel.envs = {envs: [], hiddenProductionEnvCount: 0};
+  const settings = Object.values(UNREPORTED_CONFIRMATIONS);
+  await refuses(h.run('preflight'), /no prompt answer queued/, 'confirmations are required');
+  assert.ok(h.questions[0].includes(settings[0]), 'the first omitted field is asked, and nothing passes without an answer');
+  h.questions.length = 0;
+  h.answers.push(...settings.map(() => 'confirmed 2026-12-20'));
+  assert.equal(await h.run('preflight'), true);
+  assert.deepEqual(h.questions.map(q => settings.find(setting => q.includes(setting))), settings, 'one typed confirmation per omitted protection field');
+  const record = h.read(PREFLIGHT_RECORD);
+  assert.equal(record.productionState, 'ERROR'); assert.equal(record.protectionBypass, 'not reported (dashboard confirmation)');
+  assert.equal(record.dashboardConfirmations.length, settings.length);
+  h.cleanup();
+  // The fixed confirmations of the real EVIDENCE (Shareable Links, Deployment Protection Exceptions) are asked too.
+  const fixed = harness({schema: {...PINNED, dashboardConfirmations: EVIDENCE.dashboardConfirmations}});
+  assert.equal(EVIDENCE.dashboardConfirmations.length, 2);
+  fixed.answers.push('confirmed 2026-12-20', 'confirmed 2026-12-20');
+  assert.equal(await fixed.run('preflight'), true);
+  assert.ok(/Shareable Links/.test(fixed.questions[0]) && /Deployment Protection Exceptions/.test(fixed.questions[1]));
+  fixed.cleanup();
+  ok('observed 2026-12-16 (preflight): Trusted Sources, Git link, empty firewall, pending draft and env count stop it; afterwards each omitted protection field and each fixed setting needs a typed dashboard confirmation');
+}
+{
+  // The failed production deployment is never adopted, never deleted by the tool, and blocks the anchor until the
+  // maintainer has deleted it and the project lists no live deployment.
+  const h = harness();
+  h.vercel.deployments.set('dpl_observederr01', observedErrorDeployment());
+  h.vercel.project.targets = {production: {id: 'dpl_observederr01', url: 'human-atlas-err.vercel.app', readyState: 'ERROR', meta: {}}};
+  h.answers.push(anchorAnswer);
+  await refuses(h.run('anchor'), /production target is a ERROR deployment that this tool did not create; it is never used as the anchor/, 'ERROR production target');
+  assert.ok(!h.vercel.calls.some(call => call.startsWith('DELETE')), 'the tool never deletes it');
+  assert.equal(h.vercel.cliCalls.length, 0, 'nothing uploaded');
+  // Even if it carried the anchor metadata and a matching local record, a non-READY production is not the anchor.
+  h.vercel.project.targets.production.meta = {atlasAnchor: ANCHOR_ID()};
+  mkdirSync(dirname(join(h.fx.root, ANCHOR_RECORD)), {recursive: true});
+  writeFileSync(join(h.fx.root, ANCHOR_RECORD), JSON.stringify({projectId: PROJECT, anchorId: ANCHOR_ID(), deploymentId: 'dpl_observederr01', status: 'current'}));
+  await refuses(h.run('anchor'), /never used as the anchor/, 'ERROR production with anchor metadata');
+  rmSync(join(h.fx.root, ANCHOR_RECORD));
+  // Maintainer deleted the target in the dashboard but the list still shows the deployment as live.
+  h.vercel.project.targets = {};
+  h.answers.push(anchorAnswer);
+  await refuses(h.run('anchor'), /still lists 1 live deployment \(production ERROR\)/, 'leftover live deployment');
+  h.vercel.deployments.get('dpl_observederr01').deleted = true;
+  h.answers.push(anchorAnswer);
+  assert.equal(await h.run('anchor'), true, 'a clean project gets the anchor');
+  assert.equal(h.read(ANCHOR_RECORD).status, 'current');
+  h.cleanup();
+  ok('observed 2026-12-16 (failed production deployment): never adopted as the anchor (even with anchor metadata), never deleted or uploaded over by the tool; the anchor waits for an empty project');
+}
+{
+  // Audit reports the failed production target.
+  const h = harness();
+  await ready(h, {sentinel: false});
+  h.vercel.project.targets.production.readyState = 'ERROR';
+  const logs = []; h.deps.log = text => logs.push(text);
+  assert.equal(await h.run('audit'), false, 'audit exits with flags');
+  assert.ok(logs.join('\n').includes('the production target is a ERROR deployment'), 'audit flags it');
+  h.cleanup();
+  ok('audit flags a production target that is not READY');
 }
 
 console.log(`Web candidate deployment tooling (W3): ${cases.length} groups passed (${refusals} refusal scenarios asserted), no Vercel contact.`);

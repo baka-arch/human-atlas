@@ -11,6 +11,14 @@
 // confirmed against sanitized, read-only responses that the maintainer produced on BAKA
 // (scripts/web-candidate-evidence.mjs); until a group is "observed", every command that relies on it refuses to run.
 //
+// Reconciled on 2026-12-16 with the maintainer's summary of five read-only responses of the real project (BAKA,
+// CLI 69.2.0): project, env, domains, firewall, deployment list. That summary named fields and values but was not
+// the complete sanitized output, so `settings` stays `documented` (RELEASE.md section 2a, "Evidence still needed").
+// What it changed here: the firewall is read from GET /v1/security/firewall/config (the `/active` path returned 404)
+// and its `active: null` envelope fails; hiddenProductionEnvCount must be present and 0; domains must be verified and
+// not redirect; a team-owned project (accountId team_...) must be configured with its teamId; a failed production
+// deployment is never an anchor; protection fields the response omits need a typed dashboard confirmation.
+//
 // Fail closed throughout: a missing, null, unknown or differently typed field is an error, never "protected" or
 // "no bypass". Error messages name fields and counts, never values that could be secrets (for example the keys of
 // protectionBypass, which are bypass secrets).
@@ -41,8 +49,13 @@ export const EVIDENCE = Object.freeze({
   // anonymous 200 is possible; it fails here until the maintainer reviews the real response (design section 9).
   deletedStatuses: Object.freeze([404]),
   anonymousApiStatuses: Object.freeze([401, 403, 404]),
-  // Settings that no documented endpoint returns. Each needs a typed, dated dashboard confirmation on every run.
-  dashboardConfirmations: Object.freeze([]),
+  // Settings that no documented project-level endpoint returns. Each needs a typed, dated dashboard confirmation on
+  // every run. Shareable Links and Deployment Protection Exceptions live on aliases (checkAliases sees them only once a
+  // deployment exists), so the project-wide state is confirmed in the dashboard.
+  dashboardConfirmations: Object.freeze([
+    'Settings > Deployment Protection > Shareable Links: no link exists',
+    'Settings > Deployment Protection > Deployment Protection Exceptions: no domain is listed',
+  ]),
 });
 
 export function requireEvidence(group, schema = EVIDENCE) {
@@ -100,11 +113,27 @@ export const PROJECT_KEYS = Object.freeze(('accountId alias analytics appliedCve
 
 // Returns the facts the later steps use: current production deployment id (or null) and a settings snapshot with
 // no secret values.
-export function checkProject(project, {projectId}) {
+// Protection fields that the SDK marks optional without saying what their absence means. Absent (not merely null or
+// empty) is never read as "off": each one then needs a typed, dated dashboard confirmation in that run (preflight).
+export const UNREPORTED_CONFIRMATIONS = Object.freeze({
+  passwordProtection: 'Settings > Deployment Protection > Password Protection: off',
+  trustedIps: 'Settings > Deployment Protection > Trusted IPs: off, no address listed',
+  optionsAllowlist: 'Settings > Deployment Protection > OPTIONS Allowlist: off, no path listed',
+  protectionBypass: 'Settings > Deployment Protection > Protection Bypass for Automation: no secret exists',
+  security: 'Firewall > Configure: no System Bypass Rule (firewall bypass IP address) exists',
+  skewProtectionAllowedDomains: 'Project Settings: Skew Protection lists no allowed domain',
+});
+
+// `teamId`: from target.json. A project whose accountId is a team id (team_...) must be configured with that team.
+export function checkProject(project, {projectId, teamId = null}) {
   object(project, 'the project');
   knownKeys(project, PROJECT_KEYS, 'the project');
   if (string(project.id, 'project.id') !== projectId) fail('the API returned another project than the configured one');
   string(project.name, 'project.name');
+  const accountId = string(project.accountId, 'project.accountId');
+  if (teamId ? accountId !== teamId : accountId.startsWith('team_'))
+    fail(teamId ? 'the project belongs to another account than the configured teamId' : 'the project belongs to a team (accountId team_...); set teamId in target.json so every request is scoped to it');
+  const unreported = Object.keys(UNREPORTED_CONFIRMATIONS).filter(key => !has(project, key)).map(key => UNREPORTED_CONFIRMATIONS[key]);
 
   // Vercel Authentication on All Deployments (production domains and generated URLs).
   const sso = object(project.ssoProtection, 'project.ssoProtection (Vercel Authentication)');
@@ -146,8 +175,21 @@ export function checkProject(project, {projectId}) {
   absentOrEmpty(project.env, 'project.env (environment variables)');
   if (project.connectConfigurations !== undefined) absentOrEmpty(project.connectConfigurations, 'project.connectConfigurations');
   if (project.paused === true) fail('the project is paused');
+  // Observed 2026-12-16: directoryListing false, protectedSourcemaps true. Both are required as observed.
+  if (boolean(project.directoryListing, 'project.directoryListing') !== false) fail('Directory Listing is on (Settings > Advanced)');
+  if (boolean(project.protectedSourcemaps, 'project.protectedSourcemaps') !== true) fail('Protected Source Maps is off');
+  // OIDC token issuance (observed enabled, issuer "team") is recorded, not gated: candidates have no build or function
+  // that could receive or forward a token, and Trusted Sources above admits no other caller.
+  let oidc = 'absent';
+  if (project.oidcTokenConfig !== undefined && project.oidcTokenConfig !== null) {
+    const config = object(project.oidcTokenConfig, 'project.oidcTokenConfig');
+    exactKeys(config, ['enabled', 'issuerMode'], [], 'project.oidcTokenConfig');
+    if (has(config, 'issuerMode') && !['team', 'global'].includes(config.issuerMode)) fail('project.oidcTokenConfig.issuerMode has an undocumented value');
+    oidc = `${has(config, 'enabled') ? boolean(config.enabled, 'project.oidcTokenConfig.enabled') : 'unset'}/${config.issuerMode ?? 'unset'}`;
+  }
 
-  // Current production deployment (the anchor, once it exists).
+  // Current production target. Observed 2026-12-16: a failed (ERROR) production deployment from the old Git setup.
+  // It is reported as it is; only a READY deployment carrying this tool's anchor metadata ever counts as the anchor.
   let production = null;
   if (project.targets !== undefined && project.targets !== null) {
     const targets = object(project.targets, 'project.targets');
@@ -158,9 +200,12 @@ export function checkProject(project, {projectId}) {
         readyState: string(target.readyState, 'project.targets.production.readyState'), url: string(target.url, 'project.targets.production.url')};
     }
   }
-  return {production, snapshot: {projectId, ssoProtection: 'all', passwordProtection: 'none', trustedIps: 'none', optionsAllowlist: 'empty',
-    protectionBypass: 'none', trustedSources: 'vercel-ci-same-repository off, no projects, no OIDC providers', git: 'disconnected',
-    gitForkProtection: true, projectEnv: 'none', productionDeployment: production?.id || null}};
+  const reported = key => has(project, key) ? undefined : 'not reported (dashboard confirmation)';
+  return {production, unreported, snapshot: {projectId, teamId, ssoProtection: 'all', passwordProtection: reported('passwordProtection') || 'none',
+    trustedIps: reported('trustedIps') || 'none', optionsAllowlist: reported('optionsAllowlist') || 'empty', protectionBypass: reported('protectionBypass') || 'none',
+    trustedSources: 'vercel-ci-same-repository off, no projects, no OIDC providers', git: 'disconnected',
+    gitForkProtection: true, projectEnv: 'none', directoryListing: false, protectedSourcemaps: true, oidcTokenConfig: oidc,
+    productionDeployment: production?.id || null, productionState: production?.readyState || null}};
 }
 
 // ---- Environment variables: GET /v10/projects/{idOrName}/env ----------------------------------------------------
@@ -169,8 +214,13 @@ export function checkEnvs(body) {
   object(body, 'the environment variable list');
   knownKeys(body, ['envs', 'pagination', 'hiddenProductionEnvCount'], 'the environment variable list');
   if (array(body.envs, 'envs').length) fail(`the project has ${body.envs.length} environment variables; candidates use none`);
-  if (has(body, 'hiddenProductionEnvCount') && body.hiddenProductionEnvCount !== 0) fail('the project has hidden production environment variables');
-  return {envs: 0};
+  // Documented as a required number and observed as a number on 2026-12-16 (value not shared): it must be exactly 0.
+  if (!has(body, 'hiddenProductionEnvCount')) fail('the environment variable list does not report hiddenProductionEnvCount; hidden production variables cannot be ruled out');
+  if (typeof body.hiddenProductionEnvCount !== 'number') fail(`hiddenProductionEnvCount must be a number (got ${type(body.hiddenProductionEnvCount)})`);
+  if (body.hiddenProductionEnvCount !== 0) fail('the project has hidden production environment variables');
+  if (body.pagination !== undefined && body.pagination !== null && object(body.pagination, 'pagination').next !== null && body.pagination.next !== undefined)
+    fail('the environment variable list has more pages than expected');
+  return {envs: 0, hiddenProductionEnvCount: 0};
 }
 
 // ---- Domains: GET /v9/projects/{idOrName}/domains ---------------------------------------------------------------
@@ -179,13 +229,17 @@ const DOMAIN_KEYS = ['apexName', 'createdAt', 'customEnvironmentId', 'gitBranch'
 export function checkDomains(body, {projectId, productionHostnames}) {
   object(body, 'the domain list');
   knownKeys(body, ['domains', 'pagination'], 'the domain list');
-  if (isObject(body.pagination) && body.pagination.next !== null && body.pagination.next !== undefined) fail('the domain list has more pages than expected');
+  if (body.pagination !== undefined && object(body.pagination, 'pagination').next !== null && body.pagination.next !== undefined) fail('the domain list has more pages than expected');
   const names = [];
   for (const [index, domain] of array(body.domains, 'domains').entries()) {
     exactKeys(object(domain, `domains[${index}]`), DOMAIN_KEYS, ['name', 'projectId', 'verified', 'apexName'], `domains[${index}]`);
     if (domain.projectId !== projectId) fail(`domains[${index}] belongs to another project`);
     if (!HOST.test(string(domain.name, `domains[${index}].name`))) fail(`domains[${index}].name is not a host name`);
     for (const key of ['gitBranch', 'customEnvironmentId']) if (domain[key] !== undefined && domain[key] !== null) fail(`domain ${domain.name} is assigned to a ${key === 'gitBranch' ? 'Git branch' : 'custom environment'}`);
+    // Observed 2026-12-16: verified true, redirect null. A redirecting domain serves no deployment and could point anywhere.
+    if (domain.verified !== true) fail(`domain ${domain.name} is not verified`);
+    if (domain.redirect !== undefined && domain.redirect !== null) fail(`domain ${domain.name} redirects elsewhere`);
+    if (domain.redirectStatusCode !== undefined && domain.redirectStatusCode !== null) fail(`domain ${domain.name} has a redirect status code`);
     names.push(domain.name);
   }
   const want = [...productionHostnames].sort(), got = [...names].sort();
@@ -193,13 +247,27 @@ export function checkDomains(body, {projectId, productionHostnames}) {
   return {domains: got};
 }
 
-// ---- WAF: GET /v1/security/firewall/config/active?projectId= ----------------------------------------------------
+// ---- WAF: GET /v1/security/firewall/config?projectId= -----------------------------------------------------------
+//
+// Observed 2026-12-16: GET /v1/security/firewall/config/active returned 404 (the SDK documents that path as
+// /config/{configVersion}; whether "active" is accepted once a configuration exists is not documented), and
+// GET /v1/security/firewall/config returned {"active": null, "draft": null, "versions": []} (documented as
+// getSecurityFirewallConfig). A null `active` means no published firewall configuration, so no WAF Deny rule: it
+// fails, and so does an unpublished draft (it could replace the published rules with one click).
+export function checkFirewall(body, {productionHostnames}) {
+  object(body, 'the firewall configuration');
+  exactKeys(body, ['active', 'draft', 'versions'], ['active', 'draft', 'versions'], 'the firewall configuration');
+  array(body.versions, 'the firewall configuration versions');
+  if (body.active === null) fail('the project has no published firewall configuration (active is null), so no WAF Deny rule protects the production hostnames; create and publish it (RELEASE.md section 2a, W4 dashboard settings)');
+  if (body.draft !== null) fail('the firewall has unpublished changes (a draft); publish or discard them in Firewall > Review Changes, then run preflight again');
+  return checkFirewallConfig(object(body.active, 'the active firewall configuration'), {productionHostnames});
+}
 
 const FIREWALL_KEYS = ['botIdEnabled', 'botIdRoutes', 'changes', 'conditions', 'crs', 'firewallEnabled', 'id', 'ips', 'logHeaders', 'managedRules', 'ownerId', 'projectKey', 'rules', 'rulesets', 'updatedAt', 'version'];
 const RULE_KEYS = ['action', 'active', 'conditionGroup', 'description', 'id', 'name', 'valid', 'validationErrors'];
 // The production hostnames must be denied by an active, valid custom rule whose every condition group is a plain
 // host match (eq one hostname, or inc a list), not negated. No IP rule or custom rule may bypass the firewall.
-export function checkFirewall(body, {productionHostnames}) {
+export function checkFirewallConfig(body, {productionHostnames}) {
   object(body, 'the active firewall configuration');
   exactKeys(body, FIREWALL_KEYS, ['changes', 'firewallEnabled', 'id', 'ips', 'ownerId', 'projectKey', 'rules', 'updatedAt', 'version'], 'the active firewall configuration');
   if (boolean(body.firewallEnabled, 'firewallEnabled') !== true) fail('the firewall is disabled');
@@ -238,13 +306,19 @@ export const LIST_KEYS = Object.freeze(('aliasAssigned aliasError attribution bu
   'inspectorUrl isRollbackCandidate manualProvisioning meta name oomReport ownerId passiveConnectConfigurationId platform prebuilt projectId ' +
   'projectSettings proposedExpiration ready readyState readySubstate seatBlock softDeletedByRetention source state target team type uid undeleted url').split(' '));
 const READY_STATES = ['BLOCKED', 'BUILDING', 'CANCELED', 'DELETED', 'ERROR', 'INITIALIZING', 'QUEUED', 'READY'];
-export function checkDeploymentList(body, {projectId}) {
+export function checkDeploymentList(body, {projectId, teamId = null}) {
   exactKeys(object(body, 'the deployment list'), ['deployments', 'pagination'], ['deployments', 'pagination'], 'the deployment list');
   const pagination = object(body.pagination, 'pagination');
   if (pagination.next !== null && typeof pagination.next !== 'number') fail('pagination.next must be a number or null');
   return array(body.deployments, 'deployments').map((item, index) => {
     exactKeys(object(item, `deployments[${index}]`), LIST_KEYS, ['uid', 'url', 'projectId', 'readyState', 'createdAt'], `deployments[${index}]`);
     if (item.projectId !== projectId) fail(`deployments[${index}] belongs to another project`);
+    // Observed 2026-12-16: both uid and id (dpl_), ownerId and team.id (team_).
+    if (has(item, 'id') && item.id !== item.uid) fail(`deployments[${index}] has different id and uid`);
+    if (teamId) {
+      if (has(item, 'ownerId') && item.ownerId !== teamId) fail(`deployments[${index}] belongs to another account`);
+      if (isObject(item.team) && has(item.team, 'id') && item.team.id !== teamId) fail(`deployments[${index}] belongs to another team`);
+    }
     if (!READY_STATES.includes(item.readyState)) fail(`deployments[${index}].readyState is undocumented`);
     if (item.target !== undefined && item.target !== null && !['production', 'staging'].includes(item.target)) fail(`deployments[${index}].target is undocumented`);
     const meta = item.meta === undefined ? {} : object(item.meta, `deployments[${index}].meta`);
