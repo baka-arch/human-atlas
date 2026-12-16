@@ -8,7 +8,9 @@
 //
 // Kept: field names (except the keys of maps whose keys can be secrets, such as protectionBypass), types, booleans,
 // nulls, short enum-like values of the listed fields, the prefix of identifiers (dpl_, prj_, team_), whether a host
-// is a *.vercel.app host, list lengths. Removed: every other string, every number, the tail of lists.
+// is a *.vercel.app host, list lengths, and whether the listed count fields are zero (hiddenProductionEnvCount was
+// reported only as "a number" on 2026-12-16, which cannot show that it is 0). Removed: every other string, every
+// other number, the tail of lists.
 import {pathToFileURL} from 'node:url';
 
 // Fields whose short values are documented enumerations (never identifiers or secrets).
@@ -16,6 +18,8 @@ const ENUM_FIELDS = new Set(['deploymentType', 'april2026SecurityIncidentMigrati
   'target', 'readyState', 'readySubstate', 'state', 'scope', 'action', 'op', 'environment', 'issuerMode', 'framework', 'plan', 'status', 'contentType', 'access']);
 // Maps keyed by secrets or foreign identifiers: their keys are replaced.
 const MAP_FIELDS = new Set(['protectionBypass', 'projects', 'oidcProviders', 'rulesets', 'customAllow']);
+// Counts that the preflight requires to be zero: printed as 0 or "<nonzero number>", never the value.
+const ZERO_FIELDS = new Set(['hiddenProductionEnvCount']);
 const MAX_ITEMS = 3;
 const MAX_DEPTH = 12;
 
@@ -27,7 +31,7 @@ const wordKey = key => key.length <= 48 && (key.match(/[0-9]/g) || []).length <=
 export function sanitize(value, field = '', depth = 0) {
   if (depth > MAX_DEPTH) return '<deeper>';
   if (value === null || typeof value === 'boolean') return value;
-  if (typeof value === 'number') return '<number>';
+  if (typeof value === 'number') return ZERO_FIELDS.has(field) ? (value === 0 ? 0 : '<nonzero number>') : '<number>';
   if (typeof value === 'string') {
     if (ENUM_FIELDS.has(field) && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(value)) return value;
     const prefix = value.match(/^(dpl|prj|team|icfg|env|user)_/);

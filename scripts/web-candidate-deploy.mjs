@@ -131,7 +131,7 @@ function audit(root, entry, redact) {
 // ---- API client (GET read endpoints, DELETE one deployment) -----------------------------------------------------
 
 const READ_PATHS = [/^\/v9\/projects\/[A-Za-z0-9_-]+$/, /^\/v10\/projects\/[A-Za-z0-9_-]+\/env$/, /^\/v9\/projects\/[A-Za-z0-9_-]+\/domains$/,
-  /^\/v1\/security\/firewall\/config\/active$/, /^\/v7\/deployments$/, /^\/v13\/deployments\/(dpl_[A-Za-z0-9]+|[a-z0-9-]+\.vercel\.app)$/,
+  /^\/v1\/security\/firewall\/config$/, /^\/v7\/deployments$/, /^\/v13\/deployments\/(dpl_[A-Za-z0-9]+|[a-z0-9-]+\.vercel\.app)$/,
   /^\/v6\/deployments\/dpl_[A-Za-z0-9]+\/files$/, /^\/v2\/deployments\/dpl_[A-Za-z0-9]+\/aliases$/];
 const DELETE_PATH = /^\/v13\/deployments\/dpl_[A-Za-z0-9]+$/;
 
@@ -252,7 +252,7 @@ async function listDeployments(ctx) {
   let until = null;
   for (let page = 0; page < 20; page++) {
     const {json} = await ctx.api('GET', '/v7/deployments', {query: {projectId: ctx.target.projectId, limit: 100, ...(until ? {until} : {})}});
-    const items = checkDeploymentList(json, {projectId: ctx.target.projectId});
+    const items = checkDeploymentList(json, {projectId: ctx.target.projectId, teamId: ctx.target.teamId});
     const more = items.find(item => item.more !== undefined);
     all.push(...items.filter(item => item.more === undefined));
     if (!more) return all;
@@ -265,13 +265,14 @@ async function listDeployments(ctx) {
 export async function preflight(ctx, {record = true, confirmed = []} = {}) {
   requireEvidence('settings', ctx.schema);
   const {projectId, productionHostnames} = ctx.target;
-  const project = checkProject((await ctx.api('GET', `/v9/projects/${projectId}`)).json, {projectId});
+  const project = checkProject((await ctx.api('GET', `/v9/projects/${projectId}`)).json, {projectId, teamId: ctx.target.teamId});
   checkEnvs((await ctx.api('GET', `/v10/projects/${projectId}/env`)).json);
   const domains = checkDomains((await ctx.api('GET', `/v9/projects/${projectId}/domains`)).json, {projectId, productionHostnames});
-  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config/active', {query: {projectId}})).json, {productionHostnames});
+  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config', {query: {projectId}})).json, {productionHostnames});
   const deployments = await listDeployments(ctx);
   const confirmations = [];
-  for (const setting of ctx.schema.dashboardConfirmations || []) {
+  // Fixed confirmations (no endpoint returns the setting) plus one for every protection field this response omitted.
+  for (const setting of [...(ctx.schema.dashboardConfirmations || []), ...project.unreported]) {
     const today = new Date(ctx.clock()).toISOString().slice(0, 10);
     if (confirmed.some(item => item.setting === setting && item.on === today)) { confirmations.push({setting, on: today}); continue; }
     await confirm(ctx.prompt, `Dashboard check "${setting}": type "confirmed ${today}" if the dashboard shows it as required: `, `confirmed ${today}`, `the dashboard setting ${setting}`);
@@ -368,7 +369,7 @@ export async function deleteAndVerify(ctx, id, {hosts = [], files = [], reason})
     if (live.length) result.problems.push('the deployment is still listed as live');
     if (anchor) {
       const {json} = await ctx.api('GET', `/v9/projects/${ctx.target.projectId}`);
-      const production = checkProject(json, {projectId: ctx.target.projectId}).production;
+      const production = checkProject(json, {projectId: ctx.target.projectId, teamId: ctx.target.teamId}).production;
       if (!production || production.id !== anchor.deploymentId) result.problems.push('the production anchor is no longer current after the deletion');
     }
     if (hosts.length) {
@@ -615,9 +616,19 @@ export async function createAnchor(ctx) {
   const pre = await preflight(ctx);
   if (pre.production) {
     const anchor = existsSync(join(ctx.root, ANCHOR_RECORD)) ? readJson(join(ctx.root, ANCHOR_RECORD), 'the anchor record') : null;
-    if (anchor && anchor.deploymentId === pre.production.id && pre.production.meta.atlasAnchor === ANCHOR_ID() && anchor.status === 'current') return {anchor, created: false};
+    if (anchor && anchor.deploymentId === pre.production.id && pre.production.meta.atlasAnchor === ANCHOR_ID() && anchor.status === 'current' && pre.production.readyState === 'READY')
+      return {anchor, created: false};
+    // Observed 2026-12-16: the production target is a failed (ERROR) deployment left by the old Git setup. It is never
+    // adopted as the anchor and never deleted by this tool (it was not created here).
+    if (pre.production.readyState !== 'READY')
+      fail(`the project's production target is a ${pre.production.readyState} deployment that this tool did not create; it is never used as the anchor. ` +
+        'Delete it in the dashboard (RELEASE.md section 2a, W4 dashboard settings), then run preflight until no production target and no live deployment remain');
     fail(`the project already has a production deployment that is not this tool's anchor; review it (design section 6, step 4) before any candidate`);
   }
+  // The anchor starts from an empty project: any live deployment left over (for example an old preview) is reviewed
+  // and deleted by the maintainer first, so the anchor is the only production deployment the project has ever served.
+  const live = pre.deployments.filter(item => item.readyState !== 'DELETED');
+  if (live.length) fail(`the project still lists ${live.length} live deployment${live.length === 1 ? '' : 's'} (${[...new Set(live.map(item => `${item.target || 'preview'} ${item.readyState}`))].join(', ')}); delete ${live.length === 1 ? 'it' : 'them'} in the dashboard before creating the anchor`);
   const files = stageAnchor(ctx.root);
   await confirm(ctx.prompt, `Create the production anchor (placeholder only) in project ${ctx.target.projectId}? Type "anchor ${ctx.target.projectId}": `, `anchor ${ctx.target.projectId}`, 'the anchor');
   const meta = {atlasAnchor: ANCHOR_ID()};
@@ -909,6 +920,7 @@ export async function runAudit(ctx) {
     return row;
   });
   if (!production || !anchor || production.id !== anchor.deploymentId) flags.push('the production anchor is not the current production deployment');
+  if (production && production.readyState !== 'READY') flags.push(`the production target is a ${production.readyState} deployment; it is never an anchor (delete it in the dashboard)`);
   for (const incident of openIncidents(ctx)) flags.push(`open incident ${incidentLine(incident)}; run delete`);
   audit(ctx.root, {event: 'audit', deployments: rows.length, flags: flags.length}, ctx.redact);
   return {at: result.at, deployments: rows, flags};
