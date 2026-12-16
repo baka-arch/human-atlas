@@ -268,7 +268,7 @@ export async function preflight(ctx, {record = true, confirmed = []} = {}) {
   const project = checkProject((await ctx.api('GET', `/v9/projects/${projectId}`)).json, {projectId, teamId: ctx.target.teamId});
   checkEnvs((await ctx.api('GET', `/v10/projects/${projectId}/env`)).json);
   const domains = checkDomains((await ctx.api('GET', `/v9/projects/${projectId}/domains`)).json, {projectId, productionHostnames});
-  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config', {query: {projectId}})).json, {productionHostnames});
+  const firewall = checkFirewall((await ctx.api('GET', '/v1/security/firewall/config', {query: {projectId}})).json, {productionHostnames, teamId: ctx.target.teamId});
   const deployments = await listDeployments(ctx);
   const confirmations = [];
   // Fixed confirmations (no endpoint returns the setting) plus one for every protection field this response omitted.
@@ -640,7 +640,9 @@ export async function createAnchor(ctx) {
   const record = await guarded(ctx, id, {}, async () => {
     const deployment = await inspect(ctx, id, {kind: 'anchor', meta});
     const filesCheck = await checkFilesOf(ctx, id, files, {required: false});
-    const after = await preflight(ctx);
+    // The settings are read again after the upload; the dashboard confirmations typed before it in this run (same
+    // UTC day) are reused rather than asked again while the new deployment waits for its checks.
+    const after = await preflight(ctx, {confirmed: pre.result.dashboardConfirmations});
     if (!after.production || after.production.id !== id) fail('the new anchor is not the current production deployment');
     return {schema: 'atlas-web-candidate-anchor/1', projectId: ctx.target.projectId, anchorId: ANCHOR_ID(), deploymentId: id, hosts: deployment.hosts,
       createdAt: new Date(ctx.clock()).toISOString(), deploymentEvidence: deployment.evidence, files: filesCheck, status: 'sweep pending'};
@@ -708,7 +710,7 @@ export async function deploySentinel(ctx) {
     const deployment = await inspect(ctx, id, {kind: 'sentinel', meta});
     record.hosts = deployment.hosts;
     record.files = await checkFilesOf(ctx, id, shape.files, {required: false});
-    const after = await preflight(ctx);
+    const after = await preflight(ctx, {confirmed: pre.result.dashboardConfirmations});
     requireAnchor(ctx, after);
     const swept = await anonymousSweep(ctx, deployment.hosts, {files: shape.files, dir: sentinelDir, nonce: shape.nonce});
     const findings = await exposure(ctx, deployment);
