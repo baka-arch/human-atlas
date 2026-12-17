@@ -35,6 +35,7 @@ import https from 'node:https';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import readline from 'node:readline';
+import {stripVTControlCharacters} from 'node:util';
 import {STATE, WebCandidateError, repositoryRoot, verify} from './web-candidate.mjs';
 import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, checkPackage, checkSentinel, checkStaged, inventory} from './web-candidate-package.mjs';
 import {formatFindings, httpRequest, loginRedirectProblem, parseOrigins, sweep} from './web-candidate-sweep.mjs';
@@ -198,6 +199,35 @@ export function assertArgs(kind, args) {
   if (args.includes('--token') || args.some(arg => arg.startsWith('--token='))) fail('the token is added by the runner only');
 }
 
+// CLI 69.2.0 can print progress rows in place of a bare stdout URL. Accept only its named
+// deployment rows or a bare stdout URL. Dashboard and alias rows do not identify an upload.
+function deploymentUrl(kind, result, productionHostnames = []) {
+  const expected = kind === 'anchor' ? 'Production' : 'Preview';
+  const urls = new Set();
+  const aliases = new Set(productionHostnames.map(host => 'https://' + host));
+  let malformed = false;
+  for (const [allowBare, stream] of [[true, result.stdout], [false, result.stderr]]) {
+    for (const raw of stripVTControlCharacters(stream).split(/[\r\n]+/)) {
+      const line = raw.trim();
+      const row = /^(?:▲[ \t]+)?(Production|Preview|Aliased)(?::[ \t]*|[ \t]{2,}|$)(.*)$/.exec(line);
+      if (row?.[1] === 'Aliased') {
+        aliases.add(row[2]);
+        continue;
+      }
+      const value = row ? row[2] : allowBare && /^https?:/.test(line) ? line : null;
+      if (value === null) continue;
+      if ((row && row[1] !== expected) || !VERCEL_APP_URL.test(value)) malformed = true;
+      else urls.add(value);
+    }
+  }
+  const [url] = urls;
+  let outputProblem = null;
+  if (malformed) outputProblem = 'a deployment row is malformed or names the wrong target';
+  else if (urls.size > 1) outputProblem = 'deployment URLs disagree';
+  else if (aliases.has(url)) outputProblem = 'the reported deployment URL is an alias';
+  return {urls: urls.size, url: result.status === 0 && !result.signal && !result.error && !outputProblem && urls.size === 1 ? url : null, outputProblem};
+}
+
 // Runs the CLI with only PATH and HOME (no VERCEL_*, proxy or build settings). The token is passed with --token,
 // the documented option, and redacted from everything that is kept.
 export function createCli({token, cliPath = 'vercel', spawn = spawnSync, env = process.env, timeout = 30 * 60e3}) {
@@ -217,8 +247,7 @@ export function createCli({token, cliPath = 'vercel', spawn = spawnSync, env = p
     deploy(kind, options, cwd) {
       const args = deployArgs(kind, options);
       const result = run(args, cwd);
-      const urls = [...new Set(result.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => VERCEL_APP_URL.test(line)))];
-      return {...result, args, url: result.status === 0 && urls.length === 1 ? urls[0] : null, urls: urls.length};
+      return {...result, args, ...deploymentUrl(kind, result, options.productionHostnames)};
     },
   };
 }
@@ -310,12 +339,13 @@ function requireAnchor(ctx, pre) {
 
 // ---- Postflight, exposure checks and deletion --------------------------------------------------------------------
 
-async function inspect(ctx, idOrHost, {kind, meta}) {
+async function inspect(ctx, id, {kind, meta, host}) {
   const groupStatus = ctx.schema.deployment.status;
   if (kind === 'candidate') requireEvidence('deployment', ctx.schema);
-  const {json} = await ctx.api('GET', `/v13/deployments/${idOrHost}`);
+  const {json} = await ctx.api('GET', `/v13/deployments/${id}`);
   const deployment = checkDeployment(json, {projectId: ctx.target.projectId, kind, meta, productionHostnames: ctx.target.productionHostnames});
   if (!DEPLOYMENT_ID.test(deployment.id)) fail('the deployment id is malformed');
+  if (deployment.id !== id || (host !== undefined && deployment.url !== host)) fail('the deployment details do not match the resolved id and hostname');
   const aliases = checkAliases((await ctx.api('GET', `/v2/deployments/${deployment.id}/aliases`)).json);
   for (const alias of aliases)
     if (!deployment.hosts.includes(alias) && !(kind === 'anchor' && ctx.target.productionHostnames.includes(alias))) fail(`the deployment has an alias ${alias} that its record does not list`);
@@ -357,7 +387,7 @@ async function anonymousSweep(ctx, hosts, {files, dir, nonce = null, swShell = [
 // Deletes a deployment that is not the anchor and verifies that it is gone: the API confirms, the deployment is
 // no longer served (documented deleted status), holds no alias and is not listed as live, and the anchor is
 // still current production. A failure is recorded and reported; it is never read as deleted.
-export async function deleteAndVerify(ctx, id, {hosts = [], files = [], reason}) {
+export async function deleteAndVerify(ctx, id, {hosts = [], files = [], reason, anchorRunMeta}) {
   if (!DEPLOYMENT_ID.test(id)) fail('refusing to delete: malformed deployment id');
   const anchor = existsSync(join(ctx.root, ANCHOR_RECORD)) ? readJson(join(ctx.root, ANCHOR_RECORD), 'the anchor record') : null;
   if (anchor && anchor.deploymentId === id) fail('refusing to delete the production anchor');
@@ -368,7 +398,16 @@ export async function deleteAndVerify(ctx, id, {hosts = [], files = [], reason})
       // A production deployment is deleted only if it is one of this tool's own previews that became production
       // (promoted or aliased by mistake): its content must come off at once. Anything else is the maintainer's.
       const meta = isObject(current.json?.meta) ? current.json.meta : {};
-      if (current.json?.target === 'production' && !meta.atlasCandidate && !meta.atlasSentinel) fail('refusing to delete a production deployment that this tool did not create as a preview');
+      if (current.json?.target === 'production' && (anchorRunMeta || meta.atlasAnchor || (!meta.atlasCandidate && !meta.atlasSentinel)))
+        fail('refusing to delete a production deployment that this tool did not create as a preview');
+      if (anchorRunMeta) {
+        if (current.json?.id !== id || current.json.projectId !== ctx.target.projectId ||
+            ![null, 'preview'].includes(current.json.target) || !metaMatches(meta, anchorRunMeta))
+          fail('the deployment no longer matches this anchor run; review it in the dashboard');
+        const {json} = await ctx.api('GET', `/v9/projects/${ctx.target.projectId}`);
+        const {production} = checkProject(json, {projectId: ctx.target.projectId, teamId: ctx.target.teamId});
+        if (production?.id === id) fail('refusing to delete the current production target');
+      }
       checkDeleted((await ctx.api('DELETE', `/v13/deployments/${id}`)).json, id);
       result.confirmed = true;
     } else result.confirmed = 'already gone';
@@ -399,11 +438,11 @@ export async function deleteAndVerify(ctx, id, {hosts = [], files = [], reason})
   return result;
 }
 const deletionText = result => result.verified ? `deployment ${result.deploymentId} deleted and verified`
-  : `DELETION OF ${result.deploymentId} NOT VERIFIED:\n  ${result.problems.join('\n  ')}\nDelete it in the Vercel dashboard (Deployments, then Delete) and run node scripts/web-candidate.mjs audit.`;
+  : `DELETION OF ${result.deploymentId} NOT VERIFIED:\n  ${result.problems.join('\n  ')}\nDelete it in the Vercel dashboard (Deployments, then Delete) and run node scripts/web-candidate.mjs delete to verify removal, then audit.`;
 
 // ---- Incidents: a deployment whose removal is not verified blocks every further deployment ------------------------
 //
-// An incident file is written before each sentinel or candidate upload starts and is closed only on positive
+// An incident file is written before each upload starts and is closed only on positive
 // evidence: the deployment was resolved and recorded, or it was deleted and the deletion verified, or its absence
 // was verified. A crash, a lost lookup or an unverified deletion therefore leaves it open, and while any incident
 // is open anchor, sentinel and deploy refuse. `delete` retries the cleanup of every open incident.
@@ -513,11 +552,20 @@ async function cleanupRun(ctx, incident, {reason}) {
   try {
     const found = await runDeployments(ctx, {host: incident.host, meta: incident.meta});
     if (found.foreign.length) problems.push(`${found.foreign.map(item => item.id).join(', ')} serves the reported hostname without this run's metadata; not touched`);
+    if (found.ours.length === 1) incident.deploymentId ||= found.ours[0].id;
     for (const item of found.ours) {
-      const deletion = await deleteAndVerify(ctx, item.id, {hosts: [item.url], files: incident.files || [], reason});
+      const deletion = await deleteAndVerify(ctx, item.id, {hosts: [item.url], files: incident.files || [], reason,
+        anchorRunMeta: incident.kind === 'anchor' ? incident.meta : undefined});
       deletions.push(deletion);
       if (!deletion.verified) problems.push(...deletion.problems.map(problem => `${item.id}: ${problem}`));
-      else incident.deploymentId ||= item.id;
+    }
+    if (incident.kind === 'anchor') {
+      const {json} = await ctx.api('GET', `/v9/projects/${ctx.target.projectId}`);
+      const {production} = checkProject(json, {projectId: ctx.target.projectId, teamId: ctx.target.teamId});
+      if (production && (production.id === incident.deploymentId || metaMatches(production.meta, incident.meta))) {
+        incident.deploymentId ||= production.id;
+        problems.push(`${production.id} is still the production target; review and remove it in the dashboard before running delete again`);
+      }
     }
     if (!found.ours.length && incident.host) {
       const gone = await ctx.api('GET', `/v13/deployments/${incident.host}`, {accept: [200, ...ctx.schema.deletedStatuses]});
@@ -535,24 +583,24 @@ async function cleanupRun(ctx, incident, {reason}) {
   return {verified: false, deletions, text: `CLEANUP NOT VERIFIED:\n  ${problems.map(ctx.redact).join('\n  ')}\n${incidentText(incident)}`};
 }
 
-// Uploads a sentinel or candidate under an open incident and resolves the new deployment's id. Any failure after
-// the upload started removes the run's deployment (verified) or leaves the incident open.
+// Uploads under an open incident and resolves the new deployment's id. Any failure after
+// the upload started verifies cleanup or leaves the incident open for review.
 async function uploadRun(ctx, kind, dir, meta, {files, recordPath}) {
   ctx.cli.version();
   const incident = startIncident(ctx, {kind, meta, files, recordPath});
   let outcome;
   try {
     // The CLI runs inside the staged directory, so nothing it writes can land at the repository root.
-    outcome = ctx.cli.deploy(kind, {dir, projectId: ctx.target.projectId, teamId: ctx.target.teamId, meta}, dir);
+    outcome = ctx.cli.deploy(kind, {dir, projectId: ctx.target.projectId, teamId: ctx.target.teamId, productionHostnames: ctx.target.productionHostnames, meta}, dir);
   } catch (error) {
     const cleanup = await cleanupRun(ctx, incident, {reason: 'the CLI call failed'});
     fail(`the Vercel CLI call failed: ${ctx.redact(error.message).split('\n')[0]}\n${cleanup.text}`);
   }
-  audit(ctx.root, {event: 'cli-deploy', kind, meta, status: outcome.status, url: outcome.url}, ctx.redact);
+  audit(ctx.root, {event: 'cli-deploy', kind, meta, status: outcome.status, url: outcome.url, urls: outcome.urls, outputProblem: outcome.outputProblem}, ctx.redact);
   if (!outcome.url) {
     const cleanup = await cleanupRun(ctx, incident, {reason: 'created by a failed CLI call'});
     const tail = (outcome.stderr || outcome.error || '').trim().split('\n').slice(-6).join('\n  ');
-    fail(`the Vercel CLI did not report exactly one deployment URL (exit ${outcome.status ?? outcome.signal}, ${outcome.urls} URLs)` + (tail ? `:\n  ${tail}` : '') + `\n${cleanup.text}`);
+    fail(`the Vercel CLI did not report exactly one deployment URL (exit ${outcome.status ?? outcome.signal}, ${outcome.urls} URLs${outcome.outputProblem ? '; ' + outcome.outputProblem : ''})` + (tail ? `:\n  ${tail}` : '') + `\n${cleanup.text}`);
   }
   incident.host = VERCEL_APP_URL.exec(outcome.url)[1];
   incident.stage = 'resolving the deployment id';
@@ -585,34 +633,18 @@ async function recordRun(ctx, incident, path, record) {
 async function guarded(ctx, id, cleanup, fn) {
   try { return await fn(); } catch (error) {
     if (!(error instanceof WebCandidateError)) throw error;
-    const deletion = await deleteAndVerify(ctx, id, {hosts: cleanup.hosts, files: cleanup.files, reason: 'failed check: ' + ctx.redact(error.message).split('\n')[0]});
+    const deletion = await deleteAndVerify(ctx, id, {hosts: cleanup.hosts, files: cleanup.files,
+      reason: 'failed check: ' + ctx.redact(error.message).split('\n')[0], anchorRunMeta: cleanup.incident?.meta});
     if (cleanup.onDeletion) cleanup.onDeletion(deletion);
-    const incident = deletion.verified ? null : deletionIncident(ctx, deletion, cleanup);
-    fail(`${ctx.redact(error.message)}\nThe deployment was deleted automatically: ${deletionText(deletion)}${incident ? '\n' + incidentText(incident) : ''}`);
+    let incident = cleanup.incident;
+    if (incident) {
+      if (deletion.verified) closeIncident(ctx, incident, 'deleted and verified: ' + id);
+      else keepIncident(ctx, incident, deletion.problems);
+    } else if (!deletion.verified) incident = deletionIncident(ctx, deletion, cleanup);
+    const action = deletion.verified ? 'The deployment was deleted automatically: ' :
+      deletion.confirmed === true ? 'Vercel confirmed it was deleted automatically, but cleanup verification failed.\n' : '';
+    fail(`${ctx.redact(error.message)}\n${action}${deletionText(deletion)}${deletion.verified ? '' : '\n' + incidentText(incident)}`);
   }
-}
-
-// After a failed anchor CLI call a deployment may still have been created: look for one with this run's metadata.
-async function cleanupUnreported(ctx, meta) {
-  const [key, value] = Object.entries(meta)[0];
-  const strays = (await listDeployments(ctx)).filter(item => item.readyState !== 'DELETED' && item.meta[key] === value);
-  const results = [];
-  for (const stray of strays) results.push(await deleteAndVerify(ctx, stray.id, {reason: 'created by a failed CLI call'}));
-  return results;
-}
-
-async function cliDeploy(ctx, kind, dir, meta) {
-  ctx.cli.version();
-  // The CLI runs inside the staged directory, so nothing it writes can land at the repository root.
-  const outcome = ctx.cli.deploy(kind, {dir, projectId: ctx.target.projectId, teamId: ctx.target.teamId, meta}, dir);
-  audit(ctx.root, {event: 'cli-deploy', kind, meta, status: outcome.status, url: outcome.url}, ctx.redact);
-  if (!outcome.url) {
-    const strays = await cleanupUnreported(ctx, meta);
-    const tail = (outcome.stderr || outcome.error || '').trim().split('\n').slice(-6).join('\n  ');
-    fail(`the Vercel CLI did not report exactly one deployment URL (exit ${outcome.status ?? outcome.signal}, ${outcome.urls} URLs)` +
-      (tail ? `:\n  ${tail}` : '') + (strays.length ? '\n' + strays.map(deletionText).join('\n') : ''));
-  }
-  return {outcome, host: VERCEL_APP_URL.exec(outcome.url)[1]};
 }
 
 // ---- Commands -----------------------------------------------------------------------------------------------------
@@ -643,23 +675,20 @@ export async function createAnchor(ctx) {
   if (live.length) fail(`the project still lists ${live.length} live deployment${live.length === 1 ? '' : 's'} (${[...new Set(live.map(item => `${item.target || 'preview'} ${item.readyState}`))].join(', ')}); delete ${live.length === 1 ? 'it' : 'them'} in the dashboard before creating the anchor`);
   const files = stageAnchor(ctx.root);
   await confirm(ctx.prompt, `Create the production anchor (placeholder only) in project ${ctx.target.projectId}? Type "anchor ${ctx.target.projectId}": `, `anchor ${ctx.target.projectId}`, 'the anchor');
-  const meta = {atlasAnchor: ANCHOR_ID()};
-  const {host} = await cliDeploy(ctx, 'anchor', join(ctx.root, dirname(dirname(ANCHOR_OUTPUT))), meta);
-  // A deployment that is not a correct anchor is deleted (it holds only the placeholder).
-  const checked = await ctx.api('GET', `/v13/deployments/${host}`);
-  const id = checked.json?.id;
-  if (typeof id !== 'string' || !DEPLOYMENT_ID.test(id)) fail('the API did not return the new deployment id; check the project in the dashboard');
-  const record = await guarded(ctx, id, {}, async () => {
-    const deployment = await inspect(ctx, id, {kind: 'anchor', meta});
+  const meta = {atlasAnchor: ANCHOR_ID(), atlasRun: runMeta()};
+  const {id, host, incident} = await uploadRun(ctx, 'anchor', join(ctx.root, dirname(dirname(ANCHOR_OUTPUT))), meta, {files, recordPath: ANCHOR_RECORD});
+  const record = await guarded(ctx, id, {incident, hosts: [host], files}, async () => {
+    const deployment = await inspect(ctx, id, {kind: 'anchor', meta, host});
     const filesCheck = await checkFilesOf(ctx, id, files, {required: false});
     // The settings are read again after the upload; the dashboard confirmations typed before it in this run (same
     // UTC day) are reused rather than asked again while the new deployment waits for its checks.
     const after = await preflight(ctx, {confirmed: pre.result.dashboardConfirmations});
-    if (!after.production || after.production.id !== id) fail('the new anchor is not the current production deployment');
+    if (!after.production || after.production.id !== id || after.production.url !== host || after.production.readyState !== 'READY' ||
+        !metaMatches(after.production.meta, meta)) fail('the new anchor is not the current verified production deployment');
     return {schema: 'atlas-web-candidate-anchor/1', projectId: ctx.target.projectId, anchorId: ANCHOR_ID(), deploymentId: id, hosts: deployment.hosts,
       createdAt: new Date(ctx.clock()).toISOString(), deploymentEvidence: deployment.evidence, files: filesCheck, status: 'sweep pending'};
   });
-  writeJson(join(ctx.root, ANCHOR_RECORD), record);
+  await recordRun(ctx, incident, ANCHOR_RECORD, record);
   // The anchor is never deleted by this tool: a failed sweep stops here and needs the maintainer's review.
   const swept = await anonymousSweep(ctx, record.hosts, {files, dir: join(ctx.root, ANCHOR_OUTPUT, 'static')});
   const findings = await exposure(ctx, {id, inspectorUrl: null});
@@ -922,10 +951,13 @@ export async function runAudit(ctx) {
   const flags = [];
   const rows = deployments.filter(item => item.readyState !== 'DELETED').map(item => {
     let kind = 'unknown';
-    if (anchor && item.id === anchor.deploymentId && item.meta.atlasAnchor === ANCHOR_ID()) kind = 'anchor';
+    if (item.meta.atlasAnchor === ANCHOR_ID())
+      kind = anchor?.deploymentId === item.id && anchor.projectId === ctx.target.projectId && anchor.anchorId === ANCHOR_ID() &&
+        anchor.status === 'current' && anchor.sweep?.passed === true ? 'anchor' : 'unverified anchor';
     else if (item.meta.atlasCandidate) kind = 'candidate';
     else if (item.meta.atlasSentinel) kind = 'sentinel';
     const row = {id: item.id, kind, target: item.target ?? 'preview', state: item.readyState, createdAt: new Date(item.createdAt).toISOString(), deleteBy: item.meta.atlasDeleteBy || null};
+    if (kind === 'unverified anchor') flags.push(`${item.id}: anchor placeholder has no verified local sweep; review it in the dashboard`);
     if (kind === 'unknown') flags.push(`${item.id}: not created by this tool (no candidate metadata); review and delete it`);
     if (kind !== 'anchor' && item.target === 'production') flags.push(`${item.id}: a production deployment that is not the anchor`);
     if (kind === 'candidate' && (!/^\d{4}-\d{2}-\d{2}$/.test(row.deleteBy || '') || now >= Date.parse(row.deleteBy + 'T00:00:00Z'))) flags.push(`${item.id}: candidate ${item.meta.atlasCandidate} is past its delete-by date ${row.deleteBy}; run delete`);

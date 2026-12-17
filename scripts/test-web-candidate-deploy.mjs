@@ -350,6 +350,18 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
   ok('API client: only listed read endpoints and one deletion; errors, redirects, non-JSON and transport failures stop the run');
 }
 
+// Reconstructed from the maintainer's combined BAKA output. The 69.2.0 native package
+// also uses a padded, colon-free label in its stderr progress printer.
+function bakaAnchorRows(url, alias = PROD[0]) {
+  return [
+    'Inspect: https://vercel.com/test-team/test-project/dpl_placeholder',
+    `Production: ${url}`,
+    `Production: ${url}`,
+    'Completing…',
+    `Aliased: https://${alias}`,
+  ].join('\n');
+}
+
 // ---- CLI arguments and subprocess wrapper -----------------------------------------------------------------------
 {
   const base = {dir: '/x/.web-candidate/package', projectId: PROJECT, teamId: null, meta: {atlasCandidate: 'aaaaaaaaaaaa'}};
@@ -401,7 +413,46 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
   setMode('two');
   assert.equal(cli.deploy('candidate', base, bin).url, null, 'two URLs are ambiguous');
   rmSync(bin, {recursive: true, force: true});
-  ok('CLI: fixed preview/production arguments, forbidden options refused, pinned version, minimal environment, token redacted, exactly one URL');
+
+  const url = 'https://atlas-anchor-x1.vercel.app';
+  const otherUrl = 'https://atlas-other-x2.vercel.app';
+  const productionAlias = 'https://' + PROD[0];
+  const observed = bakaAnchorRows(url);
+  const padded = observed.replace(/^(\w+): /gm, (_, label) => '  ' + label.padEnd(16));
+  const cases = [
+    ['anchor progress on stderr, repeated URL', 'anchor', '', observed, 0, url],
+    ['native padded rows, ANSI and carriage returns', 'anchor', '', '\x1b[2K' + padded.replace(url, '\x1b[36m' + url + '\x1b[39m').replaceAll('\n', '\r\n'), 0, url],
+    ['anchor duplicate across the streams', 'anchor', url, observed, 0, url],
+    ['preview padded on stderr', 'sentinel', '', `  Preview         ${url}\n`, 0, url],
+    ['preview colon and bare stdout', 'candidate', url, `Preview: ${url}`, 0, url],
+    ['a status sentence is not a deployment row', 'candidate', url, 'Preview deployments are protected', 0, url],
+    ['stdout labels and triangular gutter', 'anchor', `▲ Production: ${url}\nAliased: ${productionAlias}`, '', 0, url],
+    ['conflicting production rows', 'anchor', '', observed.replace(`Production: ${url}`, `Production: ${otherUrl}`), 0, null],
+    ['conflicting preview and bare stdout', 'sentinel', otherUrl, `Preview: ${url}`, 0, null],
+    ['nonzero exit after reporting a valid URL', 'anchor', url, observed, 1, null],
+    ['only alias and dashboard', 'anchor', '', `Inspect: https://vercel.com/team/project/dpl_x\nAliased: ${productionAlias}`, 0, null],
+    ['configured alias printed as deployment URL', 'anchor', productionAlias, '', 0, null],
+    ['same URL as an alias row', 'anchor', url, `Aliased: ${url}`, 0, null],
+    ['dashboard as a production row', 'anchor', '', 'Production: https://vercel.com/team/project/dpl_x', 0, null],
+    ['stderr bare URL', 'sentinel', '', url, 0, null],
+    ['preview command reported production', 'sentinel', url, `Production: ${url}`, 0, null],
+    ['production command reported preview', 'anchor', '', `Preview: ${url}`, 0, null],
+    ['preview URL with a path and a valid bare URL', 'sentinel', url, `Preview: ${url}/path`, 0, null],
+    ['malformed URL with two candidates in one row', 'anchor', '', `Production: ${url} ${otherUrl}`, 0, null],
+    ['invalid origin credentials', 'anchor', '', 'Production: https://me@atlas-anchor-x1.vercel.app', 0, null],
+    ['ANSI cannot turn a dashboard hostname into a deployment', 'anchor', '', 'Production: \x1b[36mhttps://vercel.com/team/x\x1b[0m', 0, null],
+  ];
+  for (const [label, kind, stdout, stderr, status, expected] of cases) {
+    const runner = createCli({token: TOKEN, spawn: () => ({status, stdout, stderr})});
+    const result = runner.deploy(kind, {...base, productionHostnames: PROD}, repo);
+    assert.equal(result.url, expected, label);
+    if (expected) assert.equal(result.urls, 1, label + ': repeated output counts as one distinct URL');
+  }
+  for (const fault of [{signal: 'SIGTERM'}, {error: new Error('buffer exceeded')}]) {
+    const runner = createCli({token: TOKEN, spawn: () => ({status: 0, stderr: observed, ...fault})});
+    assert.equal(runner.deploy('anchor', base, repo).url, null, 'a signal or spawn error never accepts a URL');
+  }
+  ok(`CLI: pinned arguments and environment; ${cases.length} production/preview stream fixtures, including BAKA output, aliases, ANSI, conflicts and nonzero exit; signals and spawn errors refuse`);
 }
 
 // ---- Mocked Vercel ----------------------------------------------------------------------------------------------
@@ -492,6 +543,7 @@ class MockVercel {
           return {status: 1, stdout: '', stderr: 'Error: upload rejected', args, url: null, urls: 0};
         }
         const d = this.create(kind, options.dir, options.meta);
+        if (this.cliOutput) return createCli({token: TOKEN, spawn: () => this.cliOutput(d)}).deploy(kind, options, options.dir);
         return {status: 0, stdout: `https://${d.url}\n`, stderr: '', args, url: `https://${d.url}`, urls: 1};
       },
     };
@@ -617,6 +669,7 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   h.answers.push('yes');
   await refuses(h.run('anchor'), /was not confirmed/);
   assert.equal(h.vercel.cliCalls.length, 0, 'no deployment without the typed confirmation');
+  h.vercel.cliOutput = d => ({status: 0, stdout: '', stderr: bakaAnchorRows('https://' + d.url)});
   h.answers.push(anchorAnswer);
   assert.equal(await h.run('anchor'), true);
   assert.ok(h.vercel.cliCalls[0].includes('--prod'), 'only the anchor uses --prod');
@@ -645,11 +698,60 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   leak.answers.push(anchorAnswer);
   await refuses(leak.run('anchor'), /anchor sweep failed/);
   assert.equal(leak.read(ANCHOR_RECORD).status, 'SWEEP FAILED');
+  assert.equal(await leak.run('audit'), false, 'audit flags a recorded anchor whose sweep failed');
   assert.equal(liveCount(leak.vercel), 1, 'the anchor itself is never deleted by the tool');
   leak.answers.push('sentinel');
   await refuses(leak.run('sentinel'), /anchor is not verified/);
   leak.cleanup();
   ok('anchor: typed confirmation, placeholder only, production check, refuses a foreign production deployment, wrong target deleted, failed sweep blocks later steps');
+}
+
+{
+  const h = harness();
+  h.vercel.cliOutput = d => ({status: 0, stdout: '', stderr: bakaAnchorRows('https://' + d.url) + '\nProduction: https://wrong-x.vercel.app'});
+  h.answers.push(anchorAnswer);
+  await refuses(h.run('anchor'), /deployment URLs disagree[\s\S]*refusing to delete a production deployment[\s\S]*INCIDENT/);
+  const production = h.vercel.production();
+  const incident = deploy.openIncidents({root: h.fx.root})[0];
+  assert.equal(incident.deploymentId, production.id, 'audit retains the deployment found through per-run metadata');
+  assert.equal(incident.meta.atlasRun, production.meta.atlasRun);
+  assert.equal(h.exists(ANCHOR_RECORD), false, 'metadata recovery cannot adopt the anchor');
+  const logs = []; h.deps.log = message => logs.push(message);
+  assert.equal(await h.run('audit'), false);
+  assert.match(logs.join('\n'), /anchor placeholder has no verified local sweep/);
+  assert.match(logs.join('\n'), /open incident .*anchor-/);
+  await refuses(h.run('anchor'), /open incident/);
+  await refuses(h.run('sentinel'), /open incident/);
+  assert.equal(await h.run('delete'), false, 'an incident retry cannot automatically remove production');
+  assert.ok(!h.vercel.calls.some(call => call.startsWith('DELETE')));
+  production.deleted = true; // Inventory is empty, but the project still points at the old target.
+  assert.equal(await h.run('delete'), false, 'a stale production target blocks incident closure');
+  h.vercel.project.targets = {}; // Simulate completion of the maintainer's dashboard action.
+  assert.equal(await h.run('delete'), true);
+  assert.deepEqual(deploy.openIncidents({root: h.fx.root}), []);
+  h.cleanup();
+
+  const foreign = harness();
+  foreign.vercel.cliOutput = d => ({status: 0, stdout: '', stderr: bakaAnchorRows('https://' + d.url)});
+  foreign.vercel.onDeploy = (d, v) => {
+    const wrongView = {...v.view(d), meta: {...d.meta, atlasRun: '0123456789abcdef'}};
+    v.fail['GET /v13/deployments/' + d.url] = {status: 200, body: Buffer.from(JSON.stringify(wrongView))};
+  };
+  foreign.answers.push(anchorAnswer);
+  await refuses(foreign.run('anchor'), /without this run's metadata[\s\S]*INCIDENT/);
+  assert.equal(foreign.exists(ANCHOR_RECORD), false, 'a parsed hostname cannot bypass the deployment metadata check');
+  assert.ok(!foreign.vercel.calls.some(call => call.startsWith('DELETE')));
+  foreign.cleanup();
+
+  const legacy = harness();
+  legacy.vercel.create('anchor', legacy.fx.root + '/.web-candidate/package', {atlasAnchor: ANCHOR_ID()});
+  const legacyLogs = []; legacy.deps.log = message => legacyLogs.push(message);
+  assert.equal(await legacy.run('audit'), false, 'the first BAKA attempt predated per-run incidents');
+  assert.match(legacyLogs.join('\n'), /anchor placeholder has no verified local sweep/);
+  await refuses(legacy.run('anchor'), /production deployment that is not this tool's anchor/);
+  assert.ok(!legacy.vercel.calls.some(call => call.startsWith('DELETE')));
+  legacy.cleanup();
+  ok('anchor recovery: ambiguous CLI output leaves production untouched and blocks uploads; audit finds failed sweeps and legacy placeholders; incident cleanup verifies both the inventory and production target');
 }
 
 // ---- Sentinel -------------------------------------------------------------------------------------------------------
@@ -696,7 +798,7 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   await ready(settings, {sentinel: false});
   settings.vercel.onDeploy = (d, v) => { if (d.meta.atlasSentinel) v.project.ssoProtection.deploymentType = 'preview'; };
   settings.answers.push('sentinel');
-  await refuses(settings.run('sentinel'), /not "all" deployments[\s\S]*deleted automatically/, 'protection lowered during the upload');
+  await refuses(settings.run('sentinel'), /not "all" deployments[\s\S]*NOT VERIFIED/, 'protection lowered during the upload');
   settings.cleanup();
 
   const upload = harness();
@@ -911,7 +1013,7 @@ const SENTINEL_HOST = 'GET /v13/deployments/atlas-m2.vercel.app';
     assert.ok(!h.vercel.production().deleted, label + ': the anchor is never deleted');
     assert.ok(!h.vercel.calls.includes('DELETE /v13/deployments/dpl_mock0001'), label + ': no deletion request for the anchor');
     assert.equal(openOnes(h).length, 0, label + ': incident closed on verified deletion');
-    assert.match(incidents(h)[0].closure, /deleted and verified: dpl_mock0003/);
+    assert.match(incidents(h).find(item => item.kind === 'candidate').closure, /deleted and verified: dpl_mock0003/);
     assert.ok(!h.exists(deploymentRecordPath(COMMIT)), label + ': no live record for a deployment that is gone');
     delete h.vercel.fail[CANDIDATE_HOST];
     h.vercel.onDeploy = null;
