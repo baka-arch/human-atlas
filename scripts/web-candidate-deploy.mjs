@@ -36,7 +36,7 @@ import {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync
 import {dirname, join} from 'node:path';
 import readline from 'node:readline';
 import {STATE, WebCandidateError, repositoryRoot, verify} from './web-candidate.mjs';
-import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, checkPackage, checkStaged, inventory} from './web-candidate-package.mjs';
+import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, checkPackage, checkSentinel, checkStaged, inventory} from './web-candidate-package.mjs';
 import {formatFindings, httpRequest, loginRedirectProblem, parseOrigins, sweep} from './web-candidate-sweep.mjs';
 import {firewallProjectKeyProblem} from './web-candidate-identity.mjs';
 import {CLI_VERSION, EVIDENCE, HOST, checkAliases, checkDeleted, checkDeployment, checkDeploymentList, checkDomains, checkEnvs, checkFirewall,
@@ -676,8 +676,7 @@ const sentinelMeta = nonce => ({atlasSentinel: sha('sha256', nonce).slice(0, 12)
 export async function deploySentinel(ctx) {
   requireNoIncident(ctx);
   const shape = readJson(join(ctx.root, SENTINEL_RECORD), 'the sentinel shape record (run shape first)');
-  if (!/^[0-9a-f]{64}$/.test(shape.nonce || '') || !Array.isArray(shape.files)) fail('the sentinel shape record is malformed');
-  checkStaged(ctx.root, SENTINEL_OUTPUT_DIR, shape.files);
+  checkSentinel(ctx.root, shape);
   const pre = await preflight(ctx);
   requireAnchor(ctx, pre);
   const previous = existsSync(join(ctx.root, SENTINEL_DEPLOYMENT)) ? readJson(join(ctx.root, SENTINEL_DEPLOYMENT), 'the sentinel deployment record') : null;
@@ -687,7 +686,7 @@ export async function deploySentinel(ctx) {
   // staged bytes unchanged.
   requireNoIncident(ctx);
   requireAnchor(ctx, await preflight(ctx, {record: false, confirmed: pre.result.dashboardConfirmations}));
-  checkStaged(ctx.root, SENTINEL_OUTPUT_DIR, shape.files);
+  checkSentinel(ctx.root, shape);
   const meta = {...sentinelMeta(shape.nonce), atlasRun: runMeta()};
   const dir = join(ctx.root, dirname(dirname(SENTINEL_OUTPUT_DIR)));
   const path = join(ctx.root, SENTINEL_DEPLOYMENT);
@@ -977,7 +976,11 @@ export async function runDeployCommand(command, deps = {}) {
       ctx.log(`Sentinel ${r.deploymentId} deployed (upload rehearsal: ${r.uploadRehearsal.files} files accepted) and refused anonymously in ${r.sweep.requests} requests.\nNow open https://${r.hosts[0]} in the dedicated profile and run node scripts/web-candidate.mjs sentinel-confirm.`);
     } else if (command === 'sentinel-confirm') {
       const r = await confirmSentinel(ctx);
-      ctx.log(`Positive control recorded; ${deletionText(r.deletion)}. Content may be deployed within two hours.`);
+      const {deployment, fileTree} = ctx.schema;
+      const contentEvidencePinned = deployment.status === 'observed' && typeof fileTree.prefix === 'string' && fileTree.uidIsSha1 === true;
+      ctx.log(`Positive control recorded; ${deletionText(r.deletion)}. ` + (contentEvidencePinned
+        ? 'The positive control is valid for two hours.'
+        : 'Content deployment remains blocked pending deployment and file-tree evidence.'));
     } else if (command === 'deploy') {
       const r = await deployCandidate(ctx);
       ctx.log(`Private web candidate ${r.commit} deployed as protected preview ${r.deploymentId}; postflight and anonymous sweep passed. Not a web release. Delete by ${r.deleteBy}.\nOpen it only in the dedicated profile: https://${r.hosts[0]}`);

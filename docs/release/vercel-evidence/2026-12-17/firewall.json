@@ -1,0 +1,99 @@
+{
+  "evidence": "firewall",
+  "sanitizedBy": "scripts/web-candidate-evidence.mjs",
+  "shape": {
+    "active": {
+      "changes": [],
+      "ips": [],
+      "version": "<number>",
+      "ownerId": "<team_ id>",
+      "updatedAt": "<string 24>",
+      "firewallEnabled": true,
+      "projectKey": "<prj_ id>#<6 letters>",
+      "crs": {
+        "gen": {
+          "action": "log",
+          "active": true
+        },
+        "java": {
+          "action": "log",
+          "active": false
+        },
+        "lfi": {
+          "action": "log",
+          "active": false
+        },
+        "ma": {
+          "action": "log",
+          "active": false
+        },
+        "php": {
+          "action": "log",
+          "active": false
+        },
+        "rce": {
+          "action": "log",
+          "active": true
+        },
+        "rfi": {
+          "action": "log",
+          "active": false
+        },
+        "sd": {
+          "action": "log",
+          "active": false
+        },
+        "sf": {
+          "action": "log",
+          "active": false
+        },
+        "sqli": {
+          "action": "log",
+          "active": true
+        },
+        "xss": {
+          "action": "log",
+          "active": true
+        }
+      },
+      "id": "<string 16>",
+      "rules": [
+        {
+          "action": {
+            "mitigate": {
+              "action": "deny",
+              "actionDuration": null,
+              "rateLimit": null,
+              "redirect": null
+            }
+          },
+          "active": true,
+          "conditionGroup": [
+            {
+              "conditions": [
+                {
+                  "op": "eq",
+                  "type": "host",
+                  "value": "<*.vercel.app host>"
+                }
+              ]
+            }
+          ],
+          "description": "<string 53>",
+          "id": "<string 37>",
+          "name": "<string 26>",
+          "valid": true,
+          "validationErrors": null
+        }
+      ]
+    },
+    "draft": null,
+    "versions": []
+  },
+  "matches": {
+    "projectId": true,
+    "firewallProjectKey": true,
+    "teamId": true,
+    "hosts": true
+  }
+}

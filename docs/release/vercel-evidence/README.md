@@ -23,8 +23,8 @@ exact comparison with the expected project id, team id and hostnames, which are 
 
 `scripts/test-web-candidate-deploy.mjs` reads every dated folder: each file must be unedited sanitizer output, and
 the `settings` group can be `observed` only when the folder named by `EVIDENCE.settings.observedOn` holds all five
-files, none with a redacted `<key N>` field name, each passing its validator after placeholders are filled with
-test values, and (all but `env.json`) a `matches` object from the sanitizer's `--expect` check with every value
-`true`. Filling placeholders is a shape test only; it is never evidence that the redacted values match.
+files, no redacted field names or truncated data, each passing its validator after placeholders are filled with
+test values, and (all but `env.json`) exactly the expected sanitizer `matches` fields, each `true`. Filling placeholders is a shape test only; it is never evidence that the redacted values match.
 
-No folder exists yet: the complete sanitized output of 2026-12-16 has not been committed (see HANDOFF.md).
+The [2026-12-17 settings evidence](2026-12-17/) comes from the maintainer’s BAKA capture with CLI 69.2.0.
+The empty deployment inventory documents the settings snapshot. It provides no single-deployment or file-tree evidence.

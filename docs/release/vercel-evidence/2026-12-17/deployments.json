@@ -1,0 +1,16 @@
+{
+  "evidence": "deployments",
+  "sanitizedBy": "scripts/web-candidate-evidence.mjs",
+  "shape": {
+    "deployments": [],
+    "pagination": {
+      "count": "<number>",
+      "next": null,
+      "prev": null
+    }
+  },
+  "matches": {
+    "projectId": true,
+    "teamId": true
+  }
+}

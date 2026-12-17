@@ -12,7 +12,7 @@ import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {COMMANDS, W3_COMMANDS, WebCandidateError} from './web-candidate.mjs';
-import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, inventory} from './web-candidate-package.mjs';
+import {CONFIG_TEXT, MANIFEST, OUTPUT_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, inventory, sentinelBytes} from './web-candidate-package.mjs';
 import * as deploy from './web-candidate-deploy.mjs';
 import * as schemaModule from './web-candidate-vercel-schema.mjs';
 import {DOCUMENTED_KEYS, matches, parseExpect, sanitize, wordKey} from './web-candidate-evidence.mjs';
@@ -47,10 +47,9 @@ const SETTINGS_ONLY = {...PINNED, deployment: EVIDENCE.deployment, fileTree: EVI
 
 // ---- Static -----------------------------------------------------------------------------------------------------
 {
-  assert.equal(EVIDENCE.settings.status, 'documented', 'nothing is pinned from a real response yet');
+  assert.equal(requireEvidence('settings').observedOn, '2026-12-17');
   assert.equal(EVIDENCE.deployment.status, 'documented');
   assert.deepEqual(EVIDENCE.fileTree, {prefix: null, uidIsSha1: null});
-  throwsW(() => requireEvidence('settings'), /documented API only/);
   throwsW(() => requireEvidence('deployment'), /documented API only/);
   throwsW(() => requireEvidence('settings', {...PINNED, settings: {status: 'observed', observedOn: 'today', pinnedBy: 'x'}}), /documented API only/);
   throwsW(() => requireEvidence('settings', {...PINNED, settings: {status: 'observed', observedOn: '2026-12-15', pinnedBy: ''}}), /documented API only/);
@@ -66,20 +65,20 @@ const SETTINGS_ONLY = {...PINNED, deployment: EVIDENCE.deployment, fileTree: EVI
   assert.match(source, /FORBIDDEN_FLAGS = \['--verify', '--verify-path'/, '--verify (creates a bypass secret) is forbidden');
   const anchorFiles = Object.values(deploy.ANCHOR_FILES).join('');
   assert.doesNotMatch(anchorFiles, /atlas|anatomy|remedy|homeopath|Human/i, 'the anchor says nothing about the app');
-  ok('static: schema unpinned (documented only), anchor placeholder pinned and neutral, no write/promote/bypass path, --verify forbidden');
+  ok('static: settings observed, deployment and file tree unpinned, anchor placeholder pinned and neutral, no write/promote/bypass path, --verify forbidden');
 }
 {
   const cli = args => spawnSync(process.execPath, ['scripts/web-candidate.mjs', ...args], {cwd: repo, encoding: 'utf8', env: {PATH: process.env.PATH, HOME: process.env.HOME, VERCEL_TOKEN: TOKEN}});
+  const unpinned = {...EVIDENCE, settings: {status: 'documented', observedOn: null, pinnedBy: null}};
   for (const command of DEPLOY_COMMANDS) {
-    const run = cli([command]);
-    assert.equal(run.status, 1, command + ' refuses');
-    assert.match(run.stderr, /documented API only/, command + ' refuses because the schema is not pinned');
-    assert.doesNotMatch(run.stdout + run.stderr, new RegExp(TOKEN));
+    await refuses(runDeployCommand(command, {root: repo, schema: unpinned, get env() {
+      assert.fail('an unpinned schema must refuse before accessing credentials or deployment context');
+    }}), /documented API only/, command + ' refuses while settings are unpinned');
   }
   assert.equal(cli(['deploy', '--prod']).status, 2);
   assert.equal(cli(['preflight', 'prj_x']).status, 2);
   assert.equal(cli(['delete', 'dpl_x']).status, 2);
-  ok('command line: every W3 command refuses before reading target, token or API (schema unpinned); no arguments accepted');
+  ok('W3 refuses before creating a deployment context if settings are unpinned; CLI rejects arguments');
 }
 
 // ---- Evidence sanitizer -----------------------------------------------------------------------------------------
@@ -104,7 +103,7 @@ const SETTINGS_ONLY = {...PINNED, deployment: EVIDENCE.deployment, fileTree: EVI
 // ---- Fixtures (documented shapes) ---------------------------------------------------------------------------------
 const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, alias: [], ssoProtection: {deploymentType: 'all'}, passwordProtection: null,
   trustedIps: null, optionsAllowlist: null, protectionBypass: {}, gitForkProtection: true, trustedSources: {enableVercelCiSameRepository: false},
-  security: {firewallEnabled: true}, skewProtectionAllowedDomains: [], env: [], directoryListing: false, protectedSourcemaps: true,
+  security: {firewallEnabled: true, firewallBypassIps: []}, skewProtectionAllowedDomains: [], env: [], directoryListing: false, protectedSourcemaps: true,
   oidcTokenConfig: {enabled: true, issuerMode: 'team'}, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
 const P = {projectId: PROJECT, teamId: TEAM};
 const envelope = active => ({active, draft: null, versions: []});
@@ -115,6 +114,9 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
 {
   assert.ok(checkProject(goodProject(), P));
   assert.deepEqual(checkProject(goodProject(), P).unreported, [], 'every protection field reported: no extra dashboard confirmation');
+  const bypassUnreported = {...goodProject(), security: {firewallEnabled: true}};
+  assert.deepEqual(checkProject(bypassUnreported, P).unreported, [UNREPORTED_CONFIRMATIONS.security],
+    'a security envelope without firewallBypassIps still needs a System Bypass confirmation');
   const bad = [
     ['ssoProtection missing', p => { delete p.ssoProtection; }, /ssoProtection.*must be an object/],
     ['ssoProtection null', p => { p.ssoProtection = null; }, /must be an object/],
@@ -522,11 +524,14 @@ function fixtureRoot() {
   write(TARGET_CONFIG, JSON.stringify({schema: 'atlas-web-candidate-target/1', projectId: PROJECT, teamId: TEAM, productionHostnames: PROD, firewallProjectKey: FIREWALL_KEY}));
   const nonce = sha('sha256', 'nonce-' + root);
   const marker = `atlas-sentinel-${nonce}\n`;
-  for (const path of ['index.html', 'sw.js', 'manifest.webmanifest', 'assets/app-abc12345.js', 'models/atlas.json', 'x.map', 'assets/x.js', 'models/x.bin', 'models/x.bin.gz'])
-    write(`${SENTINEL_OUTPUT_DIR}/static/${path}`, marker + 'r'.repeat(300) + path);
+  const paths = ['assets/app-abc12345.js', 'index.html', 'manifest.webmanifest', 'models/atlas.json', 'sw.js'];
+  for (const [group, path] of paths.entries())
+    write(`${SENTINEL_OUTPUT_DIR}/static/${path}`, sentinelBytes(nonce, 400, group));
+  for (const path of ['x.map', 'assets/x.js', 'models/x.bin', 'models/x.bin.gz'])
+    write(`${SENTINEL_OUTPUT_DIR}/static/${path}`, sentinelBytes(nonce, marker.length + 64, path));
   write(`${SENTINEL_OUTPUT_DIR}/config.json`, CONFIG_TEXT);
   const sentinelFiles = inventory(join(root, SENTINEL_OUTPUT_DIR, 'static'));
-  write(SENTINEL_RECORD, JSON.stringify({schema: 'atlas-web-candidate-sentinel/1', commit: COMMIT, nonce, files: sentinelFiles, shapeAccounting: {apparentBytes: 4000, uniqueBytes: 4000}}));
+  write(SENTINEL_RECORD, JSON.stringify({schema: 'atlas-web-candidate-sentinel/2', commit: COMMIT, nonce, files: sentinelFiles, shapeAccounting: {apparentBytes: 4000, uniqueBytes: 4000}}));
   for (const [path, text] of [['index.html', '<!doctype html><title>Human Atlas</title>' + 'i'.repeat(400)], ['sw.js', 'self.x=1;' + 's'.repeat(400)], ['manifest.webmanifest', '{"name":"Human Atlas"}'],
     ['assets/app-abc12345.js', 'console.log(1);' + 'a'.repeat(600)], ['models/atlas.json', '{"m":1}' + ' '.repeat(300)]]) write(`${OUTPUT_DIR}/static/${path}`, text);
   write(`${OUTPUT_DIR}/config.json`, CONFIG_TEXT);
@@ -1450,8 +1455,9 @@ const F = {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostn
   // Bootstrap with `settings` observed and `deployment` and the file tree not: preflight, anchor, sentinel and
   // sentinel-confirm run (their own responses are what pins `deployment`), the dashboard confirmations typed before an
   // upload are reused after it, and the content deploy and postflight refuse before anything is read or uploaded.
-  const h = harness({schema: {...SETTINGS_ONLY, dashboardConfirmations: EVIDENCE.dashboardConfirmations}});
+  const h = harness({schema: EVIDENCE});
   h.vercel.project = configuredProject(); h.vercel.envs = configuredEnvs(); h.vercel.domains = configuredDomains(); h.vercel.firewall = publishedActive();
+  h.vercel.project.security = {firewallEnabled: true}; // The live envelope omits firewallBypassIps.
   const asks = EVIDENCE.dashboardConfirmations.length + Object.keys(UNREPORTED_CONFIRMATIONS).length;
   const confirmAll = () => h.answers.push(...Array.from({length: asks}, () => 'confirmed 2026-12-20'));
   confirmAll();
@@ -1471,6 +1477,12 @@ const F = {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostn
   assert.equal(await h.run('sentinel-confirm'), true);
   assert.equal(h.read(SENTINEL_DEPLOYMENT).deletion.verified, true);
   const uploads = h.vercel.cliCalls.length;
+  assert.equal(uploads, 2, 'only the anchor and sentinel uploaded');
+  const staged = join(h.fx.root, SENTINEL_OUTPUT_DIR, 'static');
+  writeFileSync(join(staged, 'index.html'), 'unexpected payload');
+  const shape = h.read(SENTINEL_RECORD);
+  writeFileSync(join(h.fx.root, SENTINEL_RECORD), JSON.stringify({...shape, files: inventory(staged)}));
+  await refuses(h.run('sentinel'), /outside the generated rehearsal/, 'changed sentinel bytes with matching manifest');
   confirmAll(); h.answers.push(COMMIT.slice(0, 12));
   await refuses(h.run('deploy'), /deployment response schema is pinned from the documented API only/, 'content deploy before deployment evidence');
   await refuses(h.run('postflight'), /deployment response schema is pinned from the documented API only/, 'postflight before deployment evidence');
@@ -1639,6 +1651,13 @@ const F = {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostn
     const text = value.match(/^<string (\d+)>$/);
     return text ? 'x'.repeat(Number(text[1])) : value;
   };
+  const expectedMatches = {
+    project: ['projectId', 'teamId'],
+    env: [],
+    domains: ['projectId', 'hosts'],
+    firewall: ['projectId', 'firewallProjectKey', 'teamId', 'hosts'],
+    deployments: ['projectId', 'teamId'],
+  };
   const validate = {project: body => checkProject(body, P), env: checkEnvs, domains: body => checkDomains(body, {projectId: PROJECT, productionHostnames: PROD}),
     firewall: body => checkFirewall(body, F), deployments: body => checkDeploymentList(body, P)};
   const dates = existsSync(base) ? readdirSync(base).filter(name => /^\d{4}-\d{2}-\d{2}$/.test(name)) : [];
@@ -1657,15 +1676,20 @@ const F = {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostn
       const path = join(folder, label + '.json');
       assert.ok(existsSync(path), `settings observed on ${settings.observedOn} needs ${label}.json`);
       const text = readFileSync(path, 'utf8');
-      assert.doesNotMatch(text, /"<key \d+>"/, `${label}.json has a redacted field name; re-run the current sanitizer`);
+      assert.doesNotMatch(text, /"<(?:key \d+|\d+ more|deeper)>"/, `${label}.json has redacted fields or truncated data; review the complete response shape before pinning`);
       const record = JSON.parse(text);
       validate[label](fill(record.shape));
       // Redacted values are never assumed to match: the local --expect check must have printed every match true.
-      if (label !== 'env') assert.ok(record.matches && Object.values(record.matches).length && Object.values(record.matches).every(value => value === true), `${label}.json needs the --expect match check, all true`);
+      const fields = expectedMatches[label];
+      assert.deepEqual(record.matches, fields.length ? Object.fromEntries(fields.map(key => [key, true])) : undefined,
+        `${label}.json needs the exact --expect checks, all true`);
     }
   } else assert.equal(settings.observedOn, null);
   // The fill helper itself: a redacted field name in a project shape fails validation.
   throwsW(() => validate.project(fill({...sanitize(configuredProject()), '<key 1>': true})), /undocumented fields \(<key 1>\)/, 'filled shape with a redacted key');
+  assert.ok(validate.project({...configuredProject(), perimeters: []}), 'the observed empty perimeter list is accepted');
+  for (const perimeters of [null, {}, [{}]])
+    throwsW(() => validate.project({...configuredProject(), perimeters}), /project.perimeters/, 'unobserved perimeters are refused');
   assert.ok(validate.firewall(fill(sanitize(publishedFirewall()))), 'the sanitized published firewall keeps a validatable shape');
   ok(`committed sanitized evidence: ${dates.length} dated folders; settings ${settings.status} (observed only with the complete, unredacted set for its date)`);
 }

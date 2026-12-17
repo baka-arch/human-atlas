@@ -20,8 +20,8 @@
 // deployment is never an anchor; protection fields the response omits need a typed dashboard confirmation.
 // Reconciled again on 2026-12-16 with the maintainer's summary of the configured project (W4 dashboard settings done,
 // Trusted Sources stored off, firewall Deny rule published): firewall updatedAt text, ownerId the configured team,
-// stricter mitigate/condition/IP/pagination fields, no admitting entry anywhere in the firewall. Still a summary, so
-// `settings` stays documented until the complete sanitized output is committed (docs/release/vercel-evidence/).
+// stricter mitigate/condition/IP/pagination fields, no admitting entry anywhere in the firewall. The complete
+// settings observations from 2026-12-17 are in docs/release/vercel-evidence/2026-12-17/.
 //
 // Fail closed throughout: a missing, null, unknown or differently typed field is an error, never "protected" or
 // "no bypass". Error messages name fields and counts, never values that could be secrets (for example the keys of
@@ -44,7 +44,7 @@ export const CLI_VERSION = '69.2.0';
 //               the sentinel (no application content) run against the documented shape and are deleted at once on
 //               any mismatch; their responses are what pins this group.
 export const EVIDENCE = Object.freeze({
-  settings: Object.freeze({status: 'documented', observedOn: null, pinnedBy: null}),
+  settings: Object.freeze({status: 'observed', observedOn: '2026-12-17', pinnedBy: 'https://github.com/baka-arch/human-atlas/pull/65'}),
   deployment: Object.freeze({status: 'documented', observedOn: null, pinnedBy: null}),
   // How the file tree of a prebuilt deployment is rooted (the path prefix before the served files) and whether a
   // file's `uid` is its SHA-1, as @vercel/client uploads it. Both are undocumented; null until observed.
@@ -109,7 +109,7 @@ export const PROJECT_KEYS = Object.freeze(('accountId alias analytics appliedCve
   'enableExternalRewriteCaching enablePreviewFeedback enableProductionFeedback env expiration features framework gitComments gitForkProtection ' +
   'gitLFS gitProviderOptions hasActiveBranches hasDeployments id installCommand integrations internalRoutes ipBuckets jobs lastAliasRequest ' +
   'lastRollbackTarget latestDeployments link live microfrontends name nodeVersion oidcTokenConfig optionsAllowlist outputDirectory ' +
-  'passiveConnectConfigurationId passport passwordProtection paused permissions previewDeploymentSuffix previewDeploymentsDisabled ' +
+  'passiveConnectConfigurationId passport passwordProtection paused perimeters permissions previewDeploymentSuffix previewDeploymentsDisabled ' +
   'productionDeploymentsFastLane protectedSourcemaps protectionBypass protectionConfig resourceConfig rollbackDescription rollingRelease ' +
   'rootDirectory sandbox security serverlessFunctionRegion serverlessFunctionZeroConfigFailover services skewProtectionAllowedDomains ' +
   'skewProtectionBoundaryAt skewProtectionMaxAge skipGitConnectDuringLink sourceFilesOutsideRootDirectory speedInsights ssoProtection staticIps ' +
@@ -138,7 +138,8 @@ export function checkProject(project, {projectId, teamId = null}) {
   const accountId = string(project.accountId, 'project.accountId');
   if (teamId ? accountId !== teamId : accountId.startsWith('team_'))
     fail(teamId ? 'the project belongs to another account than the configured teamId' : 'the project belongs to a team (accountId team_...); set teamId in target.json so every request is scoped to it');
-  const unreported = Object.keys(UNREPORTED_CONFIRMATIONS).filter(key => !has(project, key)).map(key => UNREPORTED_CONFIRMATIONS[key]);
+  const confirmsReportedSetting = key => key === 'security' ? has(project.security ?? {}, 'firewallBypassIps') : has(project, key);
+  const unreported = Object.keys(UNREPORTED_CONFIRMATIONS).filter(key => !confirmsReportedSetting(key)).map(key => UNREPORTED_CONFIRMATIONS[key]);
 
   // Vercel Authentication on All Deployments (production domains and generated URLs).
   const sso = object(project.ssoProtection, 'project.ssoProtection (Vercel Authentication)');
@@ -178,6 +179,8 @@ export function checkProject(project, {projectId, teamId = null}) {
   if (project.link !== undefined) fail('the project is connected to a Git repository (project.link is present); disconnect it before any candidate (design decision 2)');
   if (boolean(project.gitForkProtection, 'project.gitForkProtection') !== true) fail('Git Fork Protection is off');
   absentOrEmpty(project.env, 'project.env (environment variables)');
+  if (has(project, 'perimeters') && array(project.perimeters, 'project.perimeters').length)
+    fail('project.perimeters is configured; only the observed empty list is supported');
   if (project.connectConfigurations !== undefined) absentOrEmpty(project.connectConfigurations, 'project.connectConfigurations');
   if (project.paused === true) fail('the project is paused');
   // Observed 2026-12-16: directoryListing false, protectedSourcemaps true. Both are required as observed.

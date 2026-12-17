@@ -13,7 +13,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {APPROVAL_REF, COMMANDS, LEDGER, MAX_LIFETIME_DAYS, STATE, WebCandidateError, fetchApproval, install} from './web-candidate.mjs';
 import {CONFIG_TEXT, FILE_LIMIT, HEADERS, MANIFEST, OUTPUT_DIR, PACKAGE_DIR, SENTINEL_OUTPUT_DIR, SENTINEL_RECORD, UPLOAD_LIMIT_BYTES,
-  accounting, checkPackage, checkSize, inventory, layout, packageCandidate, recordPath, shapeCopy, validateOutput, viteBuild} from './web-candidate-package.mjs';
+  accounting, checkPackage, checkSentinel, checkSize, inventory, layout, packageCandidate, recordPath, shapeCopy, validateOutput, viteBuild} from './web-candidate-package.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).trim();
 const read = file => readFileSync(join(root, file), 'utf8');
@@ -50,9 +50,7 @@ ok('static: no approvals, public targets blocked, no deployment command or Verce
 const cli = args => spawnSync(process.execPath, ['scripts/web-candidate.mjs', ...args], {cwd: root, encoding: 'utf8'});
 for (const args of [['deploy', '--prod'], ['package', '--force'], ['package', 'extra'], ['check-package', '--prod'], ['shape', '-y'], ['sweep'], ['preflight', 'x'], ['anchor', '--prod'], ['delete', 'x'], ['promote'], ['--prebuilt']])
   assert.equal(cli(args).status, 2, 'refused command line: ' + args.join(' '));
-// The W3 commands exist (scripts/test-web-candidate-deploy.mjs) but refuse while the Vercel schema is unpinned.
-for (const command of ['deploy', 'preflight', 'anchor', 'delete']) assert.equal(cli([command]).status, 1, 'W3 command refuses: ' + command);
-ok('command line: every flag, extra argument and unknown command is refused (exit 2); W3 commands refuse while unpinned (exit 1)');
+ok('command line: every flag, extra argument and unknown command is refused (exit 2)');
 
 // ---- Size accounting (unit) ----------------------------------------------------------------------------------------
 const entry = (path, bytes, id) => ({path, bytes, sha1: String(id).padStart(40, '0'), sha256: String(id).padStart(64, '0')});
@@ -459,6 +457,7 @@ try {
   assert.equal(readFileSync(at(SENTINEL_OUTPUT_DIR + '/config.json'), 'utf8'), CONFIG_TEXT);
   assert.ok(!existsSync(at('dist')), 'the real build is removed after measuring its shape');
   assert.ok(existsSync(at(SENTINEL_RECORD)));
+  checkSentinel(clone, sentinel);
   ok('shape: random bytes only, nonce in the entry page, worker, manifest and the extra sentinel paths, same header config');
   writeFileSync(at('stray.txt'), 'x');
   refuses(() => shapeCopy({root: clone, env}), /source tree is not clean/, 'shape: a changed source tree fails');
