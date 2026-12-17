@@ -138,7 +138,8 @@ export function checkProject(project, {projectId, teamId = null}) {
   const accountId = string(project.accountId, 'project.accountId');
   if (teamId ? accountId !== teamId : accountId.startsWith('team_'))
     fail(teamId ? 'the project belongs to another account than the configured teamId' : 'the project belongs to a team (accountId team_...); set teamId in target.json so every request is scoped to it');
-  const unreported = Object.keys(UNREPORTED_CONFIRMATIONS).filter(key => !has(project, key)).map(key => UNREPORTED_CONFIRMATIONS[key]);
+  const confirmsReportedSetting = key => key === 'security' ? has(project.security ?? {}, 'firewallBypassIps') : has(project, key);
+  const unreported = Object.keys(UNREPORTED_CONFIRMATIONS).filter(key => !confirmsReportedSetting(key)).map(key => UNREPORTED_CONFIRMATIONS[key]);
 
   // Vercel Authentication on All Deployments (production domains and generated URLs).
   const sso = object(project.ssoProtection, 'project.ssoProtection (Vercel Authentication)');

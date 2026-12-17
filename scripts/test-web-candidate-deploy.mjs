@@ -103,7 +103,7 @@ const SETTINGS_ONLY = {...PINNED, deployment: EVIDENCE.deployment, fileTree: EVI
 // ---- Fixtures (documented shapes) ---------------------------------------------------------------------------------
 const goodProject = () => ({id: PROJECT, name: 'human-atlas', accountId: TEAM, alias: [], ssoProtection: {deploymentType: 'all'}, passwordProtection: null,
   trustedIps: null, optionsAllowlist: null, protectionBypass: {}, gitForkProtection: true, trustedSources: {enableVercelCiSameRepository: false},
-  security: {firewallEnabled: true}, skewProtectionAllowedDomains: [], env: [], directoryListing: false, protectedSourcemaps: true,
+  security: {firewallEnabled: true, firewallBypassIps: []}, skewProtectionAllowedDomains: [], env: [], directoryListing: false, protectedSourcemaps: true,
   oidcTokenConfig: {enabled: true, issuerMode: 'team'}, nodeVersion: '22.x', deploymentExpiration: {}, defaultResourceConfig: {}, resourceConfig: {}, targets: {}});
 const P = {projectId: PROJECT, teamId: TEAM};
 const envelope = active => ({active, draft: null, versions: []});
@@ -114,6 +114,9 @@ const goodDomains = () => ({domains: PROD.map(name => ({name, apexName: 'vercel.
 {
   assert.ok(checkProject(goodProject(), P));
   assert.deepEqual(checkProject(goodProject(), P).unreported, [], 'every protection field reported: no extra dashboard confirmation');
+  const bypassUnreported = {...goodProject(), security: {firewallEnabled: true}};
+  assert.deepEqual(checkProject(bypassUnreported, P).unreported, [UNREPORTED_CONFIRMATIONS.security],
+    'a security envelope without firewallBypassIps still needs a System Bypass confirmation');
   const bad = [
     ['ssoProtection missing', p => { delete p.ssoProtection; }, /ssoProtection.*must be an object/],
     ['ssoProtection null', p => { p.ssoProtection = null; }, /must be an object/],
@@ -1454,6 +1457,7 @@ const F = {projectId: PROJECT, firewallProjectKey: FIREWALL_KEY, productionHostn
   // upload are reused after it, and the content deploy and postflight refuse before anything is read or uploaded.
   const h = harness({schema: EVIDENCE});
   h.vercel.project = configuredProject(); h.vercel.envs = configuredEnvs(); h.vercel.domains = configuredDomains(); h.vercel.firewall = publishedActive();
+  h.vercel.project.security = {firewallEnabled: true}; // The live envelope omits firewallBypassIps.
   const asks = EVIDENCE.dashboardConfirmations.length + Object.keys(UNREPORTED_CONFIRMATIONS).length;
   const confirmAll = () => h.answers.push(...Array.from({length: asks}, () => 'confirmed 2026-12-20'));
   confirmAll();
