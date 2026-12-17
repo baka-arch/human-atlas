@@ -317,10 +317,10 @@ try {
     run = cli(args);
     assert.equal(run.status, 2, args.join(' ') + ' must be refused as usage');
   }
-  // The W3 deploy command exists but refuses (schema unpinned) whatever the environment says.
+  // Settings evidence does not supply a local target or approve a deployment.
   run = cli(['deploy']);
   assert.equal(run.status, 1, run.stdout + run.stderr);
-  assert.match(run.stderr, /Web candidate refused: .*documented API only/);
+  assert.match(run.stderr, /Web candidate refused: \.web-candidate\/vercel\/target\.json .* is missing/);
   ok('command line: verify and deploy refuse despite bypass-like variables; any flag, extra argument or unknown command exits 2');
 
   // HEAD's own ledger: required, and its approvers must also list the approver.

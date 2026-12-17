@@ -44,7 +44,7 @@ export const CLI_VERSION = '69.2.0';
 //               the sentinel (no application content) run against the documented shape and are deleted at once on
 //               any mismatch; their responses are what pins this group.
 export const EVIDENCE = Object.freeze({
-  settings: Object.freeze({status: 'observed', observedOn: '2026-12-17', pinnedBy: 'W4 settings evidence pinning'}),
+  settings: Object.freeze({status: 'observed', observedOn: '2026-12-17', pinnedBy: 'https://github.com/baka-arch/human-atlas/pull/65'}),
   deployment: Object.freeze({status: 'documented', observedOn: null, pinnedBy: null}),
   // How the file tree of a prebuilt deployment is rooted (the path prefix before the served files) and whether a
   // file's `uid` is its SHA-1, as @vercel/client uploads it. Both are undocumented; null until observed.
