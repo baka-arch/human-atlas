@@ -27,6 +27,7 @@
 // "no bypass". Error messages name fields and counts, never values that could be secrets (for example the keys of
 // protectionBypass, which are bypass secrets).
 import {WebCandidateError} from './web-candidate.mjs';
+import {firewallProjectKeyMatches, firewallProjectKeyProblem} from './web-candidate-identity.mjs';
 
 const fail = message => { throw new WebCandidateError(message); };
 
@@ -261,13 +262,13 @@ export function checkDomains(body, {projectId, productionHostnames}) {
 // GET /v1/security/firewall/config returned {"active": null, "draft": null, "versions": []} (documented as
 // getSecurityFirewallConfig). A null `active` means no published firewall configuration, so no WAF Deny rule: it
 // fails, and so does an unpublished draft (it could replace the published rules with one click).
-export function checkFirewall(body, {projectId, productionHostnames, teamId = null}) {
+export function checkFirewall(body, {projectId, firewallProjectKey = null, productionHostnames, teamId = null}) {
   object(body, 'the firewall configuration');
   exactKeys(body, ['active', 'draft', 'versions'], ['active', 'draft', 'versions'], 'the firewall configuration');
   array(body.versions, 'the firewall configuration versions');
   if (body.active === null) fail('the project has no published firewall configuration (active is null), so no WAF Deny rule protects the production hostnames; create and publish it (RELEASE.md section 2a, W4 dashboard settings)');
   if (body.draft !== null) fail('the firewall has unpublished changes (a draft); publish or discard them in Firewall > Review Changes, then run preflight again');
-  return checkFirewallConfig(object(body.active, 'the active firewall configuration'), {projectId, productionHostnames, teamId});
+  return checkFirewallConfig(object(body.active, 'the active firewall configuration'), {projectId, firewallProjectKey, productionHostnames, teamId});
 }
 
 const FIREWALL_KEYS = ['botIdEnabled', 'botIdRoutes', 'changes', 'conditions', 'crs', 'firewallEnabled', 'id', 'ips', 'logHeaders', 'managedRules', 'ownerId', 'projectKey', 'rules', 'rulesets', 'updatedAt', 'version'];
@@ -295,14 +296,23 @@ function noAdmittingEntries(value, what, depth = 0) {
 // pending): updatedAt a string (as the SDK documents), ips [] and changes [], one rule active and valid with
 // validationErrors null, mitigate.action deny with actionDuration, rateLimit and redirect null, one condition
 // {type host, op eq, value <the production hostname>}.
-export function checkFirewallConfig(body, {projectId, productionHostnames, teamId = null}) {
+export function checkFirewallConfig(body, {projectId, firewallProjectKey = null, productionHostnames, teamId = null}) {
   object(body, 'the active firewall configuration');
   exactKeys(body, FIREWALL_KEYS, ['changes', 'firewallEnabled', 'id', 'ips', 'ownerId', 'projectKey', 'rules', 'updatedAt', 'version'], 'the active firewall configuration');
   string(body.id, 'the firewall configuration id');
-  // Project identity: the configuration must be this project's, by exact projectKey (maintainer's requirement,
-  // 2026-12-16; the sanitized evidence must show it as <prj_ id> with the --expect projectId match true).
+  // Project identity (scripts/web-candidate-identity.mjs): the live projectKey is "<projectId>#<six letters>"
+  // (observed 2026-12-16), with the exact configured projectId before the one "#" and a six-ASCII-letter suffix whose
+  // meaning Vercel does not document, so it must also equal, exactly, the full key the maintainer pinned in
+  // target.json (firewallProjectKey). The sanitized evidence shows it as "<prj_ id>#<6 letters>" with the --expect
+  // projectId and firewallProjectKey matches true.
   if (typeof projectId !== 'string' || !projectId) fail('the configured projectId is required to check the firewall configuration');
-  if (string(body.projectKey, 'the firewall projectKey') !== projectId) fail('the firewall configuration belongs to another project than the configured projectId');
+  const projectKey = string(body.projectKey, 'the firewall projectKey');
+  const keyProblem = firewallProjectKeyProblem(projectKey, projectId);
+  if (keyProblem) fail(keyProblem);
+  if (firewallProjectKey === null || firewallProjectKey === undefined) fail('the firewall projectKey is not pinned; add firewallProjectKey (the exact observed "<projectId>#<suffix>") to target.json (RELEASE.md section 2a)');
+  const pinProblem = firewallProjectKeyProblem(firewallProjectKey, projectId);
+  if (pinProblem) fail(`target.json firewallProjectKey is malformed: ${pinProblem}`);
+  if (!firewallProjectKeyMatches(projectKey, {projectId, firewallProjectKey})) fail('the firewall projectKey differs from the firewallProjectKey pinned in target.json');
   string(body.updatedAt, 'the firewall updatedAt');
   if (typeof body.version !== 'number' || !Number.isInteger(body.version)) fail(`the firewall version must be a whole number (got ${type(body.version)})`);
   // Team ownership: a configuration owned by another account is not this project's firewall.

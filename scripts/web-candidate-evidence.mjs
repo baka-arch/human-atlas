@@ -4,7 +4,8 @@
 // scripts/web-candidate-vercel-schema.mjs. It makes no network request, reads no environment variable or file and
 // takes no token: the maintainer's read-only curl call holds the token and pipes only the response body here.
 //
-//   ... | node scripts/web-candidate-evidence.mjs <label> [--expect projectId=prj_... --expect teamId=team_... --expect host=<host>]
+//   ... | node scripts/web-candidate-evidence.mjs <label> [--expect projectId=prj_... --expect teamId=team_... --expect host=<host>
+//                                                          --expect firewallProjectKey=prj_...#<suffix> (firewall only)]
 //
 // Kept: field names (except the keys of maps whose keys can be secrets, such as protectionBypass), types, booleans,
 // nulls, short enum-like values of the listed fields, the prefix of identifiers (dpl_, prj_, team_), whether a host
@@ -12,6 +13,7 @@
 // reported only as "a number" on 2026-12-16, which cannot show that it is 0). Removed: every other string, every
 // other number, the tail of lists.
 import {pathToFileURL} from 'node:url';
+import {firewallProjectKeyMatches, firewallProjectKeyProblem} from './web-candidate-identity.mjs';
 
 // Fields whose short values are documented enumerations (never identifiers or secrets).
 const ENUM_FIELDS = new Set(['deploymentType', 'april2026SecurityIncidentMigrationAppliedFrom', 'cve55182MigrationAppliedFrom', 'protectionMode', 'type',
@@ -42,6 +44,8 @@ export function sanitize(value, field = '', depth = 0) {
   if (typeof value === 'number') return ZERO_FIELDS.has(field) ? (value === 0 ? 0 : '<nonzero number>') : '<number>';
   if (typeof value === 'string') {
     if (ENUM_FIELDS.has(field) && /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(value)) return value;
+    // The composite firewall projectKey (observed 2026-12-16): its format is kept, its id and suffix are not.
+    if (/^prj_[A-Za-z0-9]{1,64}#[A-Za-z]{6}$/.test(value)) return '<prj_ id>#<6 letters>';
     const prefix = value.match(/^(dpl|prj|team|icfg|env|user)_/);
     if (prefix) return `<${prefix[1]}_ id>`;
     if (/^(https:\/\/)?[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app\/?$/.test(value)) return '<*.vercel.app host>';
@@ -69,32 +73,39 @@ export function sanitize(value, field = '', depth = 0) {
 // one, so the maintainer may pass the expected values as arguments; the output then adds `matches`, booleans only:
 // project id and owning team (project), every domain's project and the exact host set (domains), the firewall
 // projectKey and owner and the exact set of hosts its active Deny rules match (firewall), every listed deployment's project and owner
-// (deployments). Comparison is exact (case-sensitive, no trailing dot); the values are never echoed.
+// (deployments). Comparison is exact (case-sensitive, no trailing dot); the values are never echoed. The firewall
+// projectKey is checked with the shared validator (scripts/web-candidate-identity.mjs): `projectId` is true only for
+// the exact projectId, one "#" and six ASCII letters, and `firewallProjectKey` only when the whole key also equals the
+// expected composite key (the one to pin in target.json), whose suffix meaning is undocumented.
 const EXPECT = {projectId: /^prj_[A-Za-z0-9]{1,64}$/, teamId: /^team_[A-Za-z0-9]{1,64}$/,
-  host: /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/};
-const NEEDS = {project: ['projectId', 'teamId'], domains: ['projectId', 'host'], firewall: ['projectId', 'teamId', 'host'], deployments: ['projectId', 'teamId']};
+  host: /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/,
+  firewallProjectKey: /^prj_[A-Za-z0-9]{1,64}#[A-Za-z]{6}$/};
+const NEEDS = {project: ['projectId', 'teamId'], domains: ['projectId', 'host'], firewall: ['projectId', 'teamId', 'host', 'firewallProjectKey'], deployments: ['projectId', 'teamId']};
 const sameSet = (a, b) => JSON.stringify([...new Set(a)].sort()) === JSON.stringify([...new Set(b)].sort());
 const list = value => Array.isArray(value) ? value : [];
 const obj = value => value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
 
 export function parseExpect(label, args) {
-  const expect = {projectId: null, teamId: null, hosts: []};
+  const expect = {projectId: null, teamId: null, hosts: [], firewallProjectKey: null};
   if (!args.length) return null;
   if (!NEEDS[label]) throw new Error(`--expect is not used for ${label}`);
   for (let i = 0; i < args.length; i += 2) {
-    const match = args[i] === '--expect' && typeof args[i + 1] === 'string' ? args[i + 1].match(/^(projectId|teamId|host)=(.*)$/) : null;
-    if (!match) throw new Error('arguments after the label must be --expect projectId=..., --expect teamId=... or --expect host=...');
+    const match = args[i] === '--expect' && typeof args[i + 1] === 'string' ? args[i + 1].match(/^(projectId|teamId|host|firewallProjectKey)=(.*)$/) : null;
+    if (!match) throw new Error('arguments after the label must be --expect projectId=..., --expect teamId=..., --expect host=... or --expect firewallProjectKey=...');
     const [, key, value] = match;
-    if (!EXPECT[key].test(value)) throw new Error(`--expect ${key} is not a valid ${key === 'host' ? 'lower-case host name' : key}`);
+    if (!NEEDS[label].includes(key)) throw new Error(`--expect ${key} is not used for ${label}`);
+    if (!EXPECT[key].test(value)) throw new Error(`--expect ${key} is not a valid ${key === 'host' ? 'lower-case host name' : key === 'firewallProjectKey' ? 'prj_ id, "#" and six letters' : key}`);
     if (key === 'host') expect.hosts.push(value);
     else if (expect[key] !== null) throw new Error(`--expect ${key} given twice`);
     else expect[key] = value;
   }
   for (const key of NEEDS[label]) if (key === 'host' ? !expect.hosts.length : expect[key] === null) throw new Error(`${label} needs --expect ${key}=...`);
+  if (expect.firewallProjectKey !== null && firewallProjectKeyProblem(expect.firewallProjectKey, expect.projectId))
+    throw new Error('--expect firewallProjectKey must be the expected projectId, "#" and six letters');
   return expect;
 }
 
-export function matches(label, data, {projectId, teamId, hosts}) {
+export function matches(label, data, {projectId, teamId, hosts, firewallProjectKey = null}) {
   const body = obj(data);
   if (label === 'project') return {projectId: body.id === projectId, teamId: body.accountId === teamId};
   if (label === 'domains') {
@@ -109,7 +120,8 @@ export function matches(label, data, {projectId, teamId, hosts}) {
       for (const group of list(rule.conditionGroup).map(obj)) for (const condition of list(group.conditions).map(obj))
         if (condition.type === 'host') denied.push(...(Array.isArray(condition.value) ? condition.value : [condition.value]).filter(value => typeof value === 'string'));
     }
-    return {projectId: active.projectKey === projectId, teamId: active.ownerId === teamId, hosts: sameSet(denied, hosts)};
+    return {projectId: firewallProjectKeyProblem(active.projectKey, projectId) === null,
+      firewallProjectKey: firewallProjectKeyMatches(active.projectKey, {projectId, firewallProjectKey}), teamId: active.ownerId === teamId, hosts: sameSet(denied, hosts)};
   }
   const items = list(body.deployments).map(obj);
   return {projectId: items.every(item => item.projectId === projectId), teamId: items.every(item => (item.ownerId === undefined || item.ownerId === teamId) && (obj(item.team).id === undefined || obj(item.team).id === teamId))};
@@ -122,7 +134,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     if (process.argv.length < 3 || !/^[a-z-]{2,20}$/.test(label)) throw new Error('missing label');
     expect = parseExpect(label, process.argv.slice(3));
   } catch (error) {
-    console.error(`${error.message}\nUsage: <read-only curl command> | node scripts/web-candidate-evidence.mjs <label> [--expect projectId=prj_... --expect teamId=team_... --expect host=<host> ...]`);
+    console.error(`${error.message}\nUsage: <read-only curl command> | node scripts/web-candidate-evidence.mjs <label> [--expect projectId=prj_... --expect teamId=team_... --expect host=<host> ... --expect firewallProjectKey=prj_...#<suffix>]`);
     process.exit(2);
   }
   const chunks = [];
