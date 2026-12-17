@@ -1,0 +1,28 @@
+{
+  "evidence": "domains",
+  "sanitizedBy": "scripts/web-candidate-evidence.mjs",
+  "shape": {
+    "domains": [
+      {
+        "name": "<*.vercel.app host>",
+        "apexName": "<string 10>",
+        "projectId": "<prj_ id>",
+        "redirect": null,
+        "gitBranch": null,
+        "customEnvironmentId": null,
+        "updatedAt": "<number>",
+        "createdAt": "<number>",
+        "verified": true
+      }
+    ],
+    "pagination": {
+      "count": "<number>",
+      "next": null,
+      "prev": "<number>"
+    }
+  },
+  "matches": {
+    "projectId": true,
+    "hosts": true
+  }
+}

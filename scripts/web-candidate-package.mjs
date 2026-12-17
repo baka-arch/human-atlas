@@ -458,6 +458,30 @@ export function layout(entries) {
   });
 }
 
+// Use the random nonce to derive rehearsal bytes independently of the staged files and manifest hashes.
+export function sentinelBytes(nonce, bytes, group) {
+  const marker = Buffer.from(`atlas-sentinel-${nonce}\n`);
+  const data = createHash('shake256', {outputLength: bytes}).update(JSON.stringify(['atlas-sentinel/2', nonce, group])).digest();
+  if (bytes >= marker.length + 16) marker.copy(data);
+  return data;
+}
+
+export function checkSentinel(root, shape) {
+  if (shape.schema !== 'atlas-web-candidate-sentinel/2' || !/^[0-9a-f]{64}$/.test(shape.nonce || '') || !Array.isArray(shape.files))
+    fail('the sentinel shape record is obsolete or malformed; run shape again');
+  const {files, nonce} = shape;
+  checkStaged(root, SENTINEL_OUTPUT_DIR, files);
+  const extraSize = Buffer.byteLength(`atlas-sentinel-${nonce}\n`) + 64;
+  const byPath = new Map(files.map(entry => [entry.path, entry]));
+  const checkBytes = (path, bytes, group) => {
+    const entry = byPath.get(path);
+    if (entry?.bytes !== bytes || entry.sha256 !== sha('sha256', sentinelBytes(nonce, bytes, group)))
+      fail('the sentinel contains bytes outside the generated rehearsal; run shape again');
+  };
+  for (const [path, bytes, group] of layout(files.filter(entry => !SENTINEL_EXTRA.includes(entry.path)))) checkBytes(path, bytes, group);
+  for (const path of SENTINEL_EXTRA) checkBytes(path, extraSize, path);
+}
+
 // No approval is needed: nothing of the application's content leaves the build; only its layout does.
 export function shapeCopy({root = repositoryRoot(), env = process.env, builder = viteBuild, randomBytes = cryptoRandomBytes, clock = Date.now} = {}) {
   rmSync(join(root, SENTINEL_DIR), {recursive: true, force: true});
@@ -468,7 +492,7 @@ export function shapeCopy({root = repositoryRoot(), env = process.env, builder =
   rmSync(join(root, 'dist'), {recursive: true, force: true});
 
   const nonce = randomBytes(32).toString('hex');
-  const marker = Buffer.from(`atlas-sentinel-${nonce}\n`);
+  const extraSize = Buffer.byteLength(`atlas-sentinel-${nonce}\n`) + 64;
   const staticDir = join(root, SENTINEL_OUTPUT_DIR, 'static');
   const groups = new Map();
   for (const [path, bytes, group] of real) {
@@ -476,14 +500,12 @@ export function shapeCopy({root = repositoryRoot(), env = process.env, builder =
     mkdirSync(dirname(target), {recursive: true});
     if (groups.has(group)) { linkSync(groups.get(group), target); continue; }
     // Random bytes of the same size; the nonce leads every file long enough to hold it and stay unique.
-    const data = randomBytes(bytes);
-    if (bytes >= marker.length + 16) marker.copy(data, 0);
-    writeFileSync(target, data);
+    writeFileSync(target, sentinelBytes(nonce, bytes, group));
     groups.set(group, target);
   }
   for (const path of SENTINEL_EXTRA) {
     mkdirSync(dirname(join(staticDir, path)), {recursive: true});
-    writeFileSync(join(staticDir, path), Buffer.concat([marker, randomBytes(64)]));
+    writeFileSync(join(staticDir, path), sentinelBytes(nonce, extraSize, path));
   }
   writeFileSync(join(root, SENTINEL_OUTPUT_DIR, 'config.json'), CONFIG_TEXT);
   const files = inventory(staticDir);
@@ -491,7 +513,7 @@ export function shapeCopy({root = repositoryRoot(), env = process.env, builder =
   if (JSON.stringify(layout(shaped)) !== JSON.stringify(real)) fail('the shape copy does not reproduce the output layout');
   const realHashes = new Set(output.entries.map(entry => entry.sha256));
   if (shaped.some(entry => entry.bytes > 0 && realHashes.has(entry.sha256))) fail('the shape copy contains real content');
-  const record = {schema: 'atlas-web-candidate-sentinel/1', commit: inputs.head, createdAt: new Date(clock()).toISOString(), nonce,
+  const record = {schema: 'atlas-web-candidate-sentinel/2', commit: inputs.head, createdAt: new Date(clock()).toISOString(), nonce,
     outputDir: SENTINEL_OUTPUT_DIR, extraPaths: SENTINEL_EXTRA, files, realLayout: real,
     realAccounting: accounting(output.entries), shapeAccounting: accounting(files)};
   writeJson(join(root, SENTINEL_RECORD), record);
@@ -504,7 +526,7 @@ async function runSweep(root, kind, origins) {
   let files, dir, nonce = null, swShell = [], record = null;
   if (kind === 'sentinel') {
     const sentinel = readJson(join(root, SENTINEL_RECORD), 'the sentinel record (run shape first)');
-    checkStaged(root, SENTINEL_OUTPUT_DIR, sentinel.files);
+    checkSentinel(root, sentinel);
     ({files, nonce} = sentinel);
     dir = join(root, SENTINEL_OUTPUT_DIR, 'static');
   } else {

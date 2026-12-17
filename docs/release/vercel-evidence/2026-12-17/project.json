@@ -1,0 +1,130 @@
+{
+  "evidence": "project",
+  "sanitizedBy": "scripts/web-candidate-evidence.mjs",
+  "shape": {
+    "accountId": "<team_ id>",
+    "creator": {
+      "type": "user",
+      "user": {
+        "id": "<string 24>"
+      },
+      "via": null
+    },
+    "alias": [],
+    "speedInsights": {
+      "id": "<string 27>",
+      "hasData": false
+    },
+    "autoExposeSystemEnvs": true,
+    "autoAssignCustomDomains": true,
+    "autoAssignCustomDomainsUpdatedBy": "<string 6>",
+    "buildCommand": null,
+    "perimeters": [],
+    "createdAt": "<number>",
+    "deploymentExpiration": {
+      "expirationDays": "<number>",
+      "expirationDaysProduction": "<number>",
+      "expirationDaysCanceled": "<number>",
+      "expirationDaysErrored": "<number>",
+      "deploymentsToKeep": "<number>"
+    },
+    "devCommand": null,
+    "directoryListing": false,
+    "env": [],
+    "framework": "vite",
+    "gitForkProtection": true,
+    "gitLFS": false,
+    "id": "<prj_ id>",
+    "installCommand": null,
+    "lastRollbackTarget": null,
+    "lastAliasRequest": null,
+    "name": "<string 11>",
+    "nodeVersion": "<string 4>",
+    "outputDirectory": "<string 4>",
+    "sandbox": {
+      "failoverRegions": [],
+      "region": "<string 4>"
+    },
+    "productionDeploymentsFastLane": true,
+    "defaultResourceConfig": {
+      "fluid": true,
+      "functionDefaultRegions": [
+        "<string 4>"
+      ],
+      "functionDefaultTimeout": "<number>",
+      "functionDefaultMemoryType": "<string 8>",
+      "functionZeroConfigFailover": false,
+      "elasticConcurrencyEnabled": false
+    },
+    "resourceConfig": {
+      "fluid": true,
+      "functionDefaultRegions": [
+        "<string 4>"
+      ],
+      "buildMachineSelection": "<string 5>",
+      "buildMachineType": "<string 5>"
+    },
+    "rootDirectory": null,
+    "serverlessFunctionRegion": "<string 4>",
+    "sourceFilesOutsideRootDirectory": true,
+    "enableAffectedProjectsDeployments": true,
+    "ssoProtection": {
+      "deploymentType": "all"
+    },
+    "updatedAt": "<number>",
+    "live": false,
+    "enableExternalRewriteCaching": true,
+    "gitComments": {
+      "onCommit": false,
+      "onPullRequest": true
+    },
+    "gitProviderOptions": {
+      "createDeployments": "<string 8>",
+      "disableRepositoryDispatchEvents": true
+    },
+    "webAnalytics": {
+      "id": "<string 25>"
+    },
+    "security": {
+      "firewallUpdatedAt": "<number>",
+      "firewallConfigVersion": "<number>",
+      "botIdEnabled": false,
+      "firewallEnabled": true,
+      "ja3Enabled": true,
+      "ja4Enabled": true,
+      "firewallSeawallEnabled": false,
+      "managedRules": {
+        "vercel_ruleset": {
+          "active": false
+        },
+        "bot_filter": {
+          "active": false
+        },
+        "ai_bots": {
+          "active": false
+        },
+        "owasp": {
+          "active": false
+        }
+      }
+    },
+    "oidcTokenConfig": {
+      "enabled": true,
+      "issuerMode": "team"
+    },
+    "hasDeployments": false,
+    "latestDeployments": [],
+    "targets": {},
+    "trustedSources": {
+      "enableVercelCiSameRepository": false
+    },
+    "features": {
+      "webAnalytics": false
+    },
+    "protectedSourcemaps": true
+  },
+  "matches": {
+    "projectId": true,
+    "teamId": true
+  }
+}
