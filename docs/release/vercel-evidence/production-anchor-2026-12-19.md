@@ -15,4 +15,4 @@ The maintainer reported these sanitized results from BAKA for the production pla
 | Deployment build environment | 140 bare names |
 | Cleanup | Placeholder manually deleted and audit reported zero live deployments |
 
-The runtime and build name lists were not supplied. The file-tree match applies to this production placeholder. The deployment response and the sentinel or preview file-tree contracts remain unpinned. This is a maintainer-reported comparison summary. It contains no raw responses, file digests, deployment identifiers, or credential values.
+The [runtime and build name lists](production-anchor-2026-12-19-environment.json) were supplied separately and have a [source and provenance review](production-anchor-2026-12-19-environment-review.md). The file-tree match applies to this production placeholder. The deployment response and the sentinel or preview file-tree contracts remain unpinned. This is a maintainer-reported comparison summary. It contains no raw responses, file digests, deployment identifiers, or credential values.

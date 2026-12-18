@@ -24,6 +24,7 @@ const {CLI_VERSION, EVIDENCE, UNREPORTED_CONFIRMATIONS, checkAliases, checkDelet
   checkFirewallConfig, checkProject, compareFiles, flattenFiles, requireEvidence} = schemaModule;
 
 const repo = spawnSync('git', ['rev-parse', '--show-toplevel'], {encoding: 'utf8'}).stdout.trim();
+const anchorEnvironment = JSON.parse(readFileSync(join(repo, 'docs/release/vercel-evidence/production-anchor-2026-12-19-environment.json'), 'utf8'));
 const cases = [];
 const ok = label => cases.push(label);
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -343,6 +344,7 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
   assert.ok(checkDeployment(deploymentFixture({env: [], build: {env: []}}), expect));
   const bad = [
     [['VERCEL_URL'], /is nonempty \(1 unreviewed names\)/],
+    [['VERCEL_OIDC_TOKEN'], /is nonempty \(1 unreviewed names\)/],
     [['VERCEL_UNDOCUMENTED_PREFIX_FIXTURE'], /nonempty/],
     [['SECRET=do-not-log'], /malformed entry at index 0/],
     [['NAME='], /malformed entry/],
@@ -367,6 +369,21 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
     'the same name in separate scopes is not a per-scope duplicate, and neither scope passes');
   throwsW(() => checkDeployment(deploymentFixture({env: ['VERCEL_URL'], build: {env: ['NAME=do-not-log']}}), expect),
     /^deployment\.build\.env .*malformed/, 'runtime counts cannot hide a malformed build entry');
+  assert.deepEqual(Object.keys(anchorEnvironment), ['runtime', 'build']);
+  for (const [scope, count] of [['runtime', 31], ['build', 140]]) {
+    const names = anchorEnvironment[scope];
+    assert.equal(names.length, count);
+    assert.equal(new Set(names).size, count);
+    assert.ok(names.every(name => typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)));
+  }
+  for (const [runtime, build] of [
+    [anchorEnvironment.runtime, anchorEnvironment.build],
+    [[...anchorEnvironment.runtime.slice(1), 'VERCEL_UNKNOWN_RUNTIME_FIXTURE'], anchorEnvironment.build],
+    [anchorEnvironment.runtime, [...anchorEnvironment.build.slice(1), 'VERCEL_UNKNOWN_BUILD_FIXTURE']],
+  ])
+    throwsW(() => checkDeployment(deploymentFixture({env: runtime, build: {env: build}}), expect),
+      /deployment\.env .*nonempty \(31 unreviewed names\); deployment\.build\.env .*nonempty \(140 unreviewed names\)/,
+      'the exact captured names and same-count substitutions all remain blocked');
   ok('BAKA environment schema: reviewed scopes remain empty; both reject unreviewed bare names, prefixes, assignments, wrong types and duplicates with names and values kept private');
 }
 {
@@ -894,8 +911,7 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   h.vercel.onDeploy = d => {
     Object.assign(d, {readySubstate: 'PROMOTED', type: 'LAMBDAS', isInstantStatic: true, functions: null, routes: null,
       lambdas: [{id: 'bld_fixture', entrypoint: '.', readyState: 'READY', output: []}],
-      env: Array.from({length: 31}, (_, index) => 'UNREVIEWED_' + index),
-      build: {env: Array.from({length: 140}, (_, index) => 'UNREVIEWED_' + index)}});
+      env: [...anchorEnvironment.runtime], build: {env: [...anchorEnvironment.build]}});
   };
   h.answers.push(anchorAnswer);
   await refuses(h.run('anchor'), /deployment.env .*nonempty[\s\S]*INCIDENT/, 'the reported BAKA blockers still prevent anchor adoption');

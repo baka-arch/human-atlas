@@ -454,8 +454,9 @@ function checkDeploymentEnvironment(body) {
     exactKeys(build, ['env'], ['env'], 'deployment.build');
     buildCount = countEnvironmentNames(build.env, buildScope);
   }
-  // The 2026-12-19 BAKA observation supplied counts but no reviewed names for either scope.
-  // Until their exact provenance is established, even well-formed names remain blocked.
+  // BAKA recorded complete name lists for the anchor. A name alone cannot establish how
+  // Vercel populated either scope or whether credential-bearing entries are accessible.
+  // Keep both scopes closed until the source and exposure of the entries are established.
   const blockers = [];
   if (runtimeCount) blockers.push(`${runtimeScope} is nonempty (${runtimeCount} unreviewed names)`);
   if (buildCount) blockers.push(`${buildScope} is nonempty (${buildCount} unreviewed names)`);
