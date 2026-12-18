@@ -411,6 +411,39 @@ export const DEPLOYMENT_KEYS = Object.freeze(('alias aliasAssigned aliasAssigned
   'type undeletedAt url userAliases userConfiguredDeploymentId version').split(' '));
 const VERCEL_APP = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/;
 
+// The SDK describes this as a partial Build record. The BAKA instant-static anchor
+// returned one root record with no function outputs. Other deployments keep the empty-list rule.
+function checkDeploymentLambdas(body, kind) {
+  if (body.lambdas == null) return;
+  const records = array(body.lambdas, 'deployment.lambdas');
+  if (!records.length) return;
+  if (kind !== 'anchor' || body.isInstantStatic !== true || body.type !== 'LAMBDAS' ||
+      body.readySubstate !== 'PROMOTED' || body.functions !== null || body.routes !== null || records.length !== 1)
+    fail('deployment.lambdas must be empty except for the single instant-static production anchor build record');
+  absentOrEmpty(body.services, 'deployment.services on the instant-static anchor');
+  absentOrEmpty(body.builds, 'deployment.builds on the instant-static anchor');
+  const record = object(records[0], 'deployment.lambdas[0]');
+  const required = ['id', 'entrypoint', 'readyState', 'output'];
+  exactKeys(record, [...required, 'createdAt', 'readyStateAt'], required, 'deployment.lambdas[0]');
+  string(record.id, 'deployment.lambdas[0].id');
+  if (record.entrypoint !== '.' || record.readyState !== 'READY' || array(record.output, 'deployment.lambdas[0].output').length)
+    fail('deployment.lambdas[0] must be the READY root build record with no function outputs');
+  for (const key of ['createdAt', 'readyStateAt'])
+    if (has(record, key) && (!Number.isSafeInteger(record[key]) || record[key] < 0))
+      fail(`deployment.lambdas[0].${key} must be a nonnegative timestamp`);
+}
+
+function checkDeploymentEnvironment(body) {
+  if (body.env != null && array(body.env, 'deployment.env (environment variables)').length)
+    fail('deployment.env (environment variables) is nonempty; its entries and provenance must be reviewed');
+  if (body.build != null) {
+    const build = object(body.build, 'deployment.build');
+    exactKeys(build, ['env'], ['env'], 'deployment.build');
+    if (array(build.env, 'deployment.build.env (build environment variables)').length)
+      fail('deployment.build.env (build environment variables) is nonempty; its entries and provenance must be reviewed');
+  }
+}
+
 // `expect`: {kind: 'anchor'|'sentinel'|'candidate', meta, productionHostnames}. Returns the hostnames the sweep
 // must cover. A preview must have no production target and hold no production hostname; the anchor must be
 // production. Every deployment must be READY, prebuilt (no remote build), not public (no /_src) and carry exactly
@@ -424,8 +457,9 @@ export function checkDeployment(body, {projectId, kind, meta, productionHostname
   if (body.readyState !== 'READY') fail(`the deployment is ${String(body.readyState)}, not READY`);
   if (body.public !== false) fail('the deployment is public (its source would be readable at /_src)');
   if (body.prebuilt !== true) fail('the deployment was not created from the prebuilt output');
-  for (const key of ['functions', 'lambdas', 'crons', 'gitSource', 'gitRepo', 'customEnvironment']) absentOrEmpty(body[key], `deployment.${key}`);
-  if (body.env !== undefined) absentOrEmpty(body.env, 'deployment.env (environment variables)');
+  for (const key of ['functions', 'crons', 'gitSource', 'gitRepo', 'customEnvironment']) absentOrEmpty(body[key], `deployment.${key}`);
+  checkDeploymentLambdas(body, kind);
+  checkDeploymentEnvironment(body);
   const gotMeta = body.meta === undefined ? {} : object(body.meta, 'deployment.meta');
   if (JSON.stringify(Object.entries(gotMeta).sort()) !== JSON.stringify(Object.entries(meta).sort())) fail('the deployment metadata differs from what this run set');
   const target = body.target ?? null;

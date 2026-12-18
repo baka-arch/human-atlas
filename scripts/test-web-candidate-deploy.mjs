@@ -301,6 +301,44 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
   ok(`deployment schema: preview identity, metadata, environment and aliases; ${bad.length + 2} deviations (production alias, promotion, public, remote build...) fail`);
 }
 {
+  const expect = {projectId: PROJECT, kind: 'anchor', meta: {atlasAnchor: 'aaaaaaaaaaaa', atlasRun: '0000000000000001'}, productionHostnames: PROD};
+  // The BAKA environment entries and Git metadata remain unresolved, even with this build descriptor.
+  const buildRecord = {id: 'bld_fixture', entrypoint: '.', readyState: 'READY', output: [], createdAt: 1, readyStateAt: 2};
+  const anchor = deploymentFixture({target: 'production', meta: expect.meta, alias: PROD, readySubstate: 'PROMOTED', isInstantStatic: true,
+    type: 'LAMBDAS', functions: null, routes: null, lambdas: [buildRecord], env: [], build: {env: []}});
+  assert.ok(checkDeployment(anchor, expect));
+  assert.ok(checkDeployment({...anchor, lambdas: [{id: 'bld_fixture', entrypoint: '.', readyState: 'READY', output: []}]}, expect));
+  const bad = [
+    ['not instant static', {isInstantStatic: false}, /deployment.lambdas/],
+    ['instant static missing', {isInstantStatic: undefined}, /deployment.lambdas/],
+    ['wrong deployment type', {type: 'STATIC'}, /deployment.lambdas/],
+    ['not promoted', {readySubstate: 'STAGED'}, /deployment.lambdas/],
+    ['multiple build records', {lambdas: [buildRecord, buildRecord]}, /deployment.lambdas/],
+    ['not a build list', {lambdas: {}}, /deployment.lambdas/],
+    ['function output', {lambdas: [{...buildRecord, output: [{path: '/api/x', functionName: 'x'}]}]}, /no function outputs/],
+    ['unreported output', {lambdas: [{...buildRecord, output: undefined}]}, /output/],
+    ['other entrypoint', {lambdas: [{...buildRecord, entrypoint: 'api/x.js'}]}, /root build record/],
+    ['runtime property', {lambdas: [{...buildRecord, runtime: 'nodejs'}]}, /undocumented fields \(runtime\)/],
+    ['invalid timestamp', {lambdas: [{...buildRecord, readyStateAt: 'now'}]}, /timestamp/],
+    ['root not ready', {lambdas: [{...buildRecord, readyState: 'BUILDING'}]}, /READY root/],
+    ['functions', {functions: {x: {}}}, /deployment.functions/],
+    ['functions omitted', {functions: undefined}, /deployment.lambdas/],
+    ['routes', {routes: [{src: '/api', dest: '/api'}]}, /deployment.lambdas/],
+    ['services', {services: {x: {}}}, /deployment.services/],
+    ['builders', {builds: [{use: 'some-builder'}]}, /deployment.builds/],
+    ['runtime environment count alone', {env: Array(31).fill('UNREVIEWED')}, /deployment.env .*nonempty/],
+    ['build environment count alone', {build: {env: Array(140).fill('UNREVIEWED')}}, /deployment.build.env .*nonempty/],
+    ['unknown build fields', {build: {env: [], extra: true}}, /deployment.build has undocumented/],
+    ['automatically attached Git metadata', {meta: {...expect.meta, githubCommitSha: 'f'.repeat(40)}}, /metadata differs/],
+    ['linked Git source', {gitSource: {type: 'github'}}, /deployment.gitSource/],
+  ];
+  for (const [label, over, pattern] of bad)
+    throwsW(() => checkDeployment({...anchor, ...over}, expect), pattern, label);
+  for (const kind of ['sentinel', 'candidate'])
+    throwsW(() => checkDeployment({...anchor, target: null}, {...expect, kind}), /deployment.lambdas/, kind + ' has no unverified exception');
+  ok(`BAKA anchor shape: SDK static build descriptor only; ${bad.length + 2} unsupported or executable variants fail, including environment counts and Git metadata`);
+}
+{
   assert.deepEqual(checkAliases({aliases: [{alias: 'a.vercel.app', uid: 'u', created: '2026-12-15T00:00:00Z'}]}), ['a.vercel.app']);
   for (const scope of ['shareable-link', 'user', 'email_invite', 'alias-protection-override'])
     throwsW(() => checkAliases({aliases: [{alias: 'a.vercel.app', uid: 'u', protectionBypass: {SECRETSHARE123456789012: {scope, createdAt: 1}}}]}), new RegExp(`scopes: ${scope}`), scope);
@@ -386,9 +424,15 @@ function bakaAnchorRows(url, alias = PROD[0]) {
   const bin = mkdtempSync(join(tmpdir(), 'atlas-fake-vercel-'));
   const fake = join(bin, 'vercel');
   const log = join(bin, 'log.json');
+  assert.equal(spawnSync('git', ['init', '-q', bin]).status, 0);
+  assert.equal(spawnSync('git', ['-C', bin, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    'commit', '--allow-empty', '-qm', 'git metadata fixture']).status, 0);
+  const gitProbe = ['rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'];
+  assert.equal(spawnSync('git', gitProbe, {cwd: bin}).status, 0, 'the CLI cwd normally discovers Git metadata');
   writeFileSync(fake, `#!${process.execPath}\nconst fs=require('fs');const a=process.argv.slice(2);const mode=fs.readFileSync(${JSON.stringify(join(bin, 'mode'))},'utf8');\n` +
     `if(a[0]==='--version'){console.log(mode==='old'?'Vercel CLI 48.1.0':'Vercel CLI ${CLI_VERSION}');process.exit(0);}\n` +
-    `fs.writeFileSync(${JSON.stringify(log)},JSON.stringify({args:a,env:Object.keys(process.env).sort(),cwd:process.cwd()}));\n` +
+    `const gitStatus=require('child_process').spawnSync('git',${JSON.stringify(gitProbe)}).status;\n` +
+    `fs.writeFileSync(${JSON.stringify(log)},JSON.stringify({args:a,env:Object.keys(process.env).sort(),gitDir:process.env.GIT_DIR,gitStatus,cwd:process.cwd()}));\n` +
     `if(mode==='fail'){console.error('Error: upload too large, token '+a[a.length-1]);process.exit(1);}\n` +
     `if(mode==='two'){console.log('https://a-1.vercel.app\\nhttps://b-2.vercel.app');process.exit(0);}\n` +
     `console.log('Vercel CLI ${CLI_VERSION}\\nhttps://atlas-c1.vercel.app');console.error('Inspect: https://vercel.com/o/p/x token='+a[a.length-1]);`, 'utf8');
@@ -403,6 +447,11 @@ function bakaAnchorRows(url, alias = PROD[0]) {
   assert.deepEqual(seen.args.slice(-2), ['--token', TOKEN], 'token passed only as the documented option');
   assert.deepEqual(seen.args.slice(0, -2), deployArgs('candidate', base));
   for (const name of ['VERCEL_ORG_ID', 'HTTPS_PROXY', 'VERCEL_AUTOMATION_BYPASS_SECRET', 'VERCEL_TOKEN']) assert.ok(!seen.env.includes(name), 'the CLI does not inherit ' + name);
+  assert.equal(seen.gitDir, join(bin, '.vercel', 'atlas-git-disabled'));
+  assert.equal(seen.gitStatus, 128, 'CLI Git probe cannot discover a commit in the staging checkout');
+  mkdirSync(seen.gitDir, {recursive: true});
+  throwsW(() => cli.deploy('candidate', base, bin), /reserved path for disabling Git discovery already exists/);
+  rmSync(seen.gitDir, {recursive: true});
   assert.doesNotMatch(out.stdout + out.stderr, new RegExp(TOKEN), 'CLI output is redacted');
   assert.match(out.stderr, /token=<redacted>/);
   setMode('old');
@@ -752,6 +801,23 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   assert.ok(!legacy.vercel.calls.some(call => call.startsWith('DELETE')));
   legacy.cleanup();
   ok('anchor recovery: ambiguous CLI output leaves production untouched and blocks uploads; audit finds failed sweeps and legacy placeholders; incident cleanup verifies both the inventory and production target');
+}
+
+{
+  const h = harness({schema: SETTINGS_ONLY});
+  h.vercel.onDeploy = d => {
+    Object.assign(d, {readySubstate: 'PROMOTED', type: 'LAMBDAS', isInstantStatic: true, functions: null, routes: null,
+      lambdas: [{id: 'bld_fixture', entrypoint: '.', readyState: 'READY', output: []}], env: Array(31).fill('UNREVIEWED'),
+      build: {env: Array(140).fill('UNREVIEWED')}, meta: {...d.meta, githubCommitSha: 'f'.repeat(40)}});
+  };
+  h.answers.push(anchorAnswer);
+  await refuses(h.run('anchor'), /deployment.env .*nonempty[\s\S]*INCIDENT/, 'the reported BAKA blockers still prevent anchor adoption');
+  assert.equal(h.exists(ANCHOR_RECORD), false);
+  assert.equal(deploy.openIncidents({root: h.fx.root})[0].deploymentId, h.vercel.production().id);
+  assert.ok(!h.vercel.calls.some(call => call.startsWith('DELETE')));
+  assert.equal(await h.run('audit'), false);
+  h.cleanup();
+  ok('BAKA anchor recovery: the observed nonempty runtime environment still blocks verification and leaves production for manual review');
 }
 
 // ---- Sentinel -------------------------------------------------------------------------------------------------------
