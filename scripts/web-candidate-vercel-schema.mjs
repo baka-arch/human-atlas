@@ -503,18 +503,26 @@ export function checkAliases(body) {
 
 // Flattens the documented FileTree into [{path, uid}]. Only "directory" and "file" nodes are allowed: a lambda,
 // middleware, symlink or invalid node means the deployment is not the static output that was packaged.
-export function flattenFiles(body, {prefix}) {
+export function flattenFiles(body, {prefix, directories}) {
   if (typeof prefix !== 'string') fail('the file tree prefix of a prebuilt deployment is not pinned yet (EVIDENCE.fileTree)');
   const out = [];
+  const seen = new Set();
   const walk = (nodes, base, depth) => {
     if (depth > 32) fail('the deployment file tree is too deep');
     for (const node of array(nodes, 'file tree')) {
       exactKeys(object(node, 'file tree node'), ['children', 'contentType', 'mode', 'name', 'type', 'uid'], ['mode', 'name', 'type'], 'file tree node');
       const name = string(node.name, 'file name');
-      if (name.includes('/') || name === '.' || name === '..') fail('the deployment file tree has an unsafe name');
+      if (/[\\/\x00-\x1f\x7f]/.test(name) || name === '.' || name === '..') fail('the deployment file tree has an unsafe name');
       const path = base ? base + '/' + name : name;
-      if (node.type === 'directory') walk(node.children ?? [], path, depth + 1);
-      else if (node.type === 'file') out.push({path, uid: string(node.uid, `uid of ${path}`)});
+      if (seen.has(path)) fail('the deployment file tree has a duplicate path');
+      seen.add(path);
+      if (node.type === 'directory') {
+        directories?.add(path);
+        walk(node.children ?? [], path, depth + 1);
+      } else if (node.type === 'file') {
+        if (node.children != null && array(node.children, 'file children').length) fail('a deployment file has child entries');
+        out.push({path, uid: string(node.uid, `uid of ${path}`)});
+      }
       else fail(`the deployment holds a ${String(node.type)} at ${path}; only static files are allowed`);
     }
   };

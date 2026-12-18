@@ -367,6 +367,60 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
   ok('file tree and deletion schema: static files only, exact inventory and content, confirmed deletion');
 }
 
+{
+  const root = mkdtempSync(join(tmpdir(), 'atlas-file-evidence-'));
+  const staged = join(root, 'output');
+  const response = join(root, 'files.json');
+  const contents = {config: CONFIG_TEXT, index: '<title>fixture</title>', asset: 'asset fixture'};
+  const file = (name, content) => ({name, type: 'file', mode: 0, uid: sha('sha1', content)});
+  const directory = (name, children) => ({name, type: 'directory', mode: 0, children});
+  const config = file('config.json', contents.config);
+  const staticTree = directory('static', [file('index.html', contents.index), directory('assets', [file('x.js', contents.asset)])]);
+  const flat = [config, staticTree];
+  const nested = [directory('.vercel', [directory('output', flat)])];
+  const run = tree => {
+    writeFileSync(response, JSON.stringify(tree));
+    return spawnSync(process.execPath, ['scripts/web-candidate-file-evidence.mjs', response, staged], {cwd: repo, encoding: 'utf8'});
+  };
+  try {
+    mkdirSync(join(staged, 'static/assets'), {recursive: true});
+    writeFileSync(join(staged, 'config.json'), contents.config);
+    writeFileSync(join(staged, 'static/index.html'), contents.index);
+    writeFileSync(join(staged, 'static/assets/x.js'), contents.asset);
+    for (const [tree, prefix] of [[flat, ''], [nested, '.vercel/output']]) {
+      const result = run(tree);
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), {remoteFiles: 3, stagedFiles: 3, matches: [{prefix, files: 3, uidEqualsSha1: true}]});
+    }
+    for (const [label, tree] of [
+      ['missing config', [staticTree]],
+      ['unexpected root file', [...nested, file('PRIVATE_EXTRA', 'extra')]],
+      ['unexpected file alongside config', [...flat, file('PRIVATE_EXTRA', 'extra')]],
+      ['unexpected wrapper sibling', [directory('.vercel', [directory('output', flat), directory('PRIVATE_EXTRA', [])])]],
+      ['unexpected empty directory inside output', [...flat, directory('PRIVATE_EXTRA', [])]],
+      ['duplicate config', [...flat, config]],
+      ['duplicate wrapper', [...nested, ...nested]],
+      ['file with nested entries', [{...config, children: [file('PRIVATE_EXTRA', 'extra')]}, staticTree]],
+      ['executable node', [...flat, {name: 'PRIVATE_EXTRA', type: 'lambda', mode: 0}]],
+    ]) {
+      const result = run(tree);
+      assert.equal(result.status, 1, label);
+      assert.doesNotMatch(result.stdout + result.stderr, /PRIVATE_EXTRA/, label + ': unexpected remote paths stay private');
+    }
+    const changedConfig = run([{...config, uid: '0'.repeat(40)}, staticTree]);
+    assert.equal(changedConfig.status, 1);
+    assert.deepEqual(JSON.parse(changedConfig.stdout).matches, [{prefix: '', files: 3, uidEqualsSha1: false}]);
+    const changedStatic = run([config, directory('static', [file('index.html', 'different'), staticTree.children[1]])]);
+    assert.equal(changedStatic.status, 1);
+    assert.equal(JSON.parse(changedStatic.stdout).matches[0].uidEqualsSha1, false);
+    writeFileSync(join(staged, 'config.json'), 'changed configuration');
+    assert.equal(run(flat).status, 1);
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+  ok('read-only file evidence: exact full staged output and SHA-1s at root or under a wrapper; missing config, extras, duplicate paths, executable nodes and changed bytes fail');
+}
+
 // ---- API client -------------------------------------------------------------------------------------------------
 {
   const calls = [];

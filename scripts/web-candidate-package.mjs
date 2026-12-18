@@ -69,14 +69,17 @@ const FORBIDDEN_CONTENT = [
 
 // Every regular file under dir, sorted by path, with size and hashes. Anything that is not a regular file or a
 // directory (symlink, socket, device) fails: a link could point outside the output.
-export function inventory(dir) {
+export function inventory(dir, {directories} = {}) {
   if (!existsSync(dir) || !lstatSync(dir).isDirectory()) fail(`${dir} is missing or not a directory`);
   const entries = [];
   const walk = relative => {
     for (const name of readdirSync(join(dir, relative)).sort()) {
       const path = relative ? relative + '/' + name : name;
       const stat = lstatSync(join(dir, path));
-      if (stat.isDirectory()) walk(path);
+      if (stat.isDirectory()) {
+        directories?.add(path);
+        walk(path);
+      }
       else if (stat.isFile()) {
         const data = readFileSync(join(dir, path));
         entries.push({path, bytes: data.length, sha1: sha('sha1', data), sha256: sha('sha256', data)});

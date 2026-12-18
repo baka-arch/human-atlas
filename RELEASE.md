@@ -174,7 +174,9 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    node scripts/validate-provenance.mjs --release
    node scripts/web-candidate.mjs install
    # In this terminal, read the short-lived team-scoped token without echoing it.
-   read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf 'Vercel token (hidden): ' >&2
+   IFS= read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf '\n' >&2
    node scripts/web-candidate.mjs preflight
    node scripts/web-candidate.mjs anchor
    node scripts/web-candidate.mjs shape
@@ -207,7 +209,9 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    **Pinning the Vercel API schema (read-only, maintainer on BAKA).** Run in a clone of `main`; only `GET` requests, nothing is changed. The token stays in the shell (curl reads the header from standard input); `scripts/web-candidate-evidence.mjs` prints only the field names, types, booleans and documented enum values, with every identifier, name, host, number and secret map key removed. Share only its output, never the token or raw responses.
 
    ```sh
-   read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf 'Vercel token (hidden): ' >&2
+   IFS= read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf '\n' >&2
    P=<project id>                 # Project Settings > General
    T=<team id>                    # Team Settings > General (team_...); this project's accountId is a team id
    H=<production hostname>        # exactly as in target.json; one --expect host=... per hostname
@@ -258,7 +262,7 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    - **Environment.** The SDK describes both `env` and `build.env` as string arrays. The CLI obtains its deployment and build variables from config or flags. The runner supplies neither and the settings snapshot reported no project variables. `autoExposeSystemEnvs: true` and the documented system variables make provider injection plausible. The counts of 31 and 140 do not identify the entries or prove their origin. Both scopes must remain empty under the validator. Before reviewing any exact allowlist, establish the complete entry formats and names separately for each scope, correlate them with the same project's scoped empty environment inventory and verify provider documentation or confirmation for every entry. If entries are opaque IDs, obtain a supported name and source mapping from Vercel. [Vercel system environment documentation](https://vercel.com/docs/environment-variables/system-environment-variables)
    - **Git metadata.** The published native CLI calls `git rev-parse --show-toplevel --abbrev-ref HEAD` from the deployment directory and can read the checkout's origin even when the Vercel Git link is absent. The runner gives only this child an explicit `GIT_DIR` pointing at a checked, nonexistent path outside the upload output. The local regression verifies that the same Git command fails inside a real checkout with this setting. The response must still match exactly the metadata the run set and contain no Git repository or source. Confirm this against the next authorized response before treating the behavior as proven on BAKA. [Native CLI 69.2.0 package](https://www.npmjs.com/package/@vercel/vc-native-linux-x64/v/69.2.0)
 
-   **Read-only verification on BAKA.** Use a saved capture, or collect these responses while a separately authorized placeholder or sentinel exists. The removed placeholder may now return 404. Enter the exact ID from the local incident or deployment record. Use the staged directory for that same upload. For a sentinel, set `STAGED=.web-candidate/sentinel/.vercel/output/static` before the comparison. Run from the checkout root. Keep raw responses in the private directory and share only reviewed output.
+   **Read-only verification on BAKA.** Use a saved capture, or collect these responses while a separately authorized placeholder or sentinel exists. The removed placeholder may now return 404. Enter the exact ID from the local incident or deployment record. Use the staged directory for that same upload. For a sentinel, set `STAGED=.web-candidate/sentinel/.vercel/output` before the comparison. Run in Bash or zsh from the checkout root. Keep raw responses in the private directory and share only reviewed output.
 
    ```bash
    set +x
@@ -266,9 +270,12 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    umask 077
    P=$(jq -er '.projectId' .web-candidate/vercel/target.json)
    T=$(jq -er '.teamId' .web-candidate/vercel/target.json)
-   read -r -p 'Local deployment ID: ' D
-   STAGED=.web-candidate/vercel/anchor/.vercel/output/static
-   read -rs VERCEL_TOKEN
+   printf 'Local deployment ID: ' >&2
+   IFS= read -r D
+   STAGED=.web-candidate/vercel/anchor/.vercel/output
+   printf 'Vercel token (hidden): ' >&2
+   IFS= read -rs VERCEL_TOKEN
+   printf '\n' >&2
    SNAPSHOT=$(mktemp -d)
    capture() {
      printf 'Authorization: Bearer %s\n' "$VERCEL_TOKEN" |
@@ -297,36 +304,10 @@ A private web candidate is one exact commit of the web app on a protected Vercel
         rootEntrypoint: (.lambdas[0].entrypoint == ".")}' "$SNAPSHOT/deployment.json"
    ```
 
-   Review the name-only output locally, retaining scope, multiplicity and assignment form. Share documented provider names only, plus counts and the shape of opaque entries. Keep unknown names, all values, IDs and raw files private. The generic sanitizer truncates long arrays and cannot prove environment provenance. For the file tree, compare every remote path and UID with the original staged bytes, including any common static prefix.
+   Review the name-only output locally, retaining scope, multiplicity and assignment form. Share documented provider names only, plus counts and the shape of opaque entries. Keep unknown names, all values, IDs and raw files private. The generic sanitizer truncates long arrays and cannot prove environment provenance. Compare the entire saved file tree with the original staged `.vercel/output`. The command checks every path, directory and UID, including `config.json` alongside `static/`. It reports a wrapper prefix only when the complete layout matches, and exits nonzero if any UID differs from the corresponding staged SHA-1.
 
    ```bash
-   node --input-type=module - "$SNAPSHOT/files.json" "$STAGED" <<'JS'
-   import {readFileSync} from 'node:fs';
-   import {inventory} from './scripts/web-candidate-package.mjs';
-   import {flattenFiles, compareFiles} from './scripts/web-candidate-vercel-schema.mjs';
-   const [tree, staged] = process.argv.slice(2);
-   try {
-     const raw = JSON.parse(readFileSync(tree, 'utf8'));
-     const remote = flattenFiles(raw, {prefix: ''});
-     const local = inventory(staged);
-     const prefixes = remote.filter(file => /(^|\/)index\.html$/.test(file.path))
-       .map(file => file.path.slice(0, -'index.html'.length).replace(/\/$/, ''));
-     const matches = [];
-     for (const prefix of new Set(prefixes)) {
-       try {
-         const paths = flattenFiles(raw, {prefix});
-         compareFiles(paths, local, {uidIsSha1: false});
-         const expected = new Map(local.map(file => [file.path, file.sha1]));
-         matches.push({prefix, files: paths.length, uidEqualsSha1: paths.every(file => file.uid === expected.get(file.path))});
-       } catch { /* This prefix does not produce the full staged file list. */ }
-     }
-     console.log(JSON.stringify({remoteFiles: remote.length, stagedFiles: local.length, matches}, null, 2));
-     if (matches.length !== 1 || !matches[0].uidEqualsSha1) process.exitCode = 1;
-   } catch {
-     console.error('Could not validate the file-tree shape or original staged files.');
-     process.exitCode = 1;
-   }
-   JS
+   node scripts/web-candidate-file-evidence.mjs "$SNAPSHOT/files.json" "$STAGED"
    ```
 
    Preserve only reviewed match facts and sanitized shapes for the evidence PR. A 40-character UID alone is insufficient. Both deployment and file-tree gates remain unpinned. Human Atlas content deployment and public release remain blocked.
