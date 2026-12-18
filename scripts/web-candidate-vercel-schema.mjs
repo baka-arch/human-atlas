@@ -433,15 +433,34 @@ function checkDeploymentLambdas(body, kind) {
       fail(`deployment.lambdas[0].${key} must be a nonnegative timestamp`);
 }
 
+function countEnvironmentNames(value, scope) {
+  const names = new Set();
+  for (const [index, name] of array(value, scope).entries()) {
+    if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
+      fail(`${scope} has a malformed entry at index ${index}; expected a bare name without an assignment`);
+    if (names.has(name)) fail(`${scope} has a duplicate name at index ${index}`);
+    names.add(name);
+  }
+  return names.size;
+}
+
 function checkDeploymentEnvironment(body) {
-  if (body.env != null && array(body.env, 'deployment.env (environment variables)').length)
-    fail('deployment.env (environment variables) is nonempty; its entries and provenance must be reviewed');
+  const runtimeScope = 'deployment.env (environment variables)';
+  const buildScope = 'deployment.build.env (build environment variables)';
+  const runtimeCount = body.env == null ? 0 : countEnvironmentNames(body.env, runtimeScope);
+  let buildCount = 0;
   if (body.build != null) {
     const build = object(body.build, 'deployment.build');
     exactKeys(build, ['env'], ['env'], 'deployment.build');
-    if (array(build.env, 'deployment.build.env (build environment variables)').length)
-      fail('deployment.build.env (build environment variables) is nonempty; its entries and provenance must be reviewed');
+    buildCount = countEnvironmentNames(build.env, buildScope);
   }
+  // BAKA recorded complete name lists for the anchor. A name alone cannot establish how
+  // Vercel populated either scope or whether credential-bearing entries are accessible.
+  // Keep both scopes closed until the source and exposure of the entries are established.
+  const blockers = [];
+  if (runtimeCount) blockers.push(`${runtimeScope} is nonempty (${runtimeCount} unreviewed names)`);
+  if (buildCount) blockers.push(`${buildScope} is nonempty (${buildCount} unreviewed names)`);
+  if (blockers.length) fail(blockers.join('; ') + '; exact names and provider provenance must be reviewed for each scope');
 }
 
 // `expect`: {kind: 'anchor'|'sentinel'|'candidate', meta, productionHostnames}. Returns the hostnames the sweep
