@@ -326,8 +326,8 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
     ['routes', {routes: [{src: '/api', dest: '/api'}]}, /deployment.lambdas/],
     ['services', {services: {x: {}}}, /deployment.services/],
     ['builders', {builds: [{use: 'some-builder'}]}, /deployment.builds/],
-    ['runtime environment count alone', {env: Array(31).fill('UNREVIEWED')}, /deployment.env .*nonempty/],
-    ['build environment count alone', {build: {env: Array(140).fill('UNREVIEWED')}}, /deployment.build.env .*nonempty/],
+    ['runtime environment count alone', {env: Array.from({length: 31}, (_, index) => 'UNREVIEWED_' + index)}, /deployment.env .*nonempty/],
+    ['build environment count alone', {build: {env: Array.from({length: 140}, (_, index) => 'UNREVIEWED_' + index)}}, /deployment.build.env .*nonempty/],
     ['unknown build fields', {build: {env: [], extra: true}}, /deployment.build has undocumented/],
     ['automatically attached Git metadata', {meta: {...expect.meta, githubCommitSha: 'f'.repeat(40)}}, /metadata differs/],
     ['linked Git source', {gitSource: {type: 'github'}}, /deployment.gitSource/],
@@ -337,6 +337,37 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
   for (const kind of ['sentinel', 'candidate'])
     throwsW(() => checkDeployment({...anchor, target: null}, {...expect, kind}), /deployment.lambdas/, kind + ' has no unverified exception');
   ok(`BAKA anchor shape: SDK static build descriptor only; ${bad.length + 2} unsupported or executable variants fail, including environment counts and Git metadata`);
+}
+{
+  const expect = {projectId: PROJECT, kind: 'candidate', meta: {atlasCandidate: 'aaaaaaaaaaaa'}, productionHostnames: PROD};
+  assert.ok(checkDeployment(deploymentFixture({env: [], build: {env: []}}), expect));
+  const bad = [
+    [['VERCEL_URL'], /is nonempty \(1 unreviewed names\)/],
+    [['VERCEL_UNDOCUMENTED_PREFIX_FIXTURE'], /nonempty/],
+    [['SECRET=do-not-log'], /malformed entry at index 0/],
+    [['NAME='], /malformed entry/],
+    [['NAME\n'], /malformed entry/],
+    [[' NAME'], /malformed entry/],
+    [['not-a-name'], /malformed entry/],
+    [[42], /malformed entry/],
+    [[{name: 'SECRET', value: 'do-not-log'}], /malformed entry/],
+    [['NAME', 'NAME'], /duplicate name at index 1/],
+    [{NAME: 'do-not-log'}, /must be a list/],
+  ];
+  for (const [names, reason] of bad) for (const [over, scope] of [
+    [{env: names, build: {env: []}}, 'deployment.env (environment variables)'],
+    [{env: [], build: {env: names}}, 'deployment.build.env (build environment variables)'],
+  ]) {
+    assert.throws(() => checkDeployment(deploymentFixture(over), expect), error =>
+      error instanceof WebCandidateError && error.message.startsWith(scope) && reason.test(error.message) &&
+      !/do-not-log|VERCEL_UNDOCUMENTED_PREFIX_FIXTURE|\bSECRET\b/.test(error.message));
+  }
+  throwsW(() => checkDeployment(deploymentFixture({env: ['SAME_NAME'], build: {env: ['SAME_NAME']}}), expect),
+    /deployment\.env .*nonempty \(1 unreviewed names\); deployment\.build\.env .*nonempty \(1 unreviewed names\)/,
+    'the same name in separate scopes is not a per-scope duplicate, and neither scope passes');
+  throwsW(() => checkDeployment(deploymentFixture({env: ['VERCEL_URL'], build: {env: ['NAME=do-not-log']}}), expect),
+    /^deployment\.build\.env .*malformed/, 'runtime counts cannot hide a malformed build entry');
+  ok('BAKA environment schema: reviewed scopes remain empty; both reject unreviewed bare names, prefixes, assignments, wrong types and duplicates with names and values kept private');
 }
 {
   assert.deepEqual(checkAliases({aliases: [{alias: 'a.vercel.app', uid: 'u', created: '2026-12-15T00:00:00Z'}]}), ['a.vercel.app']);
@@ -387,7 +418,8 @@ const deploymentFixture = (over = {}) => ({id: 'dpl_cand0001', url: 'atlas-c1.ve
     writeFileSync(join(staged, 'config.json'), contents.config);
     writeFileSync(join(staged, 'static/index.html'), contents.index);
     writeFileSync(join(staged, 'static/assets/x.js'), contents.asset);
-    for (const [tree, prefix] of [[flat, ''], [nested, '.vercel/output']]) {
+    const wrapped = [directory('src', nested)];
+    for (const [tree, prefix] of [[flat, ''], [nested, '.vercel/output'], [wrapped, 'src/.vercel/output']]) {
       const result = run(tree);
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(JSON.parse(result.stdout), {remoteFiles: 3, stagedFiles: 3, matches: [{prefix, files: 3, uidEqualsSha1: true}]});
@@ -861,8 +893,9 @@ const liveCount = vercel => [...vercel.deployments.values()].filter(d => !d.dele
   const h = harness({schema: SETTINGS_ONLY});
   h.vercel.onDeploy = d => {
     Object.assign(d, {readySubstate: 'PROMOTED', type: 'LAMBDAS', isInstantStatic: true, functions: null, routes: null,
-      lambdas: [{id: 'bld_fixture', entrypoint: '.', readyState: 'READY', output: []}], env: Array(31).fill('UNREVIEWED'),
-      build: {env: Array(140).fill('UNREVIEWED')}, meta: {...d.meta, githubCommitSha: 'f'.repeat(40)}});
+      lambdas: [{id: 'bld_fixture', entrypoint: '.', readyState: 'READY', output: []}],
+      env: Array.from({length: 31}, (_, index) => 'UNREVIEWED_' + index),
+      build: {env: Array.from({length: 140}, (_, index) => 'UNREVIEWED_' + index)}});
   };
   h.answers.push(anchorAnswer);
   await refuses(h.run('anchor'), /deployment.env .*nonempty[\s\S]*INCIDENT/, 'the reported BAKA blockers still prevent anchor adoption');

@@ -28,3 +28,5 @@ test values, and (all but `env.json`) exactly the expected sanitizer `matches` f
 
 The [2026-12-17 settings evidence](2026-12-17/) comes from the maintainer’s BAKA capture with CLI 69.2.0.
 The empty deployment inventory documents the settings snapshot. It provides no single-deployment or file-tree evidence.
+
+The [2026-12-19 production anchor observation](production-anchor-2026-12-19.md) records the maintainer’s complete staged file-tree comparison. It applies only to the production placeholder and does not pin the file-tree or deployment gates.
