@@ -411,6 +411,39 @@ export const DEPLOYMENT_KEYS = Object.freeze(('alias aliasAssigned aliasAssigned
   'type undeletedAt url userAliases userConfiguredDeploymentId version').split(' '));
 const VERCEL_APP = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/;
 
+// The SDK describes this as a partial Build record. The BAKA instant-static anchor
+// returned one root record with no function outputs. Other deployments keep the empty-list rule.
+function checkDeploymentLambdas(body, kind) {
+  if (body.lambdas == null) return;
+  const records = array(body.lambdas, 'deployment.lambdas');
+  if (!records.length) return;
+  if (kind !== 'anchor' || body.isInstantStatic !== true || body.type !== 'LAMBDAS' ||
+      body.readySubstate !== 'PROMOTED' || body.functions !== null || body.routes !== null || records.length !== 1)
+    fail('deployment.lambdas must be empty except for the single instant-static production anchor build record');
+  absentOrEmpty(body.services, 'deployment.services on the instant-static anchor');
+  absentOrEmpty(body.builds, 'deployment.builds on the instant-static anchor');
+  const record = object(records[0], 'deployment.lambdas[0]');
+  const required = ['id', 'entrypoint', 'readyState', 'output'];
+  exactKeys(record, [...required, 'createdAt', 'readyStateAt'], required, 'deployment.lambdas[0]');
+  string(record.id, 'deployment.lambdas[0].id');
+  if (record.entrypoint !== '.' || record.readyState !== 'READY' || array(record.output, 'deployment.lambdas[0].output').length)
+    fail('deployment.lambdas[0] must be the READY root build record with no function outputs');
+  for (const key of ['createdAt', 'readyStateAt'])
+    if (has(record, key) && (!Number.isSafeInteger(record[key]) || record[key] < 0))
+      fail(`deployment.lambdas[0].${key} must be a nonnegative timestamp`);
+}
+
+function checkDeploymentEnvironment(body) {
+  if (body.env != null && array(body.env, 'deployment.env (environment variables)').length)
+    fail('deployment.env (environment variables) is nonempty; its entries and provenance must be reviewed');
+  if (body.build != null) {
+    const build = object(body.build, 'deployment.build');
+    exactKeys(build, ['env'], ['env'], 'deployment.build');
+    if (array(build.env, 'deployment.build.env (build environment variables)').length)
+      fail('deployment.build.env (build environment variables) is nonempty; its entries and provenance must be reviewed');
+  }
+}
+
 // `expect`: {kind: 'anchor'|'sentinel'|'candidate', meta, productionHostnames}. Returns the hostnames the sweep
 // must cover. A preview must have no production target and hold no production hostname; the anchor must be
 // production. Every deployment must be READY, prebuilt (no remote build), not public (no /_src) and carry exactly
@@ -424,8 +457,9 @@ export function checkDeployment(body, {projectId, kind, meta, productionHostname
   if (body.readyState !== 'READY') fail(`the deployment is ${String(body.readyState)}, not READY`);
   if (body.public !== false) fail('the deployment is public (its source would be readable at /_src)');
   if (body.prebuilt !== true) fail('the deployment was not created from the prebuilt output');
-  for (const key of ['functions', 'lambdas', 'crons', 'gitSource', 'gitRepo', 'customEnvironment']) absentOrEmpty(body[key], `deployment.${key}`);
-  if (body.env !== undefined) absentOrEmpty(body.env, 'deployment.env (environment variables)');
+  for (const key of ['functions', 'crons', 'gitSource', 'gitRepo', 'customEnvironment']) absentOrEmpty(body[key], `deployment.${key}`);
+  checkDeploymentLambdas(body, kind);
+  checkDeploymentEnvironment(body);
   const gotMeta = body.meta === undefined ? {} : object(body.meta, 'deployment.meta');
   if (JSON.stringify(Object.entries(gotMeta).sort()) !== JSON.stringify(Object.entries(meta).sort())) fail('the deployment metadata differs from what this run set');
   const target = body.target ?? null;
@@ -469,18 +503,26 @@ export function checkAliases(body) {
 
 // Flattens the documented FileTree into [{path, uid}]. Only "directory" and "file" nodes are allowed: a lambda,
 // middleware, symlink or invalid node means the deployment is not the static output that was packaged.
-export function flattenFiles(body, {prefix}) {
+export function flattenFiles(body, {prefix, directories}) {
   if (typeof prefix !== 'string') fail('the file tree prefix of a prebuilt deployment is not pinned yet (EVIDENCE.fileTree)');
   const out = [];
+  const seen = new Set();
   const walk = (nodes, base, depth) => {
     if (depth > 32) fail('the deployment file tree is too deep');
     for (const node of array(nodes, 'file tree')) {
       exactKeys(object(node, 'file tree node'), ['children', 'contentType', 'mode', 'name', 'type', 'uid'], ['mode', 'name', 'type'], 'file tree node');
       const name = string(node.name, 'file name');
-      if (name.includes('/') || name === '.' || name === '..') fail('the deployment file tree has an unsafe name');
+      if (/[\\/\x00-\x1f\x7f]/.test(name) || name === '.' || name === '..') fail('the deployment file tree has an unsafe name');
       const path = base ? base + '/' + name : name;
-      if (node.type === 'directory') walk(node.children ?? [], path, depth + 1);
-      else if (node.type === 'file') out.push({path, uid: string(node.uid, `uid of ${path}`)});
+      if (seen.has(path)) fail('the deployment file tree has a duplicate path');
+      seen.add(path);
+      if (node.type === 'directory') {
+        directories?.add(path);
+        walk(node.children ?? [], path, depth + 1);
+      } else if (node.type === 'file') {
+        if (node.children != null && array(node.children, 'file children').length) fail('a deployment file has child entries');
+        out.push({path, uid: string(node.uid, `uid of ${path}`)});
+      }
       else fail(`the deployment holds a ${String(node.type)} at ${path}; only static files are allowed`);
     }
   };

@@ -32,8 +32,8 @@
 import {spawnSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
 import https from 'node:https';
-import {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {dirname, join, resolve} from 'node:path';
 import readline from 'node:readline';
 import {stripVTControlCharacters} from 'node:util';
 import {STATE, WebCandidateError, repositoryRoot, verify} from './web-candidate.mjs';
@@ -228,12 +228,16 @@ function deploymentUrl(kind, result, productionHostnames = []) {
   return {urls: urls.size, url: result.status === 0 && !result.signal && !result.error && !outputProblem && urls.size === 1 ? url : null, outputProblem};
 }
 
-// Runs the CLI with only PATH and HOME (no VERCEL_*, proxy or build settings). The token is passed with --token,
-// the documented option, and redacted from everything that is kept.
+// The pinned CLI calls git rev-parse in the deployment directory to collect metadata even
+// for a disconnected project. GIT_DIR explicitly disables discovery by pointing Git to
+// a checked, nonexistent path outside the upload output. The caller's env stays isolated.
 export function createCli({token, cliPath = 'vercel', spawn = spawnSync, env = process.env, timeout = 30 * 60e3}) {
   const redact = redactor([token]);
   const run = (args, cwd) => {
-    const result = spawn(cliPath, [...args, '--token', token], {cwd, encoding: 'utf8', timeout, maxBuffer: 16 << 20, env: {PATH: env.PATH || '', HOME: env.HOME || ''}});
+    const gitDir = resolve(cwd, '.vercel', 'atlas-git-disabled');
+    if (lstatSync(gitDir, {throwIfNoEntry: false})) fail('the reserved path for disabling Git discovery already exists');
+    const result = spawn(cliPath, [...args, '--token', token], {cwd, encoding: 'utf8', timeout, maxBuffer: 16 << 20,
+      env: {PATH: env.PATH || '', HOME: env.HOME || '', GIT_DIR: gitDir}});
     return {status: result.status, signal: result.signal || null, stdout: redact(result.stdout || ''), stderr: redact(result.stderr || ''), error: result.error ? redact(result.error.message) : null};
   };
   return {

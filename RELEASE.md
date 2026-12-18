@@ -174,7 +174,9 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    node scripts/validate-provenance.mjs --release
    node scripts/web-candidate.mjs install
    # In this terminal, read the short-lived team-scoped token without echoing it.
-   read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf 'Vercel token (hidden): ' >&2
+   IFS= read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf '\n' >&2
    node scripts/web-candidate.mjs preflight
    node scripts/web-candidate.mjs anchor
    node scripts/web-candidate.mjs shape
@@ -194,7 +196,7 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    - **CLI output** (69.2.0 native): a bare generated URL can appear on stdout. Human-readable progress rows use stderr, including `Production` or `Preview` and the unrelated `Inspect` and `Aliased` rows. The parser accepts the target's deployment row from either stream, including ANSI formatting and repeated identical URLs. Conflicting URLs, malformed deployment rows, a production alias in place of a generated URL or a failed process stop the upload flow. The generated hostname is used only for a team-scoped lookup, followed by project, run metadata, deployment ID, aliases and current production checks.
    - **Recover the first BAKA anchor attempt** (2026-12-17): CLI exit 0 and production progress rows show that an upload occurred. The original parser expected a bare stdout URL and stopped before verifying the anchor. On BAKA, run `node scripts/web-candidate.mjs audit` to confirm the exact unverified placeholder in the configured project. Review that deployment in the Vercel dashboard and delete that placeholder there before retrying. Run `node scripts/web-candidate.mjs delete` afterwards if an open incident is listed. That command verifies removal and closes the incident. The original attempt predates per-upload anchor incidents, so preflight is the check for an empty production target and inventory if there is no incident. Keep the local records for review. After both are empty, rerun `preflight` and `anchor` on the corrected checkout with the maintainer's confirmation. Continue to `shape` and `sentinel` after the new anchor's verification and sweep pass.
    - **Sentinel and upload rehearsal** (design section 7): checks that every staged byte matches the rehearsal generated from the random nonce, then uploads the W2 shape copy as a preview (metadata carries a digest of the nonce, never the nonce), records whether the upload was accepted (the 100 MB counting question) or rejected with the CLI's redacted message, checks identity, aliases and settings, sweeps every hostname of the sentinel, the anchor and production, and checks that the deployment's API record is refused without a token and that the dashboard inspector URL sends a cookie-free client to the login. Any failure deletes it. `sentinel-confirm` asks the maintainer to type the first 16 nonce characters seen in the dedicated, signed-in profile (positive control), then deletes the sentinel and verifies the deletion.
-   - **Deploy**: refuses unless the deployment schema and file-tree shape are pinned; runs `check-package` (approval on `main` at the actual time, inputs, re-derived output, byte-for-byte rebuild), a fresh preflight, the anchor check and a completed sentinel less than two hours old, asks for the 12-character SHA, then checks the approval again and re-hashes the staged files immediately before `vercel deploy <.web-candidate/package> --prebuilt --environment preview --project <id> --meta atlasCandidate=<sha12> --meta atlasDeleteBy=<expiresOn> --meta atlasRun=<random> --non-interactive` (fixed arguments, CLI 69.2.0 only, environment `PATH` and `HOME` only, token via `--token`, output redacted). `--verify`, `--env`, `--create-if-missing`, `--prod` and the other unsafe options are refused.
+   - **Deploy**: refuses unless the deployment schema and file-tree shape are pinned; runs `check-package` (approval on `main` at the actual time, inputs, re-derived output, byte-for-byte rebuild), a fresh preflight, the anchor check and a completed sentinel less than two hours old, asks for the 12-character SHA, then checks the approval again and re-hashes the staged files immediately before `vercel deploy <.web-candidate/package> --prebuilt --environment preview --project <id> --meta atlasCandidate=<sha12> --meta atlasDeleteBy=<expiresOn> --meta atlasRun=<random> --non-interactive` (fixed arguments, CLI 69.2.0 only, inherited `PATH` and `HOME`, a tool-set `GIT_DIR` that disables Git discovery, token via `--token`, output redacted). `--verify`, `--env`, `--create-if-missing`, `--prod` and the other unsafe options are refused.
    - **Upload guard and incidents**: every upload carries a random per-run `atlasRun` value in its metadata, and an incident record (`.web-candidate/vercel/incidents/<kind>-<atlasRun>.json`) is written **before** the CLI starts. It is closed only on positive evidence: the deployment id was resolved and the local record written, or the run's deployment was deleted and the deletion verified, or its absence was verified. The id comes only from the lookup by the reported hostname, accepted only for the configured project, that hostname and this run's metadata, and never the anchor. If the lookup fails, times out or returns anything else, if the CLI fails or reports no single URL, or if the local record cannot be written, the run's deployment is found in the project's deployment list by its hostname and run metadata and removed if eligible for automatic cleanup; a deployment that serves the hostname without the run's metadata, an earlier run's candidate, an unknown deployment and the anchor are never touched. A crash, an unidentifiable deployment or an unverified deletion (also after a failed postflight, in `sentinel-confirm` or in `delete`) leaves the incident open; while any incident is open, `anchor`, `sentinel` and `deploy` refuse and `audit` flags it. `delete` retries the cleanup of every open incident and closes it only after verifying the removal; a malformed incident record also blocks.
    - **Re-checks after the typed confirmation**, immediately before the upload (the maintainer may have waited at the prompt): no open incident or live record, the approval on `main` at the actual time, a fresh preflight of every protection setting (dashboard confirmations of the same day are reused), the anchor still current production, the sentinel still under two hours old, the staged files and manifest unchanged. The sentinel re-checks incidents, settings, anchor and its staged copy the same way.
    - **Postflight** (also standalone): preview target, no production hostname or user alias, only generated `*.vercel.app` hosts, `READY`, prebuilt, not public (`/_src`), exact metadata, no functions, environment or Git source, no Shareable Link, access grant, invite or protection exception on any alias, the uploaded file list and SHA-1s equal to the manifest, settings and anchor unchanged, then the W2 anonymous sweep of every hostname plus the API and dashboard exposure checks. **Any failure deletes the deployment automatically** and verifies the deletion.
@@ -207,7 +209,9 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    **Pinning the Vercel API schema (read-only, maintainer on BAKA).** Run in a clone of `main`; only `GET` requests, nothing is changed. The token stays in the shell (curl reads the header from standard input); `scripts/web-candidate-evidence.mjs` prints only the field names, types, booleans and documented enum values, with every identifier, name, host, number and secret map key removed. Share only its output, never the token or raw responses.
 
    ```sh
-   read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf 'Vercel token (hidden): ' >&2
+   IFS= read -rs VERCEL_TOKEN && export VERCEL_TOKEN
+   printf '\n' >&2
    P=<project id>                 # Project Settings > General
    T=<team id>                    # Team Settings > General (team_...); this project's accountId is a team id
    H=<production hostname>        # exactly as in target.json; one --expect host=... per hostname
@@ -251,6 +255,62 @@ A private web candidate is one exact commit of the web app on a protected Vercel
    Copy the printed value into `target.json` as `firewallProjectKey` and pass it as `K` above. If Vercel later documents the suffix (for example as a stable environment or region code), a reviewed PR may replace the pin with that rule; until then a changed suffix stops preflight and needs a new pin from a fresh read. Regressions: "firewall projectKey identity" and "target.json firewallProjectKey" in `scripts/test-web-candidate-deploy.mjs` (wrong project ids, malformed separators, unexpected suffixes, extra characters, missing identifiers; team and hostname checks unchanged). Nothing is pinned by this change.
 
    **Settings evidence pinned on 2026-12-17 (BAKA, CLI 69.2.0).** The [five sanitized JSON responses](docs/release/vercel-evidence/2026-12-17/) are complete. The project confirms `gitLFS: false` and reports `perimeters: []`. Preflight accepts the new field only as an empty list. The committed-evidence test requires all five schemas to pass and every expected identity match to be present and true. The empty deployment inventory describes only that snapshot. Keep the deployment group and file-tree prefix and digest unpinned until the anchor and sentinel responses are reviewed. Unreported protection settings still require typed dashboard confirmations, including Shareable Links and Deployment Protection Exceptions. The live project reports the `security` object but omits `security.firewallBypassIps`, so the maintainer must still confirm the absence of System Bypass Rules.
+
+   **Second BAKA anchor attempt (2026-12-18, native CLI 69.2.0).** The maintainer reported a private, prebuilt, instant-static production placeholder in `READY` / `PROMOTED`. It was manually removed after validation failed, and the reported audit had zero live deployments. The anonymous deployment lookup returned HTTP 403. The alias list reportedly contained one alias with no protection bypass. These observations do not pin the preview, alias, deletion or anonymous sweep contracts.
+
+   - **Static build record.** SDK 1.28.76 names `lambdas[]` a partial representation of a Build and models function outputs separately. The official Build Output API examples put executable units in `.vercel/output/functions/*.func`. The pinned placeholder only stages `config.json` and `static/`. The validator allows one SDK-shaped root build record only on the instant-static production anchor, with `type: LAMBDAS`, `READY` / `PROMOTED`, explicit null `functions` and `routes`, entrypoint `.`, and empty `output`. Extra records, output, builders, services and undocumented record fields fail. The backend's internal reason for the record is unverified. Preview deployments retain the empty-lambda requirement. [SDK model](https://www.npmjs.com/package/@vercel/sdk/v/1.28.76) · [Vercel Build Output examples](https://github.com/vercel/examples/tree/main/build-output-api)
+   - **Environment.** The SDK describes both `env` and `build.env` as string arrays. The CLI obtains its deployment and build variables from config or flags. The runner supplies neither and the settings snapshot reported no project variables. `autoExposeSystemEnvs: true` and the documented system variables make provider injection plausible. The counts of 31 and 140 do not identify the entries or prove their origin. Both scopes must remain empty under the validator. Before reviewing any exact allowlist, establish the complete entry formats and names separately for each scope, correlate them with the same project's scoped empty environment inventory and verify provider documentation or confirmation for every entry. If entries are opaque IDs, obtain a supported name and source mapping from Vercel. [Vercel system environment documentation](https://vercel.com/docs/environment-variables/system-environment-variables)
+   - **Git metadata.** The published native CLI calls `git rev-parse --show-toplevel --abbrev-ref HEAD` from the deployment directory and can read the checkout's origin even when the Vercel Git link is absent. The runner gives only this child an explicit `GIT_DIR` pointing at a checked, nonexistent path outside the upload output. The local regression verifies that the same Git command fails inside a real checkout with this setting. The response must still match exactly the metadata the run set and contain no Git repository or source. Confirm this against the next authorized response before treating the behavior as proven on BAKA. [Native CLI 69.2.0 package](https://www.npmjs.com/package/@vercel/vc-native-linux-x64/v/69.2.0)
+
+   **Read-only verification on BAKA.** Use a saved capture, or collect these responses while a separately authorized placeholder or sentinel exists. The removed placeholder may now return 404. Enter the exact ID from the local incident or deployment record. Use the staged directory for that same upload. For a sentinel, set `STAGED=.web-candidate/sentinel/.vercel/output` before the comparison. Run in Bash or zsh from the checkout root. Keep raw responses in the private directory and share only reviewed output.
+
+   ```bash
+   set +x
+   set -o pipefail
+   umask 077
+   P=$(jq -er '.projectId' .web-candidate/vercel/target.json)
+   T=$(jq -er '.teamId' .web-candidate/vercel/target.json)
+   printf 'Local deployment ID: ' >&2
+   IFS= read -r D
+   STAGED=.web-candidate/vercel/anchor/.vercel/output
+   printf 'Vercel token (hidden): ' >&2
+   IFS= read -rs VERCEL_TOKEN
+   printf '\n' >&2
+   SNAPSHOT=$(mktemp -d)
+   capture() {
+     printf 'Authorization: Bearer %s\n' "$VERCEL_TOKEN" |
+       curl -fsS -H @- "https://api.vercel.com$1" -o "$SNAPSHOT/$2.json"
+   }
+   capture "/v13/deployments/$D?teamId=$T" deployment &&
+   capture "/v6/deployments/$D/files?teamId=$T" files &&
+   capture "/v2/deployments/$D/aliases?teamId=$T" aliases &&
+   capture "/v10/projects/$P/env?teamId=$T" env
+   unset VERCEL_TOKEN
+   # Stop here if any capture failed.
+   curl -sS -o /dev/null -w '%{http_code}\n' "https://api.vercel.com/v13/deployments/$D"
+
+   for label in deployment aliases env; do
+     node scripts/web-candidate-evidence.mjs "$label" < "$SNAPSHOT/$label.json"
+   done
+   jq 'def entries:
+         if type == "array" then map(
+           if type == "string" and test("^[A-Za-z_][A-Za-z0-9_]*(=|$)") and (startswith("env_") | not)
+           then {name: split("=")[0], assignment: contains("=")}
+           else {opaqueType: type} end)
+         else {shape: type} end;
+       {runtime: (.env | entries), build: (.build.env | entries),
+        metadataKeys: ((.meta // {}) | keys),
+        gitSourcePresent: (.gitSource != null), gitRepoPresent: (.gitRepo != null),
+        rootEntrypoint: (.lambdas[0].entrypoint == ".")}' "$SNAPSHOT/deployment.json"
+   ```
+
+   Review the name-only output locally, retaining scope, multiplicity and assignment form. Share documented provider names only, plus counts and the shape of opaque entries. Keep unknown names, all values, IDs and raw files private. The generic sanitizer truncates long arrays and cannot prove environment provenance. Compare the entire saved file tree with the original staged `.vercel/output`. The command checks every path, directory and UID, including `config.json` alongside `static/`. It reports a wrapper prefix only when the complete layout matches, and exits nonzero if any UID differs from the corresponding staged SHA-1.
+
+   ```bash
+   node scripts/web-candidate-file-evidence.mjs "$SNAPSHOT/files.json" "$STAGED"
+   ```
+
+   Preserve only reviewed match facts and sanitized shapes for the evidence PR. A 40-character UID alone is insufficient. Both deployment and file-tree gates remain unpinned. Human Atlas content deployment and public release remain blocked.
 
    **Bootstrap after `settings` is pinned (reviewed 2026-12-16).** With `settings` observed and `deployment` and the file tree not, `preflight`, `anchor`, `sentinel` and `sentinel-confirm` run, each with the maintainer's go; they need no evidence that can exist only after those uploads. The anchor and the sentinel are checked against the documented deployment shape and their file lists are not compared (`files: {compared: false}`, `deploymentEvidence: documented` in their records). If a real deployment response has an undocumented or missing field, the error names the fields only (never a value): a sentinel is deleted at once and verified; a placeholder anchor is not, because the tool never deletes a production deployment, so it stays (protected, denied by the WAF, placeholder only) behind an open incident that blocks every later step until the maintainer deletes it in the dashboard and `delete` verifies it gone (both tested). A reviewed PR then adds the fields and the step is repeated. The anchor is never deleted by the tool: a failed anchor sweep (for example an anonymous `200` for the deployment API record, which the SDK documents as a reduced public view) blocks every later step until a reviewed PR decides it. The dashboard confirmations typed before an anchor or sentinel upload are reused, the same UTC day, for the settings check right after it, so no confirmation is asked while a new deployment waits. The content `deploy` and `postflight` refuse until the `deployment` group is observed and the file tree prefix is pinned with `uid` confirmed as SHA-1, from the anchor's and the sentinel's responses, in a separate reviewed PR.
 
