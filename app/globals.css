@@ -161,6 +161,9 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:var(--text-label);lett
 .scene-caption>span:not(.caption-line){min-width:0}.caption-line{flex-shrink:0}
 .structure-title{overflow-wrap:anywhere}.detail-header .structure-title:focus{outline:none}
 @media(max-width:767px){
+ .identity{left:max(16px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top))}
+ .identity{right:115px;width:calc(100% - 135px);min-width:0}
+ .top-actions{right:max(12px,env(safe-area-inset-right));gap:4px}
  .top-actions button,.top-actions .icon-button{width:44px;min-width:44px;height:44px;min-height:44px}
  .view-controls{flex-direction:column;justify-content:flex-start;gap:2px;width:auto;max-width:none;border-radius:var(--radius-card)}
  .view-controls button{width:40px;height:44px;flex-shrink:0}.view-controls i{width:28px;height:1px;margin:var(--space-1) auto}
