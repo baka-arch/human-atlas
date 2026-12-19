@@ -349,6 +349,10 @@ A private web candidate is one exact commit of the web app on a protected Vercel
 
 What does not unlock a web candidate: an environment variable (for example `VERCEL_ENV`, `CI` or any `*_BYPASS*` value), a command-line flag (the script accepts exactly one of `install`, `fetch`, `verify`, `package`, `check-package`, `shape` or a W3 command without arguments, or `sweep` and `sweep-sentinel` with bare https origins, and nothing else), a Vercel token (it only lets the W3 commands talk to Vercel after every gate passes), a file outside Git, an Android candidate approval or a public authorization. What a web candidate approval or package does not unlock: `build:release`, `build:vercel`, the public `web`, `android` or `ios` targets, `android:release`, the iOS copy hooks, the Android candidate gate, or any production deployment other than the placeholder anchor. The trust boundary and the branch protection requirements are those of section 2: the approval is only as trustworthy as `main`.
 
+## 2b. Private Azure web candidate proposal
+
+The [Azure App Service design](docs/release/AZURE-WEB-CANDIDATE-DESIGN.md) evaluates a Linux F1, Entra-protected alternative with BAKA-only ZIP publishing. The same-tenant identity denial test and harmless deployment rehearsal are pending. The proposal requires a separate implementation and approval and confers no deployment or public release authorization.
+
 ## 3. Checksums
 
 Every APK handed to anyone, including the maintainer, is identified by commit and SHA-256.
