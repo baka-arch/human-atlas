@@ -569,3 +569,10 @@ Verification on BAKA at `100560b` (JDK 21, AGP 8.13.0, Gradle 8.14.3, no ATLAS_*
 - The project environment remains empty with a zero hidden count. Runtime and build names are validated separately and both scopes still refuse every unreviewed name. Counts and prefixes establish no provenance.
 - The [complete name lists and source review](docs/release/vercel-evidence/production-anchor-2026-12-19-environment-review.md) separate documented system and tool names from unverified flags and credential indicators. The fixture confirms that the exact production arrays still fail both scopes.
 - Next obtain a value-free provider explanation of which entries are generated and which can carry accessible values in each scope, especially OIDC and encrypted-environment entries. Sentinel or preview evidence needs its own full file-tree comparison and a separate pin. Human Atlas content deployment and public release remain blocked.
+
+
+## Private Azure App Service candidate design
+
+- [Design proposal](docs/release/AZURE-WEB-CANDIDATE-DESIGN.md) starting at `8c12b49` records the maintainer’s F1 and Entra observations, a BAKA publishing and SCM lockdown procedure, and evidence requirements before content approval.
+- F1 permits 165 MB of outbound traffic per app per UTC day. The approximately 190 MB sentinel needs full worker-side verification and a bounded HTTP rehearsal. The same-tenant nonallowlisted identity test is pending.
+- This milestone is documentation review. Azure implementation and resource access require separate approval. Vercel environment evidence and the public and Android gates retain their existing requirements.
