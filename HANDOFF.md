@@ -3,7 +3,7 @@
 Verify the current revision and PR status before resuming. Keep verbose test logs outside Git.
 
 - Canonical branch — `main` since 2026-12-11 (PR #53 merged the integration branch with merge commit `a650408`). Start task branches from `origin/main` and open PRs against it. `docs/human-atlas-technical-audit` is frozen history, protected by the same ruleset. See the last section.
-- Current milestone — W4 environment reconciliation on `fix/w4-environment-schema`, based on `main` `8147600` (PR #67 merged). BAKA verified the production file tree and supplied the complete 31 runtime and 140 build names for the production anchor. The placeholder was removed. Both environment scopes and the deployment/preview file-tree gates remain blocked.
+- Current milestone — Azure A1 local candidate tooling on `feat/azure-candidate-a1` from `main` `13da9f3`. The Azure approval ledger is empty, and Azure publishing and content-bearing packages remain disabled. Vercel W4 environment evidence and the Android release gate remain separate.
 - Authentication — Optional email OTP and Google PKCE, Android Keystore storage, validated callbacks, and the PostgreSQL ownership migration. Sign-out retires the old SDK client and clears the device session and OAuth handshake before attempting remote revocation. The regression covers offline, HTTP 503, held refresh, reconnect, restart, and unchanged local learning data.
 - Content and artwork — Integration retains the content replacements from PRs #18–21 and the original mark, repository screenshot and Android launch resources from PR #22. The [provenance register](CONTENT-PROVENANCE.md) documents all 14 corpora for redistribution. Medical, educator, editorial, audio, and design reviews remain pending.
 - Release controls — Strict provenance passes. Separate [release authorization](RELEASE-AUTHORIZATION.md) blocks web, Android and iOS distribution, and integration disables Vercel Git deployments. Both CI workflows retain the release-gate checks and private engineering builds. Follow the release doc for dashboard settings and older branches.
@@ -576,3 +576,9 @@ Verification on BAKA at `100560b` (JDK 21, AGP 8.13.0, Gradle 8.14.3, no ATLAS_*
 - [Design proposal](docs/release/AZURE-WEB-CANDIDATE-DESIGN.md) starting at `8c12b49` records the maintainer’s F1 and Entra observations, a BAKA publishing and SCM lockdown procedure, and evidence requirements before content approval.
 - F1 permits 165 MB of outbound traffic per app per UTC day. The approximately 190 MB sentinel needs full worker-side verification and a bounded HTTP rehearsal. The same-tenant nonallowlisted identity test is pending.
 - This milestone is documentation review. Azure implementation and resource access require separate approval. Vercel environment evidence and the public and Android gates retain their existing requirements.
+
+
+## Private Azure candidate A1
+
+- [BAKA local procedure](docs/release/AZURE-WEB-CANDIDATE-A1.md) documents the isolated approval and target digest, deterministic fixture ZIPs, and loopback-only static service with external manifest seal and expiry. The offline regression lives in `scripts/test-azure-candidate.mjs`.
+- Next milestone requires separate approval for a harmless Azure rehearsal and live verification of Easy Auth identity, including same-tenant denial for the nonallowlisted account. The synthetic loopback test provides fixture evidence only.

@@ -58,3 +58,6 @@ __pycache__/
 release-signing.properties
 keystore.properties
 signing.properties
+
+# private Azure candidate build and evidence state
+/.azure-candidate/

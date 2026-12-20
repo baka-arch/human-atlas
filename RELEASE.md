@@ -351,7 +351,7 @@ What does not unlock a web candidate: an environment variable (for example `VERC
 
 ## 2b. Private Azure web candidate proposal
 
-The [Azure App Service design](docs/release/AZURE-WEB-CANDIDATE-DESIGN.md) evaluates a Linux F1, Entra-protected alternative with BAKA-only ZIP publishing. The same-tenant identity denial test and harmless deployment rehearsal are pending. The proposal requires a separate implementation and approval and confers no deployment or public release authorization.
+The [Azure App Service design](docs/release/AZURE-WEB-CANDIDATE-DESIGN.md) evaluates a Linux F1, Entra-protected alternative with BAKA-only ZIP publishing. The same-tenant identity denial test and harmless deployment rehearsal are pending. The [A1 local verification procedure](docs/release/AZURE-WEB-CANDIDATE-A1.md) covers the offline packager and loopback server. Azure publishing and content-bearing packages remain gated by later implementation and approval.
 
 ## 3. Checksums
 

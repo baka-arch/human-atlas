@@ -112,7 +112,7 @@ export function parseLedger(text, where, now = Date.now()) {
 }
 
 // node_modules must be exactly what package-lock.json describes (npm ci), not a hand-modified tree.
-function checkDependencies(root) {
+export function checkDependencies(root) {
   const lockText = readFileSync(join(root, 'package-lock.json'));
   const lockJson = JSON.parse(lockText);
   checkLockfile(lockJson);
