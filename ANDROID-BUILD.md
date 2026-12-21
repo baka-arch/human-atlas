@@ -18,7 +18,7 @@ The output is android/app/build/outputs/apk/debug/app-debug.apk. Check its size 
 
 ## Version
 
-The first alpha is versionName `0.1.0-alpha`, versionCode `1` (android/app/build.gradle). Every later build that is offered as an update needs a higher versionCode, the same application ID `com.drriya.bhmsatlas` and the same release key. `node scripts/test-release-signing.mjs` fails if the version, application ID or Capacitor appId drift.
+The second private alpha candidate uses versionName `0.1.0-alpha` and versionCode `2` (android/app/build.gradle). The accepted private baseline is versionCode `1`. In-place updates need a higher versionCode, the same application ID `com.drriya.bhmsatlas` and the same release key. Capture the [versionCode 1 performance baseline](docs/release/ANDROID-ALPHA-READINESS.md#baka-and-iqoo-13-procedure) on the iQOO 13 before installing code 2. `node scripts/test-release-signing.mjs` fails if the version, application ID or Capacitor appId drift.
 
 ## Phone installation
 
@@ -73,7 +73,7 @@ The properties file is read from `ATLAS_RELEASE_SIGNING_PROPERTIES` when set (re
 
 ### Generating the permanent key (maintainer, once, when the release is approved)
 
-Not done yet. Generate it on a trusted machine with JDK 21, outside the repository, and let keytool prompt for the password (at least 20 random characters from a password manager):
+The maintainer already used the permanent key for the [accepted private code-1 candidate](ANDROID-VALIDATION.md#signed-candidates). Reuse that key for signed updates. The original key creation procedure uses a trusted machine with JDK 21, outside the repository, with keytool prompting for a password of at least 20 random characters from a password manager.
 
 ```sh
 install -d -m 700 ~/.android-keys
@@ -116,6 +116,6 @@ python scripts/validate-apk.py android/app/build/outputs/apk/release/app-release
 sha256sum android/app/build/outputs/apk/release/app-release.apk
 ```
 
-`apksigner` must report v2 and v3 schemes verified and a signer SHA-256 digest equal to the recorded fingerprint; `aapt2` must show `package: name='com.drriya.bhmsatlas' versionCode='1' versionName='0.1.0-alpha'`. To sign an existing unsigned archive by hand instead, align first and keep passwords in the environment: `zipalign -P 16 -f 4 in.apk aligned.apk` then `apksigner sign --ks ~/.android-keys/human-atlas-release.p12 --ks-key-alias human-atlas --ks-pass env:ATLAS_RELEASE_STORE_PASSWORD --key-pass env:ATLAS_RELEASE_KEY_PASSWORD --out signed.apk aligned.apk`.
+`apksigner` must report v2 and v3 schemes verified and a signer SHA-256 digest equal to the recorded fingerprint; `aapt2` must show `package: name='com.drriya.bhmsatlas' versionCode='2' versionName='0.1.0-alpha'`. To sign an existing unsigned archive by hand instead, align first and keep passwords in the environment: `zipalign -P 16 -f 4 in.apk aligned.apk` then `apksigner sign --ks ~/.android-keys/human-atlas-release.p12 --ks-key-alias human-atlas --ks-pass env:ATLAS_RELEASE_STORE_PASSWORD --key-pass env:ATLAS_RELEASE_KEY_PASSWORD --out signed.apk aligned.apk`.
 
 A phone with a debug build installed must uninstall it before installing a release-signed build (signature mismatch); export progress first. After that, release-signed updates install over each other as long as the key and application ID stay the same and the versionCode increases.

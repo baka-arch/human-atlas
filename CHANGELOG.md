@@ -4,7 +4,7 @@ All notable changes to Human Atlas. Versions follow the Android `versionName`; d
 
 ## [Unreleased]: planned 0.1.0-alpha
 
-**Not released.** These are draft notes for the first planned Android alpha (`versionName 0.1.0-alpha`, `versionCode 1`, application ID `com.drriya.bhmsatlas`). No public APK, tag or GitHub Release exists, and publication is not authorized ([RELEASE.md](RELEASE.md), [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md)). The notes describe `main` as of this commit; the final section will be written against the commit that is actually released.
+**Not released.** These are draft notes for the first planned Android alpha (`versionName 0.1.0-alpha`, `versionCode 2`, application ID `com.drriya.bhmsatlas`). No public APK, tag or GitHub Release exists, and publication is not authorized ([RELEASE.md](RELEASE.md), [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md)). The notes describe `main` as of this commit; the final section will be written against the commit that is actually released.
 
 Human Atlas is a fork of [ashemag/human-atlas](https://github.com/ashemag/human-atlas) (MIT). This alpha adds BHMS study tools, offline Android packaging and a new interface to the upstream 3D viewer.
 

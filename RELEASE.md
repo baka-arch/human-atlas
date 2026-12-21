@@ -1,22 +1,22 @@
 # Release process
 
-How a Human Atlas build goes from a private test APK to a published release. It applies to the planned **v0.1.0-alpha** (Android, `versionName 0.1.0-alpha`, `versionCode 1`, application ID `com.drriya.bhmsatlas`) and later versions.
+How a Human Atlas build goes from a private test APK to a published release. It applies to the planned **v0.1.0-alpha** (Android, `versionName 0.1.0-alpha`, `versionCode 2`, application ID `com.drriya.bhmsatlas`) and later versions.
 
-**Status (2026-12-11): nothing is released.** No public APK, GitHub Release or store listing exists, and no web or app release is authorized. Vercel's automatic Git deployments are off and no deployment was made from `main` after the merge of the integration branch. Two older web copies made before the release gates existed, a Vercel production deployment of `main` at `b76f3c6` (2026-10-17) and the `gh-pages` branch (2026-09-21), are not releases; removing them is the maintainer's step (RELEASE-AUTHORIZATION.md, "Vercel"). `RELEASE-AUTHORIZATION.json` blocks `web`, `android` and `ios`. The permanent release key has not been generated. Only private debug APKs, built on the maintainer's computer, have been installed, on the maintainer's own phone.
+**Status (2026-12-11): nothing is released.** No public APK, GitHub Release or store listing exists, and no web or app release is authorized. Vercel's automatic Git deployments are off and no deployment was made from `main` after the merge of the integration branch. Two older web copies made before the release gates existed, a Vercel production deployment of `main` at `b76f3c6` (2026-10-17) and the `gh-pages` branch (2026-09-21), are not releases; removing them is the maintainer's step (RELEASE-AUTHORIZATION.md, "Vercel"). `RELEASE-AUTHORIZATION.json` blocks `web`, `android` and `ios`. The maintainer accepted the first private signed Android candidate (versionCode 1) on the iQOO 13. Approval and signed device acceptance for versionCode 2 are pending. [Android signed-candidate evidence](ANDROID-VALIDATION.md#signed-candidates)
 
 This file is the procedure. The rules it relies on are not changed by it:
 
 - [RELEASE-AUTHORIZATION.md](RELEASE-AUTHORIZATION.md): the two independent gates (strict content provenance and the maintainer's per-target authorization), the list of reviews still pending, and Vercel settings.
 - [ANDROID-BUILD.md](ANDROID-BUILD.md): toolchain, phone installation, release signing, key generation, key backup and `apksigner` verification.
 - [docs/release/WEB-CANDIDATE-DESIGN.md](docs/release/WEB-CANDIDATE-DESIGN.md): design for a private protected web candidate on Vercel (separate ledger, preview only), accepted in principle by the maintainer on 2026-12-13. Steps W1 (authorization gate, [WEB-CANDIDATES.json](WEB-CANDIDATES.json), empty by default) and W2 (local packaging and the unauthenticated access sweep) are implemented (section 2a); the deployment steps W3 and W4 are not, so no web candidate can be deployed. It changes none of the public gates.
-- [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the design of the private signed-candidate gate (option B, implemented in PR #51). Approvals live in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json), empty by default.
+- [docs/release/SIGNED-CANDIDATE-PROPOSAL.md](docs/release/SIGNED-CANDIDATE-PROPOSAL.md): the design of the private signed-candidate gate (option B, implemented in PR #51). The only approved commit is the private code-1 baseline recorded in [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json).
 
 ## Stages
 
 | Stage | Signed with | Who may install it | Gates | Status |
 | --- | --- | --- | --- | --- |
 | 1. Private debug build | Machine debug key | Maintainer's own devices | None (engineering build); `check-auth-artifact.py` and `validate-apk.py` by convention | In use |
-| 2. Private signed candidate | Permanent release key | Maintainer's own devices | Provenance, a candidate approval for that exact commit (RELEASE-CANDIDATES.json), clean source and inputs, signing | Blocked: no permanent key yet and no candidate approved |
+| 2. Private signed candidate | Permanent release key | Maintainer's own devices | Provenance, a candidate approval for that exact commit (RELEASE-CANDIDATES.json), clean source and inputs, signing | Code 1 accepted privately. Code 2 awaits its own approval and acceptance. |
 | 2a. Private web candidate | Not signed (static web bundle) | Maintainer only, on a protected Vercel preview | Provenance, a preview approval of at most 14 days for that exact commit (WEB-CANDIDATES.json), clean source and dependencies | Blocked: authorization gate (W1) and local packaging and sweep (W2) only, no deployment path yet (W3, W4) and no candidate approved |
 | 3. Public release | Permanent release key, same bytes as the accepted candidate | Anyone | Everything in RELEASE-AUTHORIZATION.md "Still pending" settled, `android` authorized | Not authorized |
 
@@ -45,13 +45,13 @@ Device acceptance on each candidate build (record results in ANDROID-VALIDATION.
 
 A release-signed APK is technically the same as a public one, so building one is treated as a release step. It is built with `npm run android:candidate`, never with `npm run android:release`, and it never needs or changes the public `android` authorization.
 
-1. The maintainer generates the permanent key once, outside the repository, and backs it up (ANDROID-BUILD.md, "Generating the permanent key" and "Backup"). Record the certificate's SHA-256 fingerprint; it is public.
+1. The maintainer reuses the permanent key for signed updates and verifies its backups (ANDROID-BUILD.md, "Generating the permanent key" and "Backup"). Record the certificate's SHA-256 fingerprint; it is public.
 2. The candidate commit `<X>` is merged into `main` through a reviewed PR as usual.
-3. **Approval, in a later commit.** A commit cannot contain its own SHA, so the approval for `<X>` is added afterwards: the maintainer commits an entry to [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json) on `main` through a reviewed PR and updates the expected list in `scripts/test-candidate-gate.mjs` in the same commit:
+3. **Approval, in a later commit.** A commit cannot contain its own SHA, so the approval for `<X>` is added afterwards: the maintainer commits an entry to [RELEASE-CANDIDATES.json](RELEASE-CANDIDATES.json) on `main` through a reviewed PR and updates the expected lists in `scripts/test-candidate-gate.mjs` and `scripts/test-release-gates.mjs` in the same commit.
 
    ```json
    {"commit": "<full 40-character SHA of X>", "target": "android-candidate", "approvedBy": "Atul", "approvedOn": "2027-01-10",
-    "scope": "private signed candidate, maintainer devices only", "versionName": "0.1.0-alpha", "versionCode": 1}
+    "scope": "private signed candidate, maintainer devices only", "versionName": "0.1.0-alpha", "versionCode": 2}
    ```
 
    The gate reads this file only at `origin/<approvalBranch>` (`main` for commits made since the move on 2026-12-11; the frozen `docs/human-atlas-technical-audit` for earlier commits, named by `<X>`'s own copy of the file), never from the commit being built, and only when that branch contains `<X>`. The approval commit must name the same `approvalBranch`. `approvedBy` must be listed under `approvers` both there and in `<X>` itself. Any malformed entry rejects the whole file. Removing the entry in a later commit revokes it.
@@ -73,7 +73,7 @@ A release-signed APK is technically the same as a public one, so building one is
 
    It then builds the web bundle and native assets, records a digest of the generated inputs for that commit (`stamp`), and runs `./gradlew :app:assembleRelease -PatlasReleaseChannel=candidate`. Gradle re-runs every `verify` check (dependency contents, approval ref, approval), rejects generated inputs that changed after the stamp, and requires release signing (`validateReleaseSigning`). Finally the APK is verified with `apksigner` (v2 and v3, one non-debug signer) and moved to `android/app/build/outputs/candidate/human-atlas-<version>-<sha12>-PRIVATE-CANDIDATE-DO-NOT-DISTRIBUTE.apk` with a `.apk.sha256` file and a `.record.json` (commit, approval branch and commit, lockfile and `node_modules` digests, size, SHA-256, signer certificate SHA-256, acceptance pending). No release-signed APK is left under a neutral name. Nothing inside the APK is marked: the label is the file name, the record and the console banner, so that the accepted bytes can be published unchanged later.
 5. Verify before installing (also done by the command): `apksigner verify --verbose --print-certs` shows the recorded fingerprint, `aapt2 dump badging` shows `com.drriya.bhmsatlas`, versionCode and versionName, `python scripts/validate-apk.py <apk>`, `sha256sum -c <apk>.sha256`.
-6. Export progress, uninstall the debug build (signature mismatch), install the candidate and repeat device acceptance. Test an update from one release-signed build to the next with a higher `versionCode`.
+6. For an existing release-signed install, capture code-1 graphics and lifecycle measurements before installing code 2. Then update in place with the same signer and verify that local data survives. If starting from a debug install, export progress before removing it, since the signature differs. [Device procedure](docs/release/ANDROID-ALPHA-READINESS.md#baka-and-iqoo-13-procedure)
 7. **Acceptance record.** Fill the "Signed candidates" table in ANDROID-VALIDATION.md (commit, SHA-256, bytes, signer fingerprint, device, Android and WebView versions, checks, result, date) and keep the `.record.json` with the APK. If acceptance fails, delete the APK, remove the approval in a later commit, fix and repeat from a new commit.
 8. Keep the candidate APK in access-controlled storage. Never upload it to CI, GitHub Releases, stores, chat or file sharing, and never rebuild it for publication.
 
@@ -102,7 +102,7 @@ The approval is only as trustworthy as the branch it is read from. As checked on
 3. Restrict who can push or merge to the maintainer (keep write access to the repository limited to the maintainer).
 4. Optionally require signed commits, and add a CODEOWNERS entry for `RELEASE-CANDIDATES.json`, `WEB-CANDIDATES.json`, `RELEASE-AUTHORIZATION.json`, `scripts/release-candidate.mjs`, `scripts/web-candidate.mjs`, `scripts/validate-release-authorization.mjs` and `android/app/*.gradle` once a second reviewer exists (a single maintainer cannot approve their own pull request).
 
-Approval procedure: the maintainer opens a pull request that only adds the approval entry (and the expected list in `scripts/test-candidate-gate.mjs`), waits for the six checks, merges it with a merge commit, and then builds from a fresh clone so the fetch step sees the merged tip. Revoking is the same with the entry removed; a build after the revocation fails at the next fetch.
+Approval procedure: the maintainer opens a pull request that only adds the approval entry (and the expected lists in `scripts/test-candidate-gate.mjs` and `scripts/test-release-gates.mjs`), waits for the six checks, merges it with a merge commit, and then builds from a fresh clone so the fetch step sees the merged tip. Revoking is the same with the entry removed; a build after the revocation fails at the next fetch.
 
 ### Moving the approval branch to main
 
