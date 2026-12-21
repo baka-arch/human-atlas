@@ -29,12 +29,12 @@ Local audit checks on `13da9f3` passed after the frozen dependency install: Type
 - [ ] **P0 — Complete release reviews.** Strict provenance passes for all 14 corpora. That verifies documented redistribution rights. Obtain named, dated medical and educator review of anatomy explanations, clinical mappings, pathology, remedy presentation and assessment framing; editorial review of the Allen and Boericke OCR/page ambiguities, repertory and quiz; listening review of generated audio; and design review of the Android presentation. Preserve educational-use, historical-literature and unreviewed-content notices until their actual evidence changes. No signed review record or waiver is inferred from an automated pass, artwork design approval or A11. Record decisions against the exact contents under review. [Provenance](../../CONTENT-PROVENANCE.md#release-decision) · [Pending public requirements](../../RELEASE-AUTHORIZATION.md#still-pending-before-any-public-release)
 - [ ] **P0 — Verify privacy and notices in the actual APK.** Check compiled backup exclusions, permissions, packaged licence files and an offline About screen. Verify the pilot is off (clean build without its settings, no account UI or auth traffic), no automatic network traffic attributable to the app during covered flows, export cancel/success to local Documents, and transparent data-removal limitations. The APK still declares INTERNET. OS/WebView network traffic and user-tapped external links are separate. The credential scanner finds privileged material patterns and does not prove pilot auth is off. Preserve upstream MIT, BodyParts3D CC BY 4.0 attribution, Inter OFL, and all bundled web/native notices. OEM cloning and real device transfer remain unverified, so preserve that qualification. [Privacy](../../PRIVACY.md) · [Educational use](../../DISCLAIMER.md) · [Attribution](../../public/ATTRIBUTION.md)
 - [ ] **P0 — Clear the name and Meridian mark.** The original artwork has redistribution evidence and recorded visual approval. Record a separate word-mark and design/look-alike search in intended distribution territories, including India and relevant software and educational categories, with terms, date, jurisdictions, hits and disposition. Compare marketplace use as well as registrations. Refer uncertain conflicts for qualified review. [Artwork record](../../CONTENT-PROVENANCE.md#application-artwork-and-repository-screenshot-record) · [WIPO Global Brand Database](https://branddb.wipo.int/)
-- [ ] **P1 — Quantify graphics and lifecycle on iQOO 13.** Run the matrix below on both versions. Block on a reproducible crash, ANR, data loss, broken offline load, persistent black renderer, incorrect deadline, or materially degraded sustained interaction; document residual device limitations. Include an API 24–30 device and a second current WebView if available to cover the legacy backup and compatibility path. Without one, disclose the tested OS/WebView scope and treat API 24 as the declared installation floor, with hardware compatibility outside the tested envelope unverified.
+- [ ] **P1 — Quantify graphics and lifecycle on iQOO 13.** Capture the full code-1 baseline before installing code 2. Repeat the same matrix on code 2 after checking upgrade retention. Block on a reproducible crash, ANR, data loss, broken offline load, persistent black renderer, incorrect deadline, or materially degraded sustained interaction; document residual device limitations. Include an API 24–30 device and a second current WebView if available to cover the legacy backup and compatibility path. Without one, disclose the tested OS/WebView scope and treat API 24 as the declared installation floor, with hardware compatibility outside the tested envelope unverified.
 - [ ] **P0 — Authorize only the accepted Android artifact.** Resolve or explicitly disposition remaining public requirements in a reviewed maintainer decision per [RELEASE.md](../../RELEASE.md#4-eventual-github-publication). The signing-backup exception remains private only. Keep web and iOS blocked. The maintainer compares acceptance record, signer, package metadata and SHA-256 before tagging the accepted commit and using the unchanged bytes for the GitHub **pre-release** and checksum. Document the actual versionCode, minimum Android, education/privacy limits and local-data caveats. No rebuild, re-sign or preview upload.
 
 ## BAKA and iQOO 13 procedure
 
-The commands below are for the maintainer after the separate code-2 candidate approval. Use Bash on BAKA, JDK 21, Node 24, platform 36, build-tools 36.0.0 and platform-tools. Use the existing protected signing configuration per [ANDROID-BUILD.md](../../ANDROID-BUILD.md#release-signing). Run in a fresh clone of the approved exact SHA. Save evidence outside the checkout in a private directory. APK validation below needs only the signed files and public certificate fingerprint.
+Measure the accepted code-1 install first, while it is still on the iQOO 13. Use Bash on BAKA and save evidence outside the checkout in a private directory.
 
 ```bash
 set -euo pipefail
@@ -44,6 +44,19 @@ ADB="$ANDROID_HOME/platform-tools/adb"
 PKG=com.drriya.bhmsatlas
 ACT="$PKG/.MainActivity"
 EVIDENCE=$(mktemp -d "$HOME/android-alpha-evidence.XXXXXX")
+"$ADB" devices -l
+read -r -p 'USB serial of the iQOO 13: ' ANDROID_SERIAL
+test -n "$ANDROID_SERIAL"
+export ANDROID_SERIAL
+```
+
+Follow [Quantitative graphics and native lifecycle](#quantitative-graphics-and-native-lifecycle) with `CODE=1` now, including the graphics matrix, cold launches, memory, thermal and lifecycle checks. Complete and save the baseline before installing code 2. This can be done before approval on the existing code-1 device. Collect it before preparing the upgrade exam draft so measurement runs do not consume that draft's deadline.
+
+### Build and verify after approval
+
+After the maintainer separately approves the code-2 commit, use JDK 21, Node 24, platform 36, build-tools 36.0.0 and platform-tools. Run from a fresh clone at the approved SHA and use the existing protected signing configuration. APK validation uses the signed files and public certificate fingerprint. [Android signing procedure](../../ANDROID-BUILD.md#release-signing)
+
+```bash
 read -r -p 'Approved code-2 source SHA: ' NEW_SHA
 read -r -p 'Absolute path to the accepted code-1 APK: ' OLD_APK
 test "${#NEW_SHA}" -eq 40
@@ -91,8 +104,8 @@ If a higher code than 2 is necessary, substitute that verified code consistently
 ### Prepare fixtures and upgrade in place
 
 1. Use the maintainer's existing code-1 signed install or a dedicated test installation. Select the phone explicitly using `adb devices -l` and `export ANDROID_SERIAL='<USB serial>'`. Verify installed code below. If absent, install `"$ADB" install "$OLD_APK"` only on the intended test device. If the install is debug, a different signer, or newer, stop and choose a clean test installation elsewhere. No uninstall, downgrade flag, data clear, app clone or work-profile switch on the acceptance device.
-2. In code 1, record two synthetic profiles (one named and one guest), which is active, and distinct bookmarks, card/anatomy and clinical favourites, at least one completed result per profile, and revision state. Set non-default Day/Night, graphics and Labels preferences. Verify each profile sees its own records. Export each profile before updating via **Study → Export progress JSON → local Downloads**, choosing distinct filenames. This is a comparison record: it excludes drafts, settings and other profiles, is unencrypted, and the app has no restore-from-JSON workflow. Preserve source data on-device. Create an unfinished exam with a sufficiently long deadline, note device time, remaining time, answers and flags. Pause it using Back and reopen it once to confirm the draft before the replacement.
-3. With the existing install present and phone offline (airplane mode and Wi-Fi off, USB ADB), use `install -r`. Require success and code 2 afterwards. A rejection is a failed acceptance step. Check the logs and preserve the existing install.
+2. After saving the code-1 measurements, record two synthetic profiles (one named and one guest), which is active, and distinct bookmarks, card/anatomy and clinical favourites, at least one completed result per profile, and revision state. Set non-default Day/Night, graphics and Labels preferences. Verify each profile sees its own records. Export each profile before updating via **Study → Export progress JSON → local Downloads**, choosing distinct filenames. This is a comparison record: it excludes drafts, settings and other profiles, is unencrypted, and the app has no restore-from-JSON workflow. Preserve source data on-device. Create an unfinished exam with a sufficiently long deadline, note device time, remaining time, answers and flags. Pause it using Back and reopen it once to confirm the draft before the replacement.
+3. Confirm the code-1 measurements are complete. With the existing install present and phone offline (airplane mode and Wi-Fi off, USB ADB), use `install -r`. Require success and code 2 afterwards. A rejection is a failed acceptance step. Check the logs and preserve the existing install.
 
 ```bash
 "$ADB" devices -l
@@ -123,7 +136,7 @@ On failure, record the exact APK/step, preserve app data, and stop. Plan a revie
 
 ### Quantitative graphics and native lifecycle
 
-Record the phone's Android, OEM build, active WebView provider, display dimensions/density, display resolution and refresh setting, navigation mode and thermal conditions. Use the same settings and scripted human gestures for both APKs, screen recording off while timing. Confirm the code before naming evidence. Capture locally and redact device identifiers and user data before sharing.
+Record the phone's Android, OEM build, active WebView provider, display dimensions/density, display resolution and refresh setting, navigation mode and thermal conditions. Run code 1 before the upgrade and code 2 after checking retained data. Use the same settings and scripted human gestures for both APKs, with screen recording off while timing. Confirm the code before naming evidence. Capture locally and redact device identifiers and user data before sharing.
 
 ```bash
 read -r -p 'Installed candidate versionCode (1 or 2): ' CODE

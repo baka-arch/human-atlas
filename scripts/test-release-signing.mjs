@@ -19,8 +19,8 @@ const read=file=>readFileSync(join(root,file),'utf8');
 const gradle=read('android/app/build.gradle');
 const signing=read('android/app/release-signing.gradle');
 
-// Version and identity: 0.1.0-alpha / 1, and the application ID that every future signed update must keep.
-assert.match(gradle,/\bversionCode 1\n/,'versionCode must be 1 for the first alpha');
+// Version and identity: 0.1.0-alpha / 2, and the application ID that every future signed update must keep.
+assert.match(gradle,/\bversionCode 2\n/,'versionCode must be 2 for the second private alpha candidate');
 assert.match(gradle,/\bversionName "0\.1\.0-alpha"/,'versionName must be 0.1.0-alpha');
 assert.match(gradle,/namespace = "com\.drriya\.bhmsatlas"/);
 assert.match(gradle,/applicationId "com\.drriya\.bhmsatlas"/,'the application ID must stay stable for signed updates');
@@ -64,7 +64,7 @@ for(const name of readdirSync(join(root,'.github/workflows'))){
   assert.doesNotMatch(text,/ATLAS_RELEASE_(STORE|KEY)_|ATLAS_RELEASE_SIGNING_PROPERTIES/,name+' must not hold release signing credentials');
   assert.doesNotMatch(text,/assembleRelease(?![^\n]*--dry-run)|bundleRelease|packageRelease/,name+' must not package a release');
 }
-console.log('Release signing static checks passed: 0.1.0-alpha (1), com.drriya.bhmsatlas, ignore rules, tracked files, workflows, gate wiring.');
+console.log('Release signing static checks passed: 0.1.0-alpha (2), com.drriya.bhmsatlas, ignore rules, tracked files, workflows, gate wiring.');
 
 if(process.argv.includes('--gradle')){
   const javaHome=process.env.JAVA_HOME;

@@ -165,8 +165,10 @@ try {
   refuses(check, /not a candidate approver/, 'approver outside the list fails');
   approve(ledgerWith([entry(head, {approvedBy: 'Mallory'})], ['Atul', 'Mallory']));
   refuses(check, /not a candidate approver/, 'approver added only by the approval commit fails');
+  approve(ledgerWith([entry(head, {versionCode: version.versionCode - 1})]));
+  refuses(check, /approval is for/, 'approval for the previous versionCode fails');
   approve(ledgerWith([entry(head, {versionCode: version.versionCode + 1})]));
-  refuses(check, /approval is for/, 'approval for another version fails');
+  refuses(check, /approval is for/, 'approval for a higher versionCode fails');
   approve(ledgerWith([entry(head)], ['Atul'], LEGACY));
   refuses(check, /names approvalBranch docs\/human-atlas-technical-audit, but HEAD names main/, 'approval ledger naming another branch than HEAD fails (main carrying the old approvalBranch)');
 
