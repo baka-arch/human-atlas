@@ -498,6 +498,11 @@ Verification on BAKA at `100560b` (JDK 21, AGP 8.13.0, Gradle 8.14.3, no ATLAS_*
 - Based on `4cb2fc5` (PR #71 merged). Gradle uses versionCode `2` with versionName `0.1.0-alpha`. The signed code-1 approval and acceptance record remain valid only for their original commit.
 - Capture [code-1 graphics and lifecycle measurements](docs/release/ANDROID-ALPHA-READINESS.md#baka-and-iqoo-13-procedure) on the existing iQOO 13 install before replacing it. A later maintainer approval is required before building the code-2 candidate.
 
+### Android candidate dependency remediation, 2026-12-22
+
+- PR #73's complete lockfile audit found three direct advisories in the development-only Capacitor CLI tree. The separate remediation keeps Capacitor 8.6.3 and its tar 8.0.2 override, scopes plist 5.0.1 to the CLI tree, and refreshes the locked minimatch and semver patches. npm audit counts went from 9 affected entries to 0 overall, with 0 production entries before and after.
+- PR #73 still names the old code-2 merge `3bef334` and its Validate run encountered the one-entry Android ledger expectation in `scripts/test-web-candidate-gate.mjs`. After the remediation merges and passes release checks, use that exact reviewed main commit (still `0.1.0-alpha`, code 2) for the separate approval and update all three coupled regression expectations. Preserve the code-1 approval and measure code 1 before any in-place upgrade.
+
 ## Private web candidate packaging, step W2 (claude/project-thread-jyfeqr)
 
 - Branch `claude/project-thread-jyfeqr` from `main` `0f4ad8b` (PR #59 merged), assigned by the maintainer 2026-12-14. W2 only: no preflight, anchor, deploy, postflight, delete or audit (W3, W4), no Vercel API or CLI call, no token, no deployment, no web approval (`WEB-CANDIDATES.json` empty), `RELEASE-AUTHORIZATION.json` and `RELEASE-CANDIDATES.json` unchanged, no Android signing, Gradle, candidate or application UI change, no npm script.
