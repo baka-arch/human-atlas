@@ -45,7 +45,7 @@ try{
   assert.equal(node('validate-release-authorization.mjs',['android-candidate']).status,2,'private candidates are not a public target (RELEASE-CANDIDATES.json, scripts/test-candidate-gate.mjs)');
   assert.deepEqual(JSON.parse(readFileSync('RELEASE-CANDIDATES.json','utf8')).approvals.map(a=>[a.commit,a.target,a.versionCode]),[
     ['fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736','android-candidate',1],
-    ['3bef3343436925ff429883cc4ebe99f4350250a2','android-candidate',2],
+    ['6826d8fe80ea4f40a64222dd7435a3a389f873bf','android-candidate',2],
   ],'only the maintainer-approved private candidates are listed (scripts/test-candidate-gate.mjs holds the full expected entries)');
   // Private web candidates (WEB-CANDIDATES.json, scripts/test-web-candidate-gate.mjs) are not a public target either.
   assert.equal(node('validate-release-authorization.mjs',['web-candidate']).status,2,'private web candidates are not a public target');

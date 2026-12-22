@@ -33,7 +33,7 @@ const ledger = parseLedger(read(LEDGER), 'checkout');
 const EXPECTED_APPROVALS = [
   {commit: 'fc4c0e2dbe012e65a427f1cf7a29ec9dcd3b9736', target: 'android-candidate', approvedBy: 'Atul', approvedOn: '2026-12-13',
    scope: 'Private signed Android alpha for maintainer-owned device testing only.', versionName: '0.1.0-alpha', versionCode: 1},
-  {commit: '3bef3343436925ff429883cc4ebe99f4350250a2', target: 'android-candidate', approvedBy: 'Atul', approvedOn: '2026-12-22',
+  {commit: '6826d8fe80ea4f40a64222dd7435a3a389f873bf', target: 'android-candidate', approvedBy: 'Atul', approvedOn: '2026-12-22',
    scope: 'Private signed Android alpha for maintainer-owned device testing only.', versionName: '0.1.0-alpha', versionCode: 2},
 ];
 assert.deepEqual(ledger.approvals, EXPECTED_APPROVALS, 'only the maintainer-approved private candidates are listed in this checkout');
