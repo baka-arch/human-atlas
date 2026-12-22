@@ -9,6 +9,13 @@
      "approvedOn": "2026-12-13",
      "scope": "Private signed Android alpha for maintainer-owned device testing only.",
      "versionName": "0.1.0-alpha",
-     "versionCode": 1}
+     "versionCode": 1},
+    {"commit": "3bef3343436925ff429883cc4ebe99f4350250a2",
+     "target": "android-candidate",
+     "approvedBy": "Atul",
+     "approvedOn": "2026-12-22",
+     "scope": "Private signed Android alpha for maintainer-owned device testing only.",
+     "versionName": "0.1.0-alpha",
+     "versionCode": 2}
   ]
 }
