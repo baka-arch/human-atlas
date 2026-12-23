@@ -393,8 +393,72 @@ def test_qa_corrections(browser, url):
             print(f'{label} favourites, isolation chip and drawer origin passed.', flush=True)
 
 
+def test_study_text_entry(browser, url):
+    """Typed searches tolerate phone-keyboard spacing, and the quiz keeps keyboard focus and an honest count."""
+    # No model is needed; the catalogue alone enables the study tools.
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True,
+                                  reduced_motion='reduce', service_workers='block')
+    context.route(re.compile(r'/models/.*\.(gz|bin)$'), lambda route: route.abort())
+    page = context.new_page()
+    page.goto(url, wait_until='domcontentloaded')
+    complete_onboarding(page)
+    nav = lambda name: page.locator('.shell-nav').get_by_role('button', name=name, exact=True)
+    expect(nav('Study')).to_be_enabled(timeout=30000)
+
+    nav('Materia Medica').click()
+    drawer = page.locator('.studio > .clinical-drawer')
+    search = page.get_by_label('Search remedies')
+    names = drawer.locator('.remedy-index-name')
+    search.fill('pulsatilla ')
+    expect(names.filter(has_text=re.compile('^Pulsatilla$'))).to_have_count(1)
+    # Searching while comparing shows its results.
+    drawer.get_by_role('button', name='Compare', exact=True).click()
+    search.fill('belladonna')
+    expect(names).to_have_count(1)
+    expect(search).to_be_focused()
+    page.keyboard.press('Escape')
+
+    page.get_by_role('button', name='Study tools menu', exact=True).click()
+    page.locator('.tools-menu').get_by_role('button', name='Repertory matcher', exact=True).click()
+    field = page.get_by_label('Add a symptom to match')
+    for typed in ('Burning  relieved by heat ', 'burning relieved by heat'):
+        field.fill(typed)
+        field.press('Enter')
+        expect(field).to_have_value('')
+    expect(drawer.locator('.symptom-chip')).to_have_count(1)
+    expect(drawer.locator('.remedy-card').first).to_be_visible()
+    expect(drawer.locator('.repertory-count')).to_contain_text('this symptom')
+    page.keyboard.press('Escape')
+
+    # The pancreas has one question, so the second answer starts another round.
+    nav('Clinical').click()
+    drawer.locator('.disease-group').filter(has=page.get_by_role('heading', name='Pancreas', exact=True)).get_by_role('button').first.click()
+    sheet = page.locator('.detail-sheet')
+    sheet.get_by_role('button', name='Quiz Mode', exact=True).click()
+    for expected in ('1/1 done', '2 answered'):
+        sheet.get_by_role('button', name='Show hint').press('Enter')
+        expect(sheet.locator('.quiz-hint')).to_be_focused()
+        sheet.get_by_role('button', name='Reveal answer').press('Enter')
+        expect(sheet.get_by_role('group', name='Answer')).to_be_focused()
+        sheet.get_by_role('button', name='Got it').press('Enter')
+        expect(sheet.locator('.quiz-question')).to_be_focused()
+        expect(sheet.locator('.quiz-score')).to_contain_text(expected)
+    sheet.locator('[data-slot="sheet-close"]').click()
+
+    nav('Study').click()
+    page.get_by_role('button', name='Practice', exact=True).click()
+    count = page.get_by_label('Questions', exact=True)
+    count.fill('')
+    expect(count).to_have_value('')
+    expect(page.get_by_role('button', name='Start session')).to_be_disabled()
+    count.press_sequentially('5')
+    expect(count).to_have_value('5')
+    context.close()
+
+
 with sync_playwright() as playwright:
     groups = (
+        (test_study_text_entry, 'Study text entry, quiz focus and quiz count passed.'),
         (test_navigation, 'Desktop, portrait and landscape clinical navigation passed.'),
         (test_clinical_immersion, 'Clinical Immersion drawers, clinical tab and comparison passed.'),
         (test_qa_corrections, 'PR #34 QA corrections passed.'),

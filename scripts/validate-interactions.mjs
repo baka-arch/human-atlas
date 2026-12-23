@@ -55,3 +55,16 @@ console.log('Tap, drag, multitouch, cancellation, gesture reset and empty-view c
     assert.equal(salutation(at(h,m)),expected,`salutation at ${h}:${m}`);
   console.log('Header greeting salutation boundaries passed.');
 }
+
+// Study search: phone keyboards add trailing spaces and curly apostrophes.
+{
+  const {foldText,addPhrase}=await import('../app/text-search.ts');
+  for(const typed of ['pulsatilla ',' Pulsatilla','PULSATILLA'])assert.equal(foldText(typed),'pulsatilla',JSON.stringify(typed));
+  assert.equal(foldText('Allen\u2019s  Keynotes'),"allen's keynotes");
+  const one=addPhrase([],' Burning  pains ');
+  assert.deepEqual(one,['Burning pains']);
+  assert.equal(addPhrase(one,'burning pains'),one,'repeat differing only in case');
+  assert.equal(addPhrase(one,'  '),one,'blank phrase');
+  assert.deepEqual(addPhrase(one,'thirst'),['Burning pains','thirst']);
+  console.log('Study search text checks passed.');
+}

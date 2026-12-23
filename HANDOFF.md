@@ -591,3 +591,13 @@ Verification on BAKA at `100560b` (JDK 21, AGP 8.13.0, Gradle 8.14.3, no ATLAS_*
 - [Design proposal](docs/release/AZURE-WEB-CANDIDATE-DESIGN.md) starting at `8c12b49` records the maintainer’s F1 and Entra observations, a BAKA publishing and SCM lockdown procedure, and evidence requirements before content approval.
 - F1 permits 165 MB of outbound traffic per app per UTC day. The approximately 190 MB sentinel needs full worker-side verification and a bounded HTTP rehearsal. The same-tenant nonallowlisted identity test is pending.
 - This milestone is documentation review. Azure implementation and resource access require separate approval. Vercel environment evidence and the public and Android gates retain their existing requirements.
+
+
+## Project review fixes, 2026-12-23
+
+- Branch `claude/project-thread-679gnc` from `main` `58e1fc9`. Maintainer request: review the project and make improvements. Scope is defects found in review; content, release gates, approvals and authentication are unchanged.
+- Dependencies: `es-toolkit` 1.54.0 clears GHSA-mc5p-3gj7-h877, which fails the `security` job. The `plist` override moved to the top level because npm 10 (shipped with Node 22) refused the lockfile in `npm ci`; npm 11 in CI accepted it.
+- CI: the `validate` job limit is 60 minutes. Recent runs took 37 to 43 of 45 minutes and the `58e1fc9` run was cancelled at the limit.
+- App: one retry for all failed model chunks, at most three at a time; remedy and symptom search ignore extra spaces and curly apostrophes; searching from Compare shows results; the clinical quiz keeps keyboard focus and counts later rounds correctly; number fields can be cleared; a failed Android manifest read can be retried.
+- Regressions: `test-rendering-browser.py` (whole-model failure), `test-clinical-browser.py` (`test_study_text_entry`), `validate-interactions.mjs` (search text). See the PR for local and hosted results.
+- Open for the maintainer: the remedy name "Mercerium Solubile" is a misspelling of Mercurius in displayed content, and some remedies are listed twice under Boericke and Allen spellings (for example Pulsatilla and Pulsatilla Nigricans).

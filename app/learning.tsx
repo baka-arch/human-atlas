@@ -53,7 +53,9 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
  useEffect(()=>{title.current?.focus();},[tab,showSession]);
  const [preview,setPreview]=useState(false),[hint,setHint]=useState(false),[showCard,setShowCard]=useState(false);
  const [mode,setMode]=useState<Mode>('Practice'),[system,setSystem]=useState('Mixed'),[typed,setTyped]=useState(false);
- const [count,setCount]=useState(3),[minutes,setMinutes]=useState(0),[now,setNow]=useState(Date.now);
+ // Kept as typed text so a cleared field stays empty; empty counts as 0.
+ const [countText,setCount]=useState('3'),[minutesText,setMinutes]=useState('0'),[now,setNow]=useState(Date.now);
+ const count=Number(countText),minutes=Number(minutesText);
  const [confirm,setConfirm]=useState(false),[notice,setNotice]=useState('');
  const systems=[...new Set(cards.map(c=>c.system))];
  const eligible=cards.filter(c=>available(c,parts,chunks,visible,removed,isolated,clipped));
@@ -146,8 +148,8 @@ export default function Learning({atlas,parts,chunks,visible,removed,isolated,cl
  {!showSession&&tab==='Spotter'&&<><label>Mode <NativeSelect aria-label="Mode" value={mode} onChange={e=>setMode(e.target.value as Mode)}>{['Practice','Examination','Revision'].map(m=><option key={m}>{m}</option>)}</NativeSelect></label>
  <label>System <NativeSelect aria-label="System" value={system} onChange={e=>setSystem(e.target.value)}>{['Mixed',...systems].map(s=><option key={s}>{s}</option>)}</NativeSelect></label>
  <label>Identification <NativeSelect aria-label="Identification" value={typed?'Typed':'Multiple choice'} onChange={e=>setTyped(e.target.value==='Typed')}><option>Multiple choice</option><option>Typed</option></NativeSelect></label>
- <label>Questions <Input type="number" min="1" max={cards.length} value={count} onChange={e=>setCount(Number(e.target.value))}/></label>
- {mode==='Examination'&&<label>Minutes (0 for untimed) <Input type="number" min="0" max="180" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}/></label>}
+ <label>Questions <Input type="number" min="1" max={cards.length} value={countText} onChange={e=>setCount(e.target.value)}/></label>
+ {mode==='Examination'&&<label>Minutes (0 for untimed) <Input type="number" min="0" max="180" value={minutesText} onChange={e=>setMinutes(e.target.value)}/></label>}
  <p>{eligible.length} resident, visible pilot concepts. {clipped?'Disable the section plane to start.':''} Multiple choice requires two distinct same-system distractors.</p>
  <Button disabled={count<1||count>cards.length||!Number.isInteger(count)||minutes<0||minutes>180} onClick={start}>Start session</Button></>}
  {showSession&&session&&!session.finished&&q&&target&&<>
