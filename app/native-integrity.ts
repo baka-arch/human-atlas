@@ -1,7 +1,9 @@
 import {nativePlatform} from './platform';
 let manifest:Promise<{release:string;hashes:Record<string,string>;aliases:Record<string,string>}>|undefined;
 function nativeManifest(){
- return manifest??=fetch('/native-release.json').then(r=>{if(!r.ok)throw Error('Bundled anatomy manifest unavailable');return r.json();});
+ return manifest??=fetch('/native-release.json').then(r=>{if(!r.ok)throw Error('Bundled anatomy manifest unavailable');return r.json();})
+  // A failed read must not be remembered, or every later chunk retry would fail with it.
+  .catch(error=>{manifest=undefined;throw error;});
 }
 export async function fetchAtlas(path:string,options?:RequestInit){
  if(nativePlatform()!=='android')return fetch(path,options);
