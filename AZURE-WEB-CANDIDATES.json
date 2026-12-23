@@ -1,0 +1,6 @@
+{
+  "schema": "atlas-azure-candidate-approvals/1",
+  "approvalBranch": "main",
+  "approvers": ["Atul"],
+  "approvals": []
+}

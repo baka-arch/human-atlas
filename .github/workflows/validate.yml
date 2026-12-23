@@ -33,6 +33,7 @@ jobs:
       - run: node scripts/test-web-candidate-package.mjs
       - run: node scripts/test-web-candidate-sweep.mjs
       - run: node scripts/test-web-candidate-deploy.mjs
+      - run: node scripts/test-azure-candidate.mjs
       - run: node scripts/test-backup-rules.mjs
       - run: node scripts/validate-release-authorization.mjs
       - run: node scripts/test-auth-config.mjs
