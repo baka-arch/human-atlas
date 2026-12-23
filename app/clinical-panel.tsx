@@ -1,5 +1,5 @@
 import {useProfile} from './profile-context';
-import {useMemo,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {BookOpen,Pill,Stethoscope,Star,Brain,Check,X,Eye,Lightbulb} from 'lucide-react';
 import {Accordion,AccordionContent,AccordionItem,AccordionTrigger} from '@/components/ui/accordion';
 import {Badge} from '@/components/ui/badge';
@@ -29,23 +29,30 @@ function StarButton({organ,pathology}:{organ:string;pathology?:string}){
 function QuizMode({pathologies}:{pathologies:Pathology[]}){
  const questions=useMemo(()=>buildQuiz(pathologies,allenRemedy),[pathologies]);
  const [i,setI]=useState(0),[revealed,setRevealed]=useState(false),[hint,setHint]=useState(false),[score,setScore]=useState({right:0,wrong:0});
+ // Each step removes the button that was pressed; move focus to what replaced it.
+ const card=useRef<HTMLDivElement>(null),focusNext=useRef('');
+ useEffect(()=>{
+  if(!focusNext.current)return;
+  card.current?.querySelector<HTMLElement>(focusNext.current)?.focus();
+  focusNext.current='';
+ });
  const q=questions[i];
- const answer=(ok:boolean)=>{setScore(s=>({right:s.right+ +ok,wrong:s.wrong+ +!ok}));setRevealed(false);setHint(false);setI(n=>(n+1)%questions.length);};
+ const answer=(ok:boolean)=>{focusNext.current='.quiz-question';setScore(s=>({right:s.right+ +ok,wrong:s.wrong+ +!ok}));setRevealed(false);setHint(false);setI(n=>(n+1)%questions.length);};
  if(!q)return null;
  const total=score.right+score.wrong;
  return <div className="quiz-mode">
-  <div className="quiz-score"><Brain size={15}/><span>Score {score.right}/{total||0}</span>{total>0&&<em>{Math.round(score.right/total*100)}% · {total}/{questions.length} done</em>}</div>
-  <div className="quiz-card">
+  <div className="quiz-score"><Brain size={15}/><span>Score {score.right}/{total||0}</span>{total>0&&<em>{Math.round(score.right/total*100)}% · {total<=questions.length?`${total}/${questions.length} done`:`${total} answered`}</em>}</div>
+  <div className="quiz-card" ref={card}>
    <p className="quiz-pathology">{q.pathology}</p>
-   <h4 className="quiz-question">{q.prompt}</h4>
+   <h4 className="quiz-question" tabIndex={-1}>{q.prompt}</h4>
    <ul className="remedy-keynotes">{q.clues.map(c=><li key={c.text}>{c.text}<PageMark record={c}/></li>)}</ul>
    {q.clues.some(c=>c.text.includes(MASK))&&<p className="quiz-mask-note">{MASK} replaces the remedy's name where the 1927 text prints it.</p>}
-   {hint?<p className="quiz-hint"><span>Hint</span>{q.hint.text}<PageMark record={q.hint}/></p>:!revealed&&<button type="button" className="quiz-reveal quiz-hint-toggle" onClick={()=>setHint(true)}><Lightbulb size={14}/>Show hint</button>}
-   {revealed?<div className="remedy-card quiz-answer">
+   {hint?<p className="quiz-hint" tabIndex={-1}><span>Hint</span>{q.hint.text}<PageMark record={q.hint}/></p>:!revealed&&<button type="button" className="quiz-reveal quiz-hint-toggle" onClick={()=>{focusNext.current='.quiz-hint';setHint(true);}}><Lightbulb size={14}/>Show hint</button>}
+   {revealed?<div className="remedy-card quiz-answer" tabIndex={-1} role="group" aria-label="Answer">
     <div className="remedy-head"><Pill size={14}/><h4>{q.answer.name}</h4></div>
     <ProvenanceBadge record={q.answer} kind="historical-homeopathy"/>
     {q.answer.modalities&&<p className="remedy-modalities"><span>Modalities</span>{q.answer.modalities}<PageMark record={{source:q.answer.modalitiesSource}}/></p>}
-   </div>:<button type="button" className="quiz-reveal" onClick={()=>setRevealed(true)}><Eye size={14}/>Reveal answer</button>}
+   </div>:<button type="button" className="quiz-reveal" onClick={()=>{focusNext.current='.quiz-answer';setRevealed(true);}}><Eye size={14}/>Reveal answer</button>}
    {revealed&&<div className="quiz-actions">
     <button type="button" className="got-it" onClick={()=>answer(true)}><Check size={14}/>Got it</button>
     <button type="button" className="missed-it" onClick={()=>answer(false)}><X size={14}/>Missed it</button>

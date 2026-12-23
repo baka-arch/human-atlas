@@ -280,7 +280,10 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    if(states.every(state=>state==='resident'))complete=performance.now()-start;
    report();
   };
-  const retry=(index:number)=>{if(disposed||states[index]!=='failed')return;states[index]='pending';report();void attempt(index);};
+  // At most three chunks download and decode at once, including when many are retried together.
+  const queue:number[]=[];let active=0;
+  const pump=()=>{while(!disposed&&active<3&&queue.length){const index=queue.shift()!;active++;void attempt(index).finally(()=>{active--;pump();});}};
+  const retry=(index:number)=>{if(disposed||states[index]!=='failed')return;states[index]='pending';report();queue.push(index);pump();};
   // Chunks resident in claimed resources publish immediately, with per-mount pickers and batches.
   resources.chunks.forEach((chunk,ci)=>{
    chunk.pickers.forEach((g,i)=>{const pick=new T.Mesh(g,pickerMaterial);pick.matrixAutoUpdate=false;pickers[i]=pick;});
@@ -288,9 +291,9 @@ export default function AnatomyScene({atlas,state,onSelect,onChunks,onError}:Pro
    geometries.push(...chunk.geometries);states[ci]='resident';
   });
   if(states.every(state=>state==='resident'))complete=performance.now()-start;
+  states.forEach((state,index)=>{if(state!=='resident')queue.push(index);});
   report();
-  let cursor=0;
-  for(let worker=0;worker<3;worker++)void (async()=>{while(!disposed&&cursor<states.length){const index=cursor++;if(states[index]!=='resident')await attempt(index);}})();
+  pump();
   // Model safe frame (P-6h). The camera is fitted to the frame measured at the
   // time of an explicit camera action (`base`). Later layout changes only move
   // and scale the projection towards the current frame, so the camera position

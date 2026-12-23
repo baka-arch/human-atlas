@@ -517,6 +517,7 @@ html.night .desktop-tools button.active{background:var(--accent);color:var(--pri
 /* Let learners pick resident anatomy through the transient progress indicator. */
 .loading[role="status"]{pointer-events:none}
 .loading[role="status"] button{pointer-events:auto}
+.loading{max-width:calc(100vw - 32px)}.loading>svg{flex-shrink:0}.loading[role="status"] button{min-height:44px;margin-top:var(--space-3)}
 
 .explode-control [data-slot=slider-track][data-orientation=horizontal]{height:.25rem;width:100%}
 .explode-control [data-slot=slider-range][data-orientation=horizontal]{height:100%}

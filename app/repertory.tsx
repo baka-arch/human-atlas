@@ -4,17 +4,18 @@ import {Badge} from '@/components/ui/badge';
 import {BHMS_PATHOLOGY,type Remedy} from './bhms-pathology-data';
 import {ALLEN_REMEDIES} from './allen-remedies';
 import {REPERTORY_SUGGESTIONS,suggestionCitation} from './repertory-suggestions';
+import {addPhrase,foldText} from './text-search';
 import {HistoricalNotice,KeynoteList,ProvenanceBadge} from './provenance-badge';
 
 
 interface Hit{organ:string;pathology:string;remedy:Remedy;score:number}
 
 function search(term:string):Hit[]{
- const words=term.toLowerCase().split(/[^a-z0-9']+/).filter(w=>w.length>2);
+ const words=foldText(term).split(/[^a-z0-9']+/).filter(w=>w.length>2);
  if(!words.length)return[];
  const hits:Hit[]=[];
  for(const entry of BHMS_PATHOLOGY)for(const p of entry.pathologies)for(const r of p.remedies){
-  const haystack=[r.name,r.modalities,...r.keynotes].join(' ').toLowerCase();
+  const haystack=foldText([r.name,r.modalities,...r.keynotes].join(' '));
   let score=0;
   for(const w of words){const n=haystack.split(w).length-1;if(n)score+=n;}
   if(score>0)hits.push({organ:entry.organ,pathology:p.name,remedy:r,score});
@@ -28,16 +29,16 @@ interface MultiHit{organ:string;pathology:string;remedy:Remedy;covered:boolean[]
 // phrase is found in its keynotes or modalities — first across the curated
 // BHMS dictionary, then the full Allen's Keynotes materia medica.
 function searchMulti(symptoms:string[]):MultiHit[]{
- const phrases=symptoms.map(s=>s.toLowerCase().trim()).filter(Boolean);
+ const phrases=symptoms.map(foldText).filter(Boolean);
  if(!phrases.length)return[];
  const hits:MultiHit[]=[];
  for(const entry of BHMS_PATHOLOGY)for(const p of entry.pathologies)for(const r of p.remedies){
-  const haystack=[r.name,r.modalities,...r.keynotes].join(' ').toLowerCase();
+  const haystack=foldText([r.name,r.modalities,...r.keynotes].join(' '));
   const covered=phrases.map(ph=>haystack.includes(ph));
   if(covered.every(Boolean))hits.push({organ:entry.organ,pathology:p.name,remedy:r,covered,source:'BHMS dictionary'});
  }
  for(const a of ALLEN_REMEDIES){
-  const haystack=[a.name,a.common,a.modalities,...a.symptoms.map(s=>s.symptom)].join(' ').toLowerCase();
+  const haystack=foldText([a.name,a.common,a.modalities,...a.symptoms.map(s=>s.symptom)].join(' '));
   const covered=phrases.map(ph=>haystack.includes(ph));
   if(covered.every(Boolean))hits.push({organ:'Materia Medica',pathology:a.common||'Keynotes',remedy:{name:a.name,keynotes:a.symptoms.map(s=>s.symptom),modalities:a.modalities,source:a.source,kind:a.kind},covered,source:'Allen\'s Keynotes',symptoms:a.symptoms.map(s=>s.symptom)});
  }
@@ -46,7 +47,7 @@ function searchMulti(symptoms:string[]):MultiHit[]{
 
 const STOP=new Set(['pain','worse','better','with','from','the','and','for','after','before','much','very']);
 function autocomplete(term:string,symptoms:string[]):string[]{
- const words=term.toLowerCase().split(/[^a-z0-9']+/).filter(w=>w.length>2&&!STOP.has(w));
+ const words=foldText(term).split(/[^a-z0-9']+/).filter(w=>w.length>2&&!STOP.has(w));
  if(!words.length)return[];
  const pool=new Set<string>();
  const collect=(keys:string[],extra:string[])=>{
@@ -68,9 +69,8 @@ export default function RepertoryMatcher(){
  const multiHits=useMemo(()=>searchMulti(symptoms),[symptoms]);
  const suggestions=useMemo(()=>autocomplete(draft,symptoms),[draft,symptoms]);
  const addSymptom=(s:string)=>{
-  const clean=s.trim();
-  if(!clean||symptoms.includes(clean))return;
-  setSymptoms(list=>[...list,clean]);
+  if(!s.trim())return;
+  setSymptoms(list=>addPhrase(list,s));
   setDraft('');
  };
  return <div className="repertory-panel">
@@ -96,7 +96,7 @@ export default function RepertoryMatcher(){
     <div className="repertory-input-wrap"><Plus size={16} aria-hidden="true"/><input className="repertory-input" value={draft} placeholder="Add a symptom — e.g. burning relieved by heat" onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();addSymptom(draft);}}} aria-label="Add a symptom to match"/></div>
     {suggestions.length>0&&<div className="symptom-suggest">{suggestions.map(s=><button type="button" key={s} onClick={()=>addSymptom(s)}>{s}</button>)}</div>}
     {symptoms.length>0&&<div className="symptom-chips">{symptoms.map(s=><span key={s} className="symptom-chip"><button type="button" className="symptom-chip-x" aria-label={`Remove ${s}`} title={`Remove ${s}`} onClick={()=>setSymptoms(list=>list.filter(x=>x!==s))}><X size={14} aria-hidden="true"/></button><span>{s}</span></span>)}</div>}
-    {symptoms.length>0&&<p className="repertory-count">{multiHits.length?`${multiHits.length} remed${multiHits.length===1?'y covers':'ies cover'} ALL ${symptoms.length} symptom${symptoms.length===1?'':'s'} — searched Boericke 1927 + Allen's Keynotes 1899 (${ALLEN_REMEDIES.length} remedies)`:`No remedy covers all ${symptoms.length} symptoms — try removing one chip.`}</p>}
+    {symptoms.length>0&&<p className="repertory-count">{multiHits.length?`${multiHits.length} remed${multiHits.length===1?'y covers':'ies cover'} ${symptoms.length===1?'this symptom':`ALL ${symptoms.length} symptoms`} — searched Boericke 1927 + Allen's Keynotes 1899 (${ALLEN_REMEDIES.length} remedies)`:symptoms.length===1?'No remedy covers this symptom — try a broader phrase.':`No remedy covers all ${symptoms.length} symptoms — try removing one chip.`}</p>}
    </div>
    <div className="repertory-results">
     {multiHits.map(h=><div className="remedy-card" key={`${h.source}-${h.organ}-${h.pathology}-${h.remedy.name}`}>

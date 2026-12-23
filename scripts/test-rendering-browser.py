@@ -103,4 +103,37 @@ with sync_playwright() as pw:
         page.wait_for_function("window.atlasRendering?.().complete!=null",timeout=90000)
         expect(page.locator("canvas")).to_have_count(1)
     print("Partial resident pick/reset, compound recovery, hidden submissions and two context remounts passed.")
+    page.close()
+
+    # A dropped connection fails every chunk: one bounded message, one retry, three downloads at a time.
+    page = browser.new_page(viewport={"width":360,"height":740}, service_workers="block", reduced_motion="reduce")
+    offline, pending, attempts = [True], [], Counter()
+
+    def flaky(route):
+        attempts[route.request.url.split("/")[-1]] += 1
+        route.abort() if offline[0] else pending.append(route)
+
+    page.route("**/body-*.bin.gz",flaky)
+    page.goto(sys.argv[1]+"/?atlasDiagnostics",wait_until="domcontentloaded")
+    complete_onboarding(page)
+    loading = page.locator(".loading")
+    expect(loading).to_contain_text("Some anatomy did not load",timeout=30000)
+    expect(loading.get_by_role("button")).to_have_count(1)
+    for width,height in [(360,740),(844,390),(1440,900)]:
+        page.set_viewport_size({"width":width,"height":height})
+        box=loading.bounding_box()
+        assert box["x"]>=0 and box["x"]+box["width"]<=width and box["height"]<=height/2,(width,height,box)
+    offline[0]=False
+    loading.get_by_role("button",name="Retry missing anatomy").click()
+    done=0
+    while done<15:
+        page.wait_for_timeout(50)
+        assert len(pending)<=3,f"{len(pending)} chunks requested at once"
+        while pending:
+            pending.pop(0).continue_()
+            done+=1
+    page.wait_for_function("atlasRendering().complete!==null",timeout=90000)
+    expect(loading).to_have_count(0)
+    assert len(attempts)==15 and set(attempts.values())=={2},attempts
+    print("Whole-model load failure and bounded retry passed.")
     browser.close()

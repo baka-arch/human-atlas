@@ -3,6 +3,7 @@ import {ArrowLeftRight,List,Search} from 'lucide-react';
 import {Badge} from '@/components/ui/badge';
 import {BHMS_PATHOLOGY,REMEDY_RELATIONSHIPS,type Remedy} from './bhms-pathology-data';
 import {ALLEN_REMEDIES,type AllenRemedy,type AllenSymptom} from './allen-remedies';
+import {foldText} from './text-search';
 import {HistoricalNotice,KeynoteList,PageMark,ProvenanceBadge} from './provenance-badge';
 
 interface Entry{remedy:Remedy;organ:string;pathology:string}
@@ -41,14 +42,16 @@ export default function RemedyIndex({initialMode='index'}:{initialMode?:'index'|
  const [query,setQuery]=useState('');
  const [mode,setMode]=useState<'index'|'compare'>(initialMode);
  const [left,setLeft]=useState('Nux Vomica'),[right,setRight]=useState('Pulsatilla');
- const names=useMemo(()=>REMEDY_NAMES.filter(n=>n.toLowerCase().includes(query.toLowerCase())),[query]);
+ const names=useMemo(()=>{const term=foldText(query);return REMEDY_NAMES.filter(n=>foldText(n).includes(term));},[query]);
  const allenFor=(n:string)=>ALLEN_REMEDIES.find(r=>r.name===n);
  // Short screens scroll the whole view; a new view starts at its top.
  const root=useRef<HTMLDivElement>(null);
  useEffect(()=>{root.current?.scrollTo?.({top:0});},[mode]);
+ // Results only show in the index, so typing a search while comparing returns to it.
+ const search=(value:string)=>{setQuery(value);if(value.trim())setMode('index');};
  return <div className="remedy-index" ref={root}>
   <HistoricalNotice/>
-  <div className="repertory-input-wrap"><Search size={16} aria-hidden="true"/><input className="repertory-input" value={query} placeholder="Look up a remedy…" onChange={e=>setQuery(e.target.value)} aria-label="Search remedies"/></div>
+  <div className="repertory-input-wrap"><Search size={16} aria-hidden="true"/><input className="repertory-input" value={query} placeholder="Look up a remedy…" onChange={e=>search(e.target.value)} aria-label="Search remedies"/></div>
   <div className="remedy-index-mode" role="group" aria-label="Remedy view">
    <button type="button" className={mode==='index'?'active':''} aria-pressed={mode==='index'} onClick={()=>setMode('index')}><List size={14} aria-hidden="true"/>Index</button>
    <button type="button" className={mode==='compare'?'active':''} aria-pressed={mode==='compare'} onClick={()=>setMode('compare')}><ArrowLeftRight size={14} aria-hidden="true"/>Compare</button>
